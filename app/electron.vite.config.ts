@@ -2,8 +2,9 @@ import { resolve } from 'node:path'
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { withBrand } from './brand/brand.mjs'
 
-export default defineConfig({
+export default defineConfig(withBrand({
   main: {
     build: {
       // yauzl, yazl and zod are bundled in, so their licences go next to the bundle
@@ -31,4 +32,4 @@ export default defineConfig({
       },
     ],
   },
-})
+}))
