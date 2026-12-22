@@ -7,7 +7,7 @@ const UPSTREAM = 'https://github.com/FrigadeHQ/yogurt'
 export function AboutYogurt() {
   const ru = language() === 'ru'
   return <section aria-labelledby="about-app">
-    <h2 id="about-app" className="settings-section-heading">{t('About Sozvon')}</h2>
+    <h2 id="about-app" className="settings-section-heading">{t('About Panda')}</h2>
     <div className="settings-group settings-backup">
       <p className="settings-label" data-settings-skip>{ru
         ? 'Некоммерческий форк Yogurt (© 2026 Frigade, лицензия MIT). Frigade его не выпускает и не поддерживает.'

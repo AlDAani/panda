@@ -9,7 +9,7 @@ export function typecheck() {
   // next to app/, so the workspace's packages are found the same way
   const stage = mkdtempSync(join(app, '..', 'output-brand-'))
   try {
-    for (const dir of ['src', 'build']) cpSync(join(app, dir), join(stage, dir), { recursive: true })
+    for (const dir of ['src', 'build', 'brand']) cpSync(join(app, dir), join(stage, dir), { recursive: true })
     for (const file of ['package.json', 'tsconfig.json']) copyFileSync(join(app, file), join(stage, file))
     symlinkSync(join(app, 'node_modules'), join(stage, 'node_modules'))
     for (const [path, ours] of Object.entries(OVERRIDES)) copyFileSync(join(here, 'overrides', ours), join(stage, path))

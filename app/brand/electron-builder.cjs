@@ -4,16 +4,16 @@ const { createRequire } = require('node:module')
 const { join } = require('node:path')
 
 module.exports = async () => {
-  const { app, rename } = await import('./brand.mjs')
+  const { app, APP_ID, ID, NAME, rename, SCHEME } = await import('./brand.mjs')
   const builder = createRequire(require.resolve('electron-builder/package.json', { paths: [app] }))
   const yaml = createRequire(builder.resolve('app-builder-lib/package.json'))('js-yaml')
   const text = readFileSync(join(app, 'electron-builder.yml'), 'utf8')
-  const config = yaml.load(rename(text).replace('schemes: [yogurt]', 'schemes: [sozvon]').replaceAll('artifactName: Yogurt-', 'artifactName: Sozvon-'))
-  if (config.protocols[0].schemes[0] !== 'sozvon' || config.appId !== 'app.sozvon.desktop') throw new Error('brand: electron-builder.yml changed, check the names')
+  const config = yaml.load(rename(text).replace('schemes: [yogurt]', `schemes: [${SCHEME}]`).replaceAll('artifactName: Yogurt-', `artifactName: ${NAME}-`))
+  if (config.protocols[0].schemes[0] !== SCHEME || config.appId !== APP_ID) throw new Error('brand: electron-builder.yml changed, check the names')
 
   // nothing to update from, so the app never asks upstream's releases (updates.ts looks for app-update.yml)
   config.publish = null
-  config.extraMetadata = { name: 'sozvon' }
+  config.extraMetadata = { name: ID }
   config.copyright = 'Based on Yogurt, Copyright © 2026 Frigade, MIT licence'
   const icons = ['tray.png', 'tray@2x.png', 'tray-titled.png', 'tray-titled@2x.png']
   const kept = config.extraResources.filter(({ from }) => !['resources', 'resources/app-icons', 'resources/about/Credits.html'].includes(from))
