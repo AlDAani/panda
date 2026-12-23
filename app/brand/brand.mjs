@@ -367,6 +367,8 @@ export const quietFor = (ms: number, now: number): number => Math.min(ms, Math.m
       delete locked[c.track]; delete evidence[c.track]; delete reader[c.track]
     }
     const had = locked[c.track]\n`],
+    // a language picked for one file needs the bigger whisper as much as one picked in Settings
+    ['      let engine = route(c.track, forced)\n', "      let engine = route(c.track, forced)\n      if (engine === 'whisper' && !parakeetCovers(forced)) uncovered(languageName(forced))\n"],
   ],
   'src/main/asr/index.ts': [
     ['  live?: { quietSince: number;', '  live?: { themQuietSince?: number; themAt?: number; quietSince: number;'],
@@ -398,6 +400,66 @@ export function nothingHeardMs(id: string, now = Date.now()): number {
   // a transcript read again (in the right language, by a better model) gets a new summary, unless the person edited theirs
   'src/main/savedTranscription.ts': [
     ['(phoneDraft||(!meeting.transcriptionAgain && meeting.transcriptionDeferred)||', '(phoneDraft||(meeting.transcriptionAgain ? !d.store.notes(id).edited : meeting.transcriptionDeferred)||'],
+    // an uploaded file is read in the language picked for it (upload.ts)
+    ["import type { Track } from './capture'\n", "import type { Track } from './capture'\nimport { uploadLanguage, uploadReread } from '../../brand/fileLanguage'\n"],
+    ['?? null : phoneLanguage(current)\n', '?? null : phoneLanguage(current) ?? uploadLanguage(current)\n'],
+    // only once the new transcript is in: one stopped half way leaves the old one, in its own language
+    ['          if(meeting.transcriptionAgain)d.store.commitTranscriptionDraft(id)\n', '          if(meeting.transcriptionAgain){d.store.commitTranscriptionDraft(id);d.store.updateMeeting(id,uploadReread(current,current.transcriptionSpoken))}\n'],
+  ],
+  // uploads: the sound of a video and of Apple Lossless comes from yogurt-audio, everything else is read as upstream does
+  'src/main/audioUpload.ts': [
+    ["import type { Store } from './store'\n", "import type { Store } from './store'\nimport { isVideo, soundByHelper, stopReading, uploadTypes } from '../../brand/upload'\n"],
+    ['type Job = { owner: number;', 'type Job = { path: string; owner: number;'],
+    ["if(!['.mp3','.m4a','.wav'].includes(extname(path).toLowerCase()))", 'if(!uploadTypes().includes(extname(path).slice(1).toLowerCase()))'],
+    // the picture is most of a video, and it is not read
+    ['stat.size>8*1024**3)', '(stat.size>8*1024**3&&!isVideo(path)))'],
+    ['const token=randomUUID(),name=basename(path),file={', 'const durationMs=await soundByHelper(path,input,stat.size);if(durationMs!=null&&durationMs>24*60*60*1000)throw new Error(\'Unsupported audio file\')\n        const token=randomUUID(),name=basename(path),file={...(durationMs==null?{}:{durationMs}),'],
+    ['jobs.set(token,{owner,', 'jobs.set(token,{path,owner,'],
+    ["      j.cancelled=true;j.wake?.();", "      j.cancelled=true;stopReading(j.file.token);j.wake?.();"],
+    // the note has the error by now, and its dialog is gone: a job left here would keep every other file out
+    ["      tell(j,{phase:'error',error:error==='format'?'format':'read'})\n", "      tell(j,{phase:'error',error:error==='format'?'format':'read'})\n      if(j.id){jobs.delete(j.file.token);await cleanup(j)}\n"],
+    ['    info(owner:number,token:unknown){return get(owner,token).file},\n', '    info(owner:number,token:unknown){return get(owner,token).file},\n    source(owner:number,token:unknown){const {file,path}=get(owner,token);return {file,path}},\n'],
+  ],
+  'src/main/audioUploadIpc.ts': [
+    ["import { createAudioUploads } from './audioUpload'\n", "import { createAudioUploads } from './audioUpload'\nimport { say } from '../../brand/say'\nimport { pickUpload, startUpload, uploadTypes } from '../../brand/upload'\n"],
+    ["filters:[{name:t('Audio'),extensions:['mp3','m4a','wav']}]", "filters:[{name:uploadTypes().length>3?say('Audio and video','Аудио и видео'):t('Audio'),extensions:uploadTypes()}]"],
+    ['?null:uploads.select(id,result.filePaths[0])', '?null:pickUpload(()=>uploads.select(id,result.filePaths[0]),()=>watched.get(id)===generation,token=>uploads.cancel(id,token))'],
+    ['(e,token,title,at)=>uploads.start(owner(e),token,title,at)', '(e,token,title,at,spoken)=>startUpload(uploads,d.store,owner(e),token,title,at,spoken)'],
+  ],
+  'src/shared/audioUpload.ts': [
+    ['modifiedAt: number; size: number }', 'modifiedAt: number; size: number; /** known already: yogurt-audio reads this file, not the window */ durationMs?: number }'],
+  ],
+  'src/shared/types.ts': [
+    ['    start(token: string, title: string, at: number): Promise<void>\n', "    start(token: string, title: string, at: number, spoken?: import('./spoken').Spoken): Promise<void>\n"],
+  ],
+  'src/preload/audioUpload/index.ts': [
+    ['.then(file=>inspectAudioUpload(', '.then(file=>file.durationMs??inspectAudioUpload('],
+    ['async start(token,title,at){', 'async start(token,title,at,spoken){'],
+    ["invoke('audio-upload:start',token,title,at)", "invoke('audio-upload:start',token,title,at,spoken)"],
+  ],
+  // the note of an uploaded file shows the language picked for it, not the one in Settings
+  'src/renderer/src/components/SpokenMenu.tsx': [
+    ['type MeetingLanguage = { id: string;', 'type MeetingLanguage = { file?: Spoken; reading?: boolean; id: string;'],
+    ['export const SpokenMenu = (meeting: MeetingLanguage) => <SpokenPicker key={meeting.id} state={useSpoken()} meeting={meeting} />\n', `const ofFile = async () => true
+export const SpokenMenu = (meeting: MeetingLanguage) => {
+  const usual = useSpoken()
+  return <SpokenPicker key={meeting.id} state={meeting.file ? [meeting.file, ofFile] : usual} disabled={!!meeting.file && meeting.reading} meeting={meeting} />
+}\n`],
+    ['<button ref={button} data-testid="spoken-chip"', '<button ref={button} disabled={disabled} data-testid="spoken-chip"'],
+  ],
+  'src/renderer/src/screens/Note.tsx': [
+    ["import { SpokenMenu } from '../components/SpokenMenu'\n", "import { SpokenMenu } from '../components/SpokenMenu'\nimport { uploadSpoken } from '../../../../brand/fileLanguage'\n"],
+    ['<SpokenMenu id={id} recording={recording}', '<SpokenMenu file={uploadSpoken(m)} reading={transcribing} id={id} recording={recording}'],
+  ],
+  'src/renderer/src/components/AudioUpload.tsx': [
+    ["import { AudioUploadWhen } from './AudioUploadWhen'\n", "import { AudioUploadWhen } from './AudioUploadWhen'\nimport { useSpoken } from './SpokenMenu'\nimport { UploadLanguage, uploadTrouble } from '../../../../brand/UploadLanguage'\nimport type { Spoken } from '../../../shared/spoken'\n"],
+    ['  onStart: (title: string, at: number) => void;', '  onStart: (title: string, at: number, spoken?: Spoken) => void;'],
+    ['  const [at,setAt]=useState(inferred)\n', '  const [at,setAt]=useState(inferred)\n  const [usual]=useSpoken(),[picked,setPicked]=useState<Spoken>(),spoken=picked??usual\n'],
+    ['else onStart(file.title,at)}', 'else onStart(file.title,at,spoken)}'],
+    ["        {status?.phase==='error'&&<p", "        {durationMs!=null&&<UploadLanguage spoken={spoken} onPick={setPicked} disabled={busy}/>}\n        {status?.phase==='error'&&<p"],
+    ['onStart={(title, at) => {', 'onStart={(title, at, spoken) => {'],
+    ['audioUpload.start(file.token, title, at)', 'audioUpload.start(file.token, title, at, spoken)'],
+    ["  } catch { toasts.add({ type: 'error', title: t(", "  } catch (e) { toasts.add({ type: 'error', title: uploadTrouble(e) ?? t("],
   ],
   'src/main/library/filters.ts': [
     ["type Rule = { re: RegExp;", "import { russianDates } from '../../../brand/russianDates'\n\ntype Rule = { re: RegExp;"],
@@ -503,6 +565,73 @@ export const NATIVE_PATCHES = {
       let err = withUnsafePointer(to: &d) { AudioObjectSetPropertyData(self.tap, &a, 0, nil, UInt32(MemoryLayout<CATapDescription>.size), $0) }
       if err != noErr { log("couldn't leave our own sound out of the recording: \\(err)") }
     }\n`],
+    // an uploaded video, or an audio file the window has no decoder for (upload.ts). Exit code 3: there is no sound in it
+    ['if args.count >= 3, args[1] == "decode" {\n', `if args.count >= 3, args[1] == "upload-length" || args[1] == "upload-sound" {
+  let asset = AVURLAsset(url: URL(fileURLWithPath: args[2]), options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+  let sound = asset.tracks(withMediaType: .audio), on = sound.filter(\\.isEnabled)
+  // a track that is off is another version of one that is on
+  let tracks = on.isEmpty ? sound : on
+  guard !tracks.isEmpty else { log("no sound in it"); exit(asset.tracks.isEmpty ? 1 : 3) }
+  if args[1] == "upload-length" {
+    let seconds = tracks.map { CMTimeGetSeconds(CMTimeRangeGetEnd($0.timeRange)) }.max() ?? 0
+    guard seconds.isFinite, seconds > 0 else { fail("no length") }
+    print(Int((seconds * 1000).rounded(.up)))
+    exit(0)
+  }
+  /// One track as 16 kHz, its channels averaged here: Core Audio's own mono leaves out channels it has no place for
+  final class Sound {
+    let reader: AVAssetReader, output: AVAssetReaderAudioMixOutput
+    var samples: [Float] = [], at = 0, ended = false
+    init?(_ track: AVAssetTrack) {
+      guard let r = try? AVAssetReader(asset: track.asset!) else { return nil }
+      reader = r
+      output = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000,
+        AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+      ])
+      guard r.canAdd(output) else { return nil }
+      r.add(output)
+      guard r.startReading() else { return nil }
+    }
+    var left: Int { samples.count - at }
+    func fill() {
+      while !ended, left == 0 {
+        guard let sample = output.copyNextSampleBuffer() else {
+          ended = true
+          // a file cut short is not passed off as a whole one
+          if reader.status != .completed { fail("stopped: \\(reader.error?.localizedDescription ?? "")") }
+          return
+        }
+        guard let block = CMSampleBufferGetDataBuffer(sample), let format = CMSampleBufferGetFormatDescription(sample),
+              let channels = CMAudioFormatDescriptionGetStreamBasicDescription(format).map({ Int($0.pointee.mChannelsPerFrame) }), channels > 0 else { continue }
+        var raw = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
+        guard !raw.isEmpty, raw.withUnsafeMutableBytes({ CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }) == noErr else { continue }
+        if channels == 1 { samples = raw } else {
+          samples = [Float](repeating: 0, count: raw.count / channels)
+          for i in 0..<samples.count { var sum: Float = 0; for c in 0..<channels { sum += raw[i * channels + c] }; samples[i] = sum / Float(channels) }
+        }
+        at = 0
+      }
+    }
+  }
+  let sounds = tracks.map { track -> Sound in guard let s = Sound(track) else { fail("can't decode it") }; return s }
+  let out = FileHandle.standardOutput
+  var more = true
+  while more {
+    autoreleasepool {
+      for s in sounds { s.fill() }
+      let on = sounds.filter { $0.left > 0 }
+      guard let n = on.map(\\.left).min() else { more = false; return }
+      var mixed = [Float](repeating: 0, count: n)
+      for s in on { for i in 0..<n { mixed[i] += s.samples[s.at + i] }; s.at += n }
+      for i in 0..<n { mixed[i] = max(-1, min(1, mixed[i])) }
+      // the reader gone (Panda quit, or the upload was called off): stop quietly
+      if (try? out.write(contentsOf: mixed.withUnsafeBytes { Data($0) })) == nil { exit(0) }
+    }
+  }
+  exit(0)
+}
+if args.count >= 3, args[1] == "decode" {\n`],
   ],
   'yogurt-mac/main.swift': [
     ['  players.filter { playing($0) }.filter { id in\n', '  players.filter { running($0) && mayTell($0) && playing($0) }.filter { id in\n'],
