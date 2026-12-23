@@ -1,0 +1,53 @@
+/** What a release says of itself: panda-latest.json, a file of a kilobyte next to the app on GitHub. */
+export type Release = { version: string; size: number; sha256: string; notes?: { ru?: string; en?: string }; /** the certificate it is signed with, as codesign states it; none: signed without one */ signer?: string }
+
+export type PandaUpdate = {
+  /** this Panda */
+  version: string
+  /** can this copy replace itself? A development build and a copy opened from a disk image can't */
+  able: boolean
+  /** it looks for new versions by itself */
+  on: boolean
+  state: 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'ready' | 'error'
+  /** what went wrong: no answer, a download that broke off, a file that is not what it should be, no room on the disk, another signature than this app's */
+  error?: 'offline' | 'download' | 'damaged' | 'space' | 'signer'
+  /** why Restart did nothing: a recording, a call on screen, or a place where the app can't be replaced */
+  blocked?: 'recording' | 'call' | 'place'
+  next?: string
+  size?: number
+  notes?: string
+  /** 0 to 1 while it downloads */
+  progress?: number
+  /** put away with its cross until the next version or the next start */
+  later?: boolean
+}
+
+export const REPOSITORY = 'https://github.com/AlDAani/panda'
+export const ASSET = 'Panda-mac-arm64.zip'
+export const LATEST = `${REPOSITORY}/releases/latest/download/panda-latest.json`
+export const tagOf = (version: string) => `panda-v${version}`
+/** From the version, never from the file: what is downloaded always comes from this app's own releases. */
+export const downloadUrl = (version: string) => `${REPOSITORY}/releases/download/${tagOf(version)}/${ASSET}`
+
+const VERSION = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/
+export function newer(a: string, b: string): boolean {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number)
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]
+  return false
+}
+export function readRelease(v: unknown): Release | undefined {
+  const r = v as Partial<Release> | null
+  if (!r || typeof r !== 'object' || typeof r.version !== 'string' || !VERSION.test(r.version)) return undefined
+  if (!Number.isSafeInteger(r.size) || r.size! <= 0 || r.size! > 2 ** 31 || typeof r.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(r.sha256)) return undefined
+  const text = (s: unknown) => (typeof s === 'string' ? s.slice(0, 2000) : undefined)
+  return { version: r.version, size: r.size!, sha256: r.sha256, notes: { ru: text(r.notes?.ru), en: text(r.notes?.en) }, signer: text(r.signer) }
+}
+
+/** The app folder this program runs from, if it is a place where it can be replaced. */
+export function appBundle(execPath: string): string | undefined {
+  const at = execPath.indexOf('.app/Contents/MacOS/')
+  if (at < 0) return undefined
+  const bundle = execPath.slice(0, at + 4)
+  // opened straight from a disk image, or from Downloads before it was moved: macOS runs a read-only copy
+  return /^\/Volumes\/|\/AppTranslocation\//.test(bundle) ? undefined : bundle
+}

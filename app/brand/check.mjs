@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { APP_ID, app, ID } from './brand.mjs'
+import { APP_ID, app, ID, version } from './brand.mjs'
 
 const FORBIDDEN = ['so.yogurt.', 'yogurt://', 'share-api.yogurt.so', 'Application Support/Yogurt', 'releases/latest/download/latest', "'appData'), 'Yogurt'", '"appData"), "Yogurt"']
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)])
@@ -27,7 +27,8 @@ export function check(bundle) {
   const plist = JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', join(bundle, 'Contents', 'Info.plist')], { encoding: 'utf8' }))
   if (plist.CFBundleIdentifier !== APP_ID) problems.push(`the bundle id is ${plist.CFBundleIdentifier}`)
   for (const [k, v] of Object.entries(plist)) if (/yogurt/i.test(JSON.stringify(v)) && !['NSHumanReadableCopyright', 'NSBonjourServices'].includes(k)) problems.push(`Info.plist ${k} names Yogurt`)
-  if (existsSync(join(resources, 'app-update.yml'))) problems.push('it would look for updates')
+  if (existsSync(join(resources, 'app-update.yml'))) problems.push('upstream’s updater is on')
+  if (plist.PandaVersion !== version()) problems.push(`Info.plist says version ${plist.PandaVersion}`)
   for (const f of ['licenses/yogurt-MIT.txt', 'licenses/THIRD_PARTY_NOTICES.md']) if (!existsSync(join(resources, f)) || !statSync(join(resources, f)).size) problems.push(`${f} is missing`)
   execFileSync('codesign', ['--verify', '--deep', '--strict', bundle])
   if (problems.length) throw new Error(`brand check:\n- ${problems.join('\n- ')}`)

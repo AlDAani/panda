@@ -10,14 +10,14 @@ function ownIdentity(name) {
 }
 
 module.exports = async () => {
-  const { app, APP_ID, ID, NAME, rename, SCHEME } = await import('./brand.mjs')
+  const { app, APP_ID, ID, NAME, rename, SCHEME, version } = await import('./brand.mjs')
   const builder = createRequire(require.resolve('electron-builder/package.json', { paths: [app] }))
   const yaml = createRequire(builder.resolve('app-builder-lib/package.json'))('js-yaml')
   const text = readFileSync(join(app, 'electron-builder.yml'), 'utf8')
   const config = yaml.load(rename(text).replace('schemes: [yogurt]', `schemes: [${SCHEME}]`).replaceAll('artifactName: Yogurt-', `artifactName: ${NAME}-`))
   if (config.protocols[0].schemes[0] !== SCHEME || config.appId !== APP_ID) throw new Error('brand: electron-builder.yml changed, check the names')
 
-  // nothing to update from, so the app never asks upstream's releases (updates.ts looks for app-update.yml)
+  // upstream's updater stays off (it looks for app-update.yml): ours, in brand/updates.ts, asks before it downloads
   config.publish = null
   config.extraMetadata = { name: ID, productName: NAME, desktopName: `${ID}.desktop` }
   // next to the app in use, which stays until this one is finished and checked (build.mjs)
@@ -51,6 +51,7 @@ module.exports = async () => {
   // Born without a Dock icon: a click on the running app in Launchpad would otherwise bring the icon back during a call.
   // The app puts it in the Dock itself when it starts (setDockVisible in main/index.ts).
   config.mac.extendInfo.LSUIElement = true
+  config.mac.extendInfo.PandaVersion = version()
   for (const other of ['win', 'nsis', 'linux', 'dmg']) delete config[other]
   return config
 }

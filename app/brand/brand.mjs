@@ -20,8 +20,12 @@ export const REPOSITORY = 'AlDAani/panda'
 /** Only brand/build.mjs and our own tests ask for the brand: upstream's commands build and test plain Yogurt, never a mix of the two. */
 export const branded = () => process.env.PANDA_BRAND === '1'
 
+/** The version people see and updates go by; version.json also says what is new in it */
+export const version = () => JSON.parse(readFileSync(join(here, 'version.json'), 'utf8')).version
+
 /** Which Panda this is: how many commits its layer has, and the last one. A plus sign: built with changes not committed. */
 export function buildNumber() {
+  if (process.env.PANDA_BUILD) return process.env.PANDA_BUILD
   const git = (...args) => execFileSync('git', args, { cwd: app, encoding: 'utf8' }).trim()
   try { return `${git('rev-list', '--count', 'HEAD', '--', 'brand')}${git('status', '--porcelain', '--', '.') ? '+' : ''} (${git('rev-parse', '--short=8', 'HEAD')})` } catch { return 'local' }
 }
@@ -65,12 +69,18 @@ export const PATCHES = {
   'src/main/index.ts': [
     ["app.setAsDefaultProtocolClient('yogurt')", `app.setAsDefaultProtocolClient('${SCHEME}')`],
     // Hide from screen shares: nothing on screen during a call (discreet.ts)
-    ["import { createShareGuard, hiddenWhenSharing, newWindow } from './windows'", "import { createShareGuard, discreet, hiddenWhenSharing, newWindow } from './windows'\nimport { askAutomationEarly, hookNotices, isSplitting, onCallsOver, keepsSplit, linkCall, seedDiscreet, splitRecording, stepOffScreen } from '../../brand/discreet'\nimport { CALL_OVER_MS } from '../../brand/rules'\nimport { hookSignals, signalFailed } from '../../brand/signals'\nimport { nothingHeardMs, themSilentMs } from './asr'\nimport { noteMic, voiceMessage, VOICE_MESSAGE_GRACE_MS } from '../../brand/mic'"],
+    ["import { createShareGuard, hiddenWhenSharing, newWindow } from './windows'", "import { createShareGuard, discreet, hiddenWhenSharing, newWindow } from './windows'\nimport { askAutomationEarly, hookNotices, isSplitting, onCallsOver, keepsSplit, linkCall, seedDiscreet, splitRecording, stepOffScreen } from '../../brand/discreet'\nimport { CALL_OVER_MS } from '../../brand/rules'\nimport { hookPandaUpdates, updateCalledOff, updateWaits } from '../../brand/updates'\nimport { hookSignals, signalFailed } from '../../brand/signals'\nimport { nothingHeardMs, themSilentMs } from './asr'\nimport { noteMic, voiceMessage, VOICE_MESSAGE_GRACE_MS } from '../../brand/mic'"],
     ['graceMs: CALL_GONE_MS, changed: on => { menuBar?.stepAside(on); updateWidgetVisibility() }', "get graceMs() { return isFake() ? CALL_GONE_MS : voiceMessage() ? VOICE_MESSAGE_GRACE_MS : CALL_OVER_MS }, changed: on => { menuBar?.stepAside(on); stepOffScreen(on, win, join(userDataDir(), 'settings.json')); updateWidgetVisibility() }"],
     ['    recordingIndicator: () => recordingIndicator,\n', "    recordingIndicator: () => discreet() ? 'off' : recordingIndicator,\n"],
     // after the check for a new profile, which a written settings file would answer wrongly
-    ["  if (askOnboarding) beginReminderOnboarding(join(userDataDir(), 'settings.json'))\n", "  if (askOnboarding) beginReminderOnboarding(join(userDataDir(), 'settings.json'))\n  seedDiscreet(join(userDataDir(), 'settings.json'))\n  hookSignals(join(userDataDir(), 'settings.json'))\n  hookNotices(userDataDir(), id => goTo(`/note/${id}`))\n"],
+    ["  if (askOnboarding) beginReminderOnboarding(join(userDataDir(), 'settings.json'))\n", "  if (askOnboarding) beginReminderOnboarding(join(userDataDir(), 'settings.json'))\n  seedDiscreet(join(userDataDir(), 'settings.json'))\n  hookSignals(join(userDataDir(), 'settings.json'))\n  hookNotices(userDataDir(), id => goTo(`/note/${id}`))\n  hookPandaUpdates({ profile: userDataDir(), settings: join(userDataDir(), 'settings.json'), recording: () => !!activeMeeting() })\n"],
     // starting a recording opens its note, but not on a shared screen; the shortcut and the app's icon still open the window
+    // Restart for an update: called off with the quit, and never at the cost of a recording that has just begun
+    ['    quitCalledOff()\n', '    quitCalledOff()\n    updateCalledOff()\n'],
+    ["      if (recording) stopMeeting(recording.id, 'quit')\n", "      if (recording && updateWaits(true)) return\n      if (recording) stopMeeting(recording.id, 'quit')\n"],
+    // settling finishes the transcript of every recording, one that has just begun too
+    ['settleRecording().then(() => settleTranscription())', 'settleRecording().then(() => (updateWaits(!!activeMeeting()) ? undefined : settleTranscription()))'],
+    ['      allowQuit = true\n      finishQuit()\n', '      if (updateWaits(!!activeMeeting())) return\n      allowQuit = true\n      finishQuit()\n'],
     ['route, resumeRequested, present)\n', 'route, resumeRequested, present && !hiddenWhenSharing())\n'],
     ['    setDockVisible: (on) => { setDockVisible(on, win); if (on) updateAppIcon(true) },', '    setDockVisible: (on) => { const show = on && !hiddenWhenSharing(); setDockVisible(show, win); if (show) updateAppIcon(true) },'],
     // when a hidden recording is over, or another call has begun (rules.ts)
@@ -290,7 +300,7 @@ export function nothingHeardMs(id: string, now = Date.now()): number {
     ["      const notes = d.store.notes(m.id)\n", "      const notes = onlyTranscript ? { mine: '', enhanced: null } : d.store.notes(m.id)\n"],
   ],
   'src/preload/index.ts': [
-    ["contextBridge.exposeInMainWorld('yogurt', api)", "contextBridge.exposeInMainWorld('yogurt', api)\ncontextBridge.exposeInMainWorld('panda', { sounds: () => ipcRenderer.invoke('panda:sounds'), setSounds: (on: boolean) => ipcRenderer.invoke('panda:set-sounds', on) })"],
+    ["contextBridge.exposeInMainWorld('yogurt', api)", "contextBridge.exposeInMainWorld('yogurt', api)\ncontextBridge.exposeInMainWorld('panda', { sounds: () => ipcRenderer.invoke('panda:sounds'), setSounds: (on: boolean) => ipcRenderer.invoke('panda:set-sounds', on), update: { status: () => ipcRenderer.invoke('panda:update-status'), check: () => ipcRenderer.invoke('panda:update-check'), download: () => ipcRenderer.invoke('panda:update-download'), cancel: () => ipcRenderer.invoke('panda:update-cancel'), restart: () => ipcRenderer.invoke('panda:update-restart'), later: () => ipcRenderer.invoke('panda:update-later'), on: (on: boolean) => ipcRenderer.invoke('panda:update-on', on), onStatus: (fn: (s: unknown) => void) => { const f = (_e: unknown, s: unknown) => fn(s); ipcRenderer.on('panda:update', f); return () => { ipcRenderer.off('panda:update', f) } } } })"],
   ],
   // links are stored on Frigade's server, which is theirs and not this app's
   'src/main/sharing.ts': [["'https://share-api.yogurt.so/v1/shares'", "'https://link-sharing-is-off.invalid/v1/shares'"]],
@@ -330,11 +340,15 @@ export function nothingHeardMs(id: string, now = Date.now()): number {
     ["(c.id !== 'auto-stop' || prefs?.detectMeetingsAutomatically !== false)", "(c.id !== 'auto-stop' || prefs?.detectMeetingsAutomatically !== false || prefs?.hideWhenSharing)"],
     ["    { id: 'shared-links', label: t('Shared links'), group: t('Go to'), run: () => navigate('/shared-links') },\n", ''],
   ],
+  'src/renderer/src/components/Workspace.tsx': [
+    ['            <CornerMenu visible={sidebarVisible}', '            <UpdateCard />\n            <CornerMenu visible={sidebarVisible}'],
+    ['import { CornerMenu } from', "import { UpdateCard } from '../../../../brand/UpdateCard'\nimport { CornerMenu } from"],
+  ],
   // Frigade's terms and privacy policy are about their app
   'src/renderer/src/screens/Settings.tsx': [
     ['<p className="settings-description settings-legal">', '<p hidden data-settings-skip className="settings-description settings-legal">'],
     ["mac: t('Works while a call app is using your mic or Yogurt is recording. The menu bar icon hides then too. Screenshots and screen recordings outside calls still show Yogurt.')", 'mac: discreetText()'],
-    ["import { cornerLinks } from '../components/cornerMenuModel'", "import { cornerLinks } from '../components/cornerMenuModel'\nimport { autoStopText, discreetText } from '../../../../brand/discreetText'\nimport { say } from '../../../../brand/say'\nimport { SoundsSetting } from '../../../../brand/SoundsSetting'\nimport { versionText } from '../../../../brand/version'"],
+    ["import { cornerLinks } from '../components/cornerMenuModel'", "import { cornerLinks } from '../components/cornerMenuModel'\nimport { autoStopText, discreetText } from '../../../../brand/discreetText'\nimport { say } from '../../../../brand/say'\nimport { SoundsSetting } from '../../../../brand/SoundsSetting'\nimport { UpdateSettings } from '../../../../brand/UpdateSettings'\nimport { versionText } from '../../../../brand/version'"],
     // while the app hides, the indicator and the reminder in its window are never seen, so they are not offered
     ['            <div className="settings-row settings-indicator">\n', '            {!prefs?.hideWhenSharing && <div className="settings-row settings-indicator">\n'],
     ["{ value: 'off', label: t('Off') }]} />\n            </div>\n            {/* Linux has no way", "{ value: 'off', label: t('Off') }]} />\n            </div>}\n            {/* Linux has no way"],
@@ -345,8 +359,9 @@ export function nothingHeardMs(id: string, now = Date.now()): number {
     ["{detectionOff ? t('Turn on Meeting reminders in Notifications to use this.') : t('Automatically end the recording a few seconds after you hang up.')}", "{detectionOff && !prefs?.hideWhenSharing ? t('Turn on Meeting reminders in Notifications to use this.') : autoStopText()}"],
     ['disabled={!prefs || detectionOff} role="switch" aria-checked={!!prefs?.stopWhenCallEnds}', 'disabled={!prefs || (detectionOff && !prefs.hideWhenSharing)} role="switch" aria-checked={!!prefs?.stopWhenCallEnds}'],
     ['prefs?.includeRecordingCredit ?? true', 'prefs?.includeRecordingCredit ?? false'],
-    ["value={status === null ? t('Unavailable') : status && t('Version {version}', { version: status.version })}", "value={status === null ? t('Unavailable') : status && t('Version {version}', { version: versionText(status.version) })}"],
-    ["t('Version {version}', { version: status?.version ?? '' })", "t('Version {version}', { version: versionText(status?.version ?? '') })"],
+    ["value={status === null ? t('Unavailable') : status && t('Version {version}', { version: status.version })}", "value={status === null ? t('Unavailable') : status && versionText()}"],
+    // upstream's updater installs by itself; ours asks first (updates.ts)
+    ['  if (summary) return <SettingsDetailLink section="general" detail="updates"', '  if (!summary) return <UpdateSettings heading={heading} />\n  if (summary) return <SettingsDetailLink section="general" detail="updates"'],
     // a backup asked for while recording picked a file and then did nothing, without a word
     ['data-testid="backup-export" disabled={!!busy}', 'data-testid="backup-export" disabled={!!busy || recording}'],
     ["{recording && <span data-testid=\"backup-wait\" className=\"settings-description\">{t('You can import once the recording stops.')}", "{recording && <span data-testid=\"backup-wait\" className=\"settings-description\">{say('You can export and import once the recording stops.', 'Экспорт и импорт будут доступны, когда запись закончится.')}"],
@@ -431,7 +446,7 @@ export function brandPlugin(part) {
 /** Adds the brand to upstream's electron-vite config. */
 export function withBrand(config) {
   if (!branded()) return config
-  const out = { ...config }, define = { __PANDA_BUILD__: JSON.stringify(buildNumber()) }
+  const out = { ...config }, define = { __PANDA_BUILD__: JSON.stringify(buildNumber()), __PANDA_VERSION__: JSON.stringify(version()), __YOGURT_VERSION__: JSON.stringify(JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).version) }
   for (const part of ['main', 'preload', 'renderer']) out[part] = { ...config[part], define: { ...config[part]?.define, ...define }, plugins: [brandPlugin(part), ...(config[part]?.plugins ?? [])] }
   out.renderer.publicDir = join(here, 'art', 'public')
   return out

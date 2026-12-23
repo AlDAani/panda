@@ -5,7 +5,7 @@ import type { UpdateStatus } from '../../../shared/types'
 type Row = 'news' | 'github' | 'discord' | 'ios' | 'shortcuts' | 'feedback' | 'divider' | 'shared-links' | 'trash' | 'settings'
 export const cornerRows: readonly Row[] = ['github', 'shortcuts', 'divider', 'trash', 'settings']
 export const cornerLinks = {
-  news: projectRepository + '/commits/main',
+  news: projectRepository + '/releases',
   github: projectRepository,
   discord: projectRepository,
   ios: projectRepository,
