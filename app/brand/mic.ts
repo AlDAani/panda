@@ -1,10 +1,9 @@
 import { callAppName } from '../src/main/detect'
 import type { MicApp } from '../src/main/detect'
 import { NEW_CALL_MS } from '../src/main/watch'
+import { MESSENGERS } from './messengers'
 import { CALL_OVER_MS, REAL_CALL_MS } from './rules'
 
-/** Messengers where the mic is as often a voice message as a call */
-const MESSENGERS = new Set(['Telegram', 'Signal', 'Viber', 'VK', 'WhatsApp'])
 /** After a voice message the app stays off the screen this long; after a call, CALL_OVER_MS. */
 export const VOICE_MESSAGE_GRACE_MS = 45_000
 

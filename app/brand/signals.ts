@@ -5,7 +5,8 @@ import { onCaptureStart, onRecordingEvent, type RecordingEvent } from '../src/ma
 import { activeMeeting, onMeetingStart, onMeetingStop } from '../src/main/meeting'
 import { isFake } from '../src/main/paths'
 import { loadSettings, updateSettings, type Settings } from '../src/main/settings'
-import { discreet } from '../src/main/windows'
+import { discreet, stealthy } from '../src/main/windows'
+import { callLog } from './calls'
 import { whenCall } from './mic'
 
 /** start: it records. stop: it ended. trouble: no recording, or a side is missing. call: a call began and nothing records. */
@@ -49,6 +50,8 @@ export function createSignals(d: { play(cue: Cue): void; setTimer?(fn: () => voi
     failed() { d.play('trouble') },
     /** a call began and nothing records it */
     called() { d.play('call') },
+    /** started, and nothing was said of it yet */
+    pending: () => waiting && !told.size,
     /** pressed again by someone who did not notice that it records already */
     confirm() { d.play('start') },
   }
@@ -61,7 +64,8 @@ export function hookSignals(file: string) {
   let last: Promise<unknown> = Promise.resolve()
   const play = (cue: Cue) => {
     if (!discreet()) return
-    const on = soundsOn(file)
+    // with nothing on screen, these two are the only word of a call that is being lost
+    const on = soundsOn(file) || (stealthy() && (cue === 'trouble' || cue === 'call'))
     console.info('PANDA', `signal ${cue}${on ? '' : ' (sounds are off)'}`)
     if (!on || isFake() || process.platform !== 'darwin') return
     // one after another, so a stop and a start stay two sounds
@@ -75,7 +79,7 @@ export function hookSignals(file: string) {
   onMeetingStart((m) => s.started(m.id))
   onCaptureStart((c, id) => c.on('pcm', (track, _ms, samples) => { if (samples.length) s.heard(id, track) }))
   onMeetingStop(() => s.stopped())
-  onRecordingEvent((e) => s.event(e))
+  onRecordingEvent((e) => { if (e.t === 'gave-up') callLog.broke(); s.event(e) })
   ipcMain.handle('panda:sounds', () => soundsOn(file))
   ipcMain.handle('panda:set-sounds', (_e, on: unknown) => {
     if (typeof on === 'boolean') updateSettings(file, { recordingSounds: on ? undefined : false } as Partial<Settings>)
@@ -84,5 +88,9 @@ export function hookSignals(file: string) {
 }
 export const signalFailed = () => signals?.failed()
 /** app: a messenger is given a minute first, since a voice message is no call */
-export const signalCall = (app?: string | null) => whenCall(app, () => { if (!activeMeeting()) signals?.called() })
+export const signalCall = (app?: string | null) => whenCall(app, () => { if (!activeMeeting() && callLog.heard(app)) signals?.called() })
+/** a call that nothing records still goes on, or was never recognised as one */
+export const signalAgain = () => { if (!activeMeeting()) signals?.called() }
 export const signalOn = () => signals?.confirm()
+/** In stealth the shortcut does not stop a recording before a sound told of it: the second press comes from someone who heard nothing yet. */
+export const signalsPending = (): boolean => stealthy() && !!signals?.pending()

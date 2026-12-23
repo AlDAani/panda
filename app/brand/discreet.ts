@@ -1,19 +1,21 @@
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, Notification } from 'electron'
+import { app, Notification } from 'electron'
 import type { CalEvent, Helper } from '../src/main/calendar'
 import type { Reading } from '../src/main/detectSignals'
-import { setDockVisible } from '../src/main/dock'
 import { isFake } from '../src/main/paths'
-import { loadSettings, updateSettings, visibilityOf, type Settings } from '../src/main/settings'
-import { discreet, hiddenWhenSharing } from '../src/main/windows'
+import { loadSettings, updateSettings, type Settings } from '../src/main/settings'
+import { discreet, hiddenWhenSharing, stealthy } from '../src/main/windows'
+import { autoGate } from './auto'
+import { callLog, type Missed } from './calls'
 import { createNotices, type Notice } from './notices'
 import { eventNow } from './rules'
 import { say } from './say'
-import { signalCall, signalFailed, signalOn } from './signals'
+import { signalAgain, signalFailed, signalOn } from './signals'
 
 /**
- * "Hide from screen shares" in this app means that nothing of it is on screen during a call or a recording. Upstream only
- * marks its windows as protected, and macOS 15.4 and later may show protected windows in a share all the same.
+ * What the app does while it is not to be seen (visibility.ts has the modes). Upstream only marks its windows as protected,
+ * and macOS 15.4 and later may show protected windows in a share all the same.
  */
 
 /** An answer that may take long (a browser, a calendar on the network) must not hold up the next look at the mic. */
@@ -24,6 +26,17 @@ export function within<T>(answer: Promise<T>, ms = 3000): Promise<T | undefined>
 }
 /** For the Mac helper: speak only to an app that may be spoken to already, never raise the Mac's question now. */
 export const quietly = (): string[] => (discreet() ? ['--quiet'] : [])
+
+/** Settings that cannot be read are set aside before anything is written over them. */
+export function keepBroken(file: string) {
+  if (!existsSync(file)) return
+  try { const s: unknown = JSON.parse(readFileSync(file, 'utf8')); if (s && typeof s === 'object' && !Array.isArray(s)) return } catch { /* not readable */ }
+  console.warn('PANDA', 'the settings could not be read; they are kept in settings.json.broken')
+  try { copyFileSync(file, `${file}.broken`); writeFileSync(file, '{}') } catch (e) { console.warn('PANDA', 'the broken settings could not be set aside', e) }
+}
+let welcomed = false
+/** The first run is not over yet. */
+export const onboardingLeft = (file: string): boolean => !(welcomed ||= loadSettings(file).welcomed === true)
 
 /** First launch: hiding is on, and recording and the window have shortcuts, since nothing on screen starts them during a call. */
 export function seedDiscreet(file: string) {
@@ -50,17 +63,27 @@ export function hookNotices(profile: string, open: (meetingId: string) => void) 
     note.on('click', () => { shown.delete(note); if (n.meetingId) open(n.meetingId) })
     note.show()
   }
-  // just started, the app has not looked yet whether a call is on
-  let looked = false
-  notices = createNotices({ file: join(profile, 'panda-notices.json'), hidden: () => !looked || hiddenWhenSharing(), show })
+  // just started, the app has not looked yet whether a call is on; on its way out, it has no time to say anything
+  let looked = false, leaving = false
+  notices = createNotices({ file: join(profile, 'panda-notices.json'), hidden: () => !looked || leaving || hiddenWhenSharing(), show })
   setTimeout(() => { looked = true; notices?.release() }, 15_000)
+  callLog.hook({ on: discreet, repeats: stealthy, signal: signalAgain, missed: tellMissed })
+  app.on('will-quit', () => { leaving = true; callLog.flush() })
 }
 /** Now, or once the call is over */
 export const tellAfter = (n: { title: string; body: string; meetingId?: string }) => notices?.tell(n)
-export const tellShortcutTaken = (keys: string) => tellAfter({
-  title: say('The recording shortcut does not work', 'Горячая клавиша записи не работает'),
-  body: say(`Another app uses ${keys}. Pick other keys in Settings.`, `${keys} занята другой программой. Выберите другую в настройках.`),
+export const tellShortcutTaken = (keys: string, opens = false) => tellAfter({
+  title: opens ? say('The shortcut that opens Panda does not work', 'Горячая клавиша, которая открывает Panda, не работает') : say('The recording shortcut does not work', 'Горячая клавиша записи не работает'),
+  body: say(`${keys} is taken already. Pick other keys in Settings.`, `${keys} уже занята. Выберите другую в настройках.`),
 })
+const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+function tellMissed(m: Missed) {
+  const when = `${clock(m.from)}–${clock(m.to)}`
+  console.info('PANDA', `not recorded: ${m.app} for ${Math.round((m.to - m.from) / 60_000)} min, known=${m.known}`)
+  tellAfter(m.known
+    ? { title: say('A call was not recorded', 'Звонок не записан'), body: `${m.app}, ${when}` }
+    : { title: say('Was that a call? It was not recorded', 'Это был звонок? Он не записан'), body: say(`${m.app} used the microphone, ${when}`, `${m.app}: микрофон был занят, ${when}`) })
+}
 
 /** The call is over, and so is its recording: what was kept back meanwhile (the music) may go on. */
 const backListeners: Array<() => void> = []
@@ -75,18 +98,20 @@ let splitAt = -Infinity
  * once, so nothing of the call is lost while the old one is put away.
  */
 export async function splitRecording(d: { paused: boolean; stop(): void; start(): Promise<{ id: string } | { error: string }> | undefined; done(): void }) {
-  // paused by hand, it is not switched on again by itself: the new call is only told of
+  // whatever goes wrong below, the call goes on: it is offered again
+  callLog.broke()
+  // paused by hand, it is not switched on again by itself: the new call is only offered
   if (d.paused) {
     splitting = true
     try { d.stop() } finally { splitting = false; d.done() }
-    signalCall()
+    autoGate.block()
     return
   }
   splitting = true
   try {
     d.stop(); splitAt = Date.now()
     const r = await d.start()
-    if (!r || 'error' in r) { splitAt = -Infinity; signalFailed() }
+    if (!r || 'error' in r) { splitAt = -Infinity; signalFailed() } else callLog.broke(false)
   } catch (e) { splitAt = -Infinity; console.error('PANDA', 'the next call is not recorded', e); signalFailed() } finally { splitting = false; d.done() }
 }
 /** The shortcut, pressed for a call that has just got its recording by itself: it stays, and says so. */
@@ -104,22 +129,10 @@ export async function linkCall(d: { id: string; read(): Promise<Pick<Reading, 'e
   } catch (e) { console.warn('PANDA', 'the calendar event was not found', e) }
 }
 
-/** A call or a recording began (on) or ended: the main window and the Dock icon go, and the Dock icon comes back after. */
-export function stepOffScreen(on: boolean, win: BrowserWindow | undefined, file: string) {
-  const window = win && !win.isDestroyed() ? win : undefined
-  if (!on) {
-    setDockVisible(visibilityOf(loadSettings(file)).showInDock, window)
-    notices?.release()
-    for (const fn of backListeners) fn()
-    return
-  }
-  if (window?.isFullScreen()) {
-    // hidden while full screen, a window leaves an empty black desktop behind
-    window.setOpacity(0)
-    window.once('leave-full-screen', () => { if (!window.isDestroyed()) { window.hide(); window.setOpacity(1) } })
-    window.setFullScreen(false)
-  } else window?.hide()
-  setDockVisible(false)
+/** The call and its recording are over: what was kept back is said, and the music goes on. */
+export function callsOver() {
+  notices?.release()
+  for (const fn of backListeners) fn()
 }
 
 /**

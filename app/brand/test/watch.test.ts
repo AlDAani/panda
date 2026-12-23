@@ -4,8 +4,11 @@ import type { Meeting } from '../../src/main/store'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' }, nativeTheme: {}, screen: {}, BrowserWindow: class {} }))
 let hiding = true
-vi.mock('../../src/main/windows', () => ({ discreet: () => hiding, hiddenWhenSharing: () => hiding }))
+let since = -Infinity
+vi.mock('../../src/main/windows', () => ({ discreet: () => hiding, stealthy: () => hiding, hiddenWhenSharing: () => hiding, quietRules: () => hiding, quietFor: (ms: number, now: number) => Math.min(ms, now - since) }))
 import { Watcher } from '../../src/main/watch'
+import { callLog } from '../calls'
+import { tellMode } from '../visibility'
 
 const zoom = { bundleId: 'us.zoom.xos', name: 'zoom.us' }
 let clock: number, reading: Reading, active: Meeting | null, log: string[], talkedAt: number, themAt: number, paused: boolean, w: Watcher
@@ -23,7 +26,7 @@ async function pass(seconds: number, o: { me?: boolean; them?: boolean } = {}) {
 }
 const teams = { bundleId: 'com.microsoft.teams2', name: 'Microsoft Teams' }
 const onCall = (on: boolean) => { reading = { micApps: on ? [zoom] : [], events: [] } }
-beforeEach(() => { hiding = true; clock = 1_000_000_000_000; talkedAt = themAt = clock; paused = false; log = []; onCall(true); active = m(); w = make() })
+beforeEach(() => { hiding = true; since = -Infinity; clock = 1_000_000_000_000; talkedAt = themAt = clock; paused = false; log = []; onCall(true); active = m(); w = make() })
 
 it('stops by itself two minutes after the call, and asks nobody', async () => {
   await pass(300, { them: true }); onCall(false)
@@ -106,4 +109,23 @@ it('a second call during a pause is noticed', async () => {
 it('without hiding, everything is as upstream has it', async () => {
   hiding = false; await pass(120, { them: true }); onCall(false); await pass(80); onCall(true); await pass(4)
   expect(log).not.toContain('next:m1')
+})
+
+it('rules that began in the middle of a recording do not count the quiet before them', async () => {
+  hiding = false; active = m({ app: null }); onCall(false); await pass(1200); hiding = true; since = clock
+  await pass(600); expect(log).not.toContain('stop:m1')
+  await pass(320); expect(log).toContain('stop:m1')
+})
+const idle = async (seconds = 4) => { active = null; await pass(seconds) }
+const offers = () => log.filter((x) => x.startsWith('offer')).length
+it('another mode chosen during a call offers it again, once', async () => {
+  await idle(600); expect(offers()).toBe(1)
+  tellMode(); await pass(20); expect(offers()).toBe(2)
+})
+it('a call whose card was closed is not offered again by another mode', async () => {
+  await idle(); w.dismiss(log.find((x) => x.startsWith('offer'))!.slice(6)); tellMode(); await pass(20); expect(offers()).toBe(1)
+})
+it('a recording that broke leaves its call on offer; one that was stopped does not', async () => {
+  await pass(60, { them: true }); await idle(20); expect(offers()).toBe(0)
+  active = m({ id: 'm2' }); await pass(60, { them: true }); callLog.broke(); await idle(20); expect(offers()).toBe(1)
 })
