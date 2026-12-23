@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, here, OVERRIDES, patch, PATCHES } from './brand.mjs'
+import { app, bin, here, OVERRIDES, patch, PATCHES } from './brand.mjs'
 
 export function typecheck() {
   // next to app/, so the workspace's packages are found the same way
@@ -16,7 +16,7 @@ export function typecheck() {
     for (const path of Object.keys(PATCHES)) writeFileSync(join(stage, path), patch(path, readFileSync(join(app, path), 'utf8')))
     const tsconfig = JSON.parse(readFileSync(join(stage, 'tsconfig.json'), 'utf8'))
     writeFileSync(join(stage, 'tsconfig.json'), JSON.stringify({ ...tsconfig, include: ['src'] }))
-    const r = spawnSync('pnpm', ['exec', 'tsc', '--noEmit', '-p', join(stage, 'tsconfig.json')], { cwd: app, stdio: 'inherit' })
+    const r = spawnSync(bin('tsc'), ['--noEmit', '-p', join(stage, 'tsconfig.json')], { cwd: app, stdio: 'inherit' })
     if (r.status !== 0) throw new Error('brand: the overrides no longer fit the code around them')
   } finally { rmSync(stage, { recursive: true, force: true }) }
 }

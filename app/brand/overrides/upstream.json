@@ -1,0 +1,10 @@
+{
+  "src/shared/project.ts": "145e14e556e4b07c",
+  "src/shared/logo.ts": "eff76061cec636eb",
+  "src/renderer/src/appIcon.ts": "43855bf8235880fe",
+  "src/renderer/src/components/Logo.tsx": "2b931241a5c7c50c",
+  "src/renderer/src/components/AboutYogurt.tsx": "4e10e5690604f31e",
+  "src/renderer/src/components/AppIconPicker.tsx": "937d7402c05f47c2",
+  "src/renderer/src/components/cornerMenuModel.ts": "7d3dc4874b0529bb",
+  "src/renderer/src/components/PhoneSettings.tsx": "f3685f805b0dcec8"
+}

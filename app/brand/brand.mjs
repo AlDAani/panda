@@ -1,4 +1,6 @@
 // Everything that makes this fork its own app. The code of the upstream project stays as it is; this is applied when building.
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -6,6 +8,8 @@ import { fileURLToPath } from 'node:url'
 export const here = dirname(fileURLToPath(import.meta.url))
 export const app = join(here, '..')
 export const repo = join(app, '..')
+/** pnpm keeps the tools at the top of the workspace */
+export const bin = (name) => join(repo, 'node_modules', '.bin', name)
 
 export const NAME = 'Panda'
 export const ID = 'panda'
@@ -13,8 +17,14 @@ export const APP_ID = 'io.github.aldaani.panda'
 export const SCHEME = 'panda'
 export const REPOSITORY = 'AlDAani/panda'
 
-/** Upstream's end-to-end tests check upstream's own words, so `pnpm e2e` builds without the brand. */
-export const branded = () => process.env.PANDA_BRAND !== '0' && process.env.npm_lifecycle_event !== 'e2e'
+/** Only brand/build.mjs and our own tests ask for the brand: upstream's commands build and test plain Yogurt, never a mix of the two. */
+export const branded = () => process.env.PANDA_BRAND === '1'
+
+/** Which Panda this is: how many commits its layer has, and the last one. A plus sign: built with changes not committed. */
+export function buildNumber() {
+  const git = (...args) => execFileSync('git', args, { cwd: app, encoding: 'utf8' }).trim()
+  try { return `${git('rev-list', '--count', 'HEAD', '--', 'brand')}${git('status', '--porcelain', '--', '.') ? '+' : ''} (${git('rev-parse', '--short=8', 'HEAD')})` } catch { return 'local' }
+}
 
 const COMMON = [
   ['so.yogurt.app', APP_ID],
@@ -40,6 +50,14 @@ export const OVERRIDES = {
   'src/renderer/src/components/AboutYogurt.tsx': 'About.tsx',
   'src/renderer/src/components/AppIconPicker.tsx': 'AppIconPicker.tsx',
   'src/renderer/src/components/cornerMenuModel.ts': 'cornerMenuModel.ts',
+  'src/renderer/src/components/PhoneSettings.tsx': 'PhoneSettings.tsx',
+}
+
+export const sha = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16)
+/** Upstream's files that ours stand in for, as they were when ours were written: a change there would otherwise go unseen. */
+export function staleOverrides(root = app) {
+  const known = JSON.parse(readFileSync(join(here, 'overrides', 'upstream.json'), 'utf8'))
+  return Object.keys(OVERRIDES).filter((path) => sha(readFileSync(join(root, path), 'utf8')) !== known[path])
 }
 
 /** Small cuts in upstream files. Each must match exactly once, or the build stops: upstream changed that place. */
@@ -47,16 +65,45 @@ export const PATCHES = {
   'src/main/index.ts': [
     ["app.setAsDefaultProtocolClient('yogurt')", `app.setAsDefaultProtocolClient('${SCHEME}')`],
     // Hide from screen shares: nothing on screen during a call (discreet.ts)
-    ["import { createShareGuard, hiddenWhenSharing, newWindow } from './windows'", "import { createShareGuard, discreet, hiddenWhenSharing, newWindow } from './windows'\nimport { askAutomationEarly, CALL_OVER_MS, seedDiscreet, stepOffScreen } from '../../brand/discreet'"],
-    ['graceMs: CALL_GONE_MS, changed: on => { menuBar?.stepAside(on); updateWidgetVisibility() }', "graceMs: isFake() ? CALL_GONE_MS : CALL_OVER_MS, changed: on => { menuBar?.stepAside(on); stepOffScreen(on, win, join(userDataDir(), 'settings.json')); updateWidgetVisibility() }"],
+    ["import { createShareGuard, hiddenWhenSharing, newWindow } from './windows'", "import { createShareGuard, discreet, hiddenWhenSharing, newWindow } from './windows'\nimport { askAutomationEarly, hookNotices, isSplitting, onCallsOver, keepsSplit, linkCall, seedDiscreet, splitRecording, stepOffScreen } from '../../brand/discreet'\nimport { CALL_OVER_MS } from '../../brand/rules'\nimport { hookSignals, signalFailed } from '../../brand/signals'\nimport { nothingHeardMs, themSilentMs } from './asr'\nimport { noteMic, voiceMessage, VOICE_MESSAGE_GRACE_MS } from '../../brand/mic'"],
+    ['graceMs: CALL_GONE_MS, changed: on => { menuBar?.stepAside(on); updateWidgetVisibility() }', "get graceMs() { return isFake() ? CALL_GONE_MS : voiceMessage() ? VOICE_MESSAGE_GRACE_MS : CALL_OVER_MS }, changed: on => { menuBar?.stepAside(on); stepOffScreen(on, win, join(userDataDir(), 'settings.json')); updateWidgetVisibility() }"],
     ['    recordingIndicator: () => recordingIndicator,\n', "    recordingIndicator: () => discreet() ? 'off' : recordingIndicator,\n"],
     // after the check for a new profile, which a written settings file would answer wrongly
-    ["  if (askOnboarding) beginReminderOnboarding(join(userDataDir(), 'settings.json'))\n", "  if (askOnboarding) beginReminderOnboarding(join(userDataDir(), 'settings.json'))\n  seedDiscreet(join(userDataDir(), 'settings.json'))\n"],
+    ["  if (askOnboarding) beginReminderOnboarding(join(userDataDir(), 'settings.json'))\n", "  if (askOnboarding) beginReminderOnboarding(join(userDataDir(), 'settings.json'))\n  seedDiscreet(join(userDataDir(), 'settings.json'))\n  hookSignals(join(userDataDir(), 'settings.json'))\n  hookNotices(userDataDir(), id => goTo(`/note/${id}`))\n"],
     // starting a recording opens its note, but not on a shared screen; the shortcut and the app's icon still open the window
     ['route, resumeRequested, present)\n', 'route, resumeRequested, present && !hiddenWhenSharing())\n'],
     ['    setDockVisible: (on) => { setDockVisible(on, win); if (on) updateAppIcon(true) },', '    setDockVisible: (on) => { const show = on && !hiddenWhenSharing(); setDockVisible(show, win); if (show) updateAppIcon(true) },'],
+    // when a hidden recording is over, or another call has begun (rules.ts)
+    ['    // no "Take notes?" while onboarding is still on screen\n    ready: ', `    themSilentMs: () => { if (isFake() && fakeSilence !== undefined) return fakeSilence; const m = activeMeeting(); return m ? themSilentMs(m.id) : undefined },
+    nothingHeardMs: () => { if (isFake() && fakeSilence !== undefined) return fakeSilence; const m = activeMeeting(); return m ? nothingHeardMs(m.id) : 0 },
+    paused: () => { const m = activeMeeting(); return !!m && recordingPaused(m.id) },
+    nextCall: (m) => { console.info('CALL', \`another call began while \${m.id} was recorded: it gets a note of its own\`); void splitRecording({ paused: recordingPaused(m.id), stop: () => { widget.callEnded(m.id); stopMeeting(m.id, 'call-ended') }, start: () => recordingControls?.start({}, false), done: () => shareGuard.recording(!!activeMeeting()) }) },
+    // no "Take notes?" while onboarding is still on screen
+    ready: `],
+    // one call straight after another: the second recording belongs to a call, as the first did, and nothing comes back
+    // on screen or starts to play in between
+    ['  onMeetingStop(() => { watcher.cleared() })\n', '  onMeetingStop(() => { watcher.cleared() })\n  onMeetingStart(m => { if (isSplitting()) watcher.joined(m.id) })\n'],
+    ['  const recordingNow = () => shareGuard.recording(!!activeMeeting())\n', '  const recordingNow = () => shareGuard.recording(!!activeMeeting() || isSplitting())\n'],
+    ['    onMeetingStart(() => void media.pause())\n    onMeetingStop(() => void media.resume())\n', '    onMeetingStart(() => { if (!media.holding()) void media.pause() })\n    onMeetingStop(() => { if (!isSplitting()) void media.resume() })\n    onCallsOver(() => { if (media.holding() && !activeMeeting()) void media.resume() })\n'],
+    // the shortcut and New note know no event: the calendar is asked once the recording is on
+    ['let recordingControls: { start(o: { eventId?: string; title?: string }, ', 'let recordingControls: { start(o: { eventId?: string; title?: string; folderId?: string }, '],
+    ["    return startNotes({ eventId: typeof eventId === 'string' ? eventId : undefined, folderId })\n", "    return (recordingControls?.start ?? startNotes)({ eventId: typeof eventId === 'string' ? eventId : undefined, folderId })\n"],
+    ['  recordingControls = { start: startNotes, pause: pauseRecording }\n', `  recordingControls = { pause: pauseRecording, start: async (o, present) => {
+    const r = await startNotes(o, present)
+    if ('id' in r && !r.alreadyRecording && !r.resumeRequested && o.eventId === undefined && !o.title) void linkCall({ id: r.id, read: () => signals.read(now()), now,
+      free: e => activeMeeting()?.id === r.id && !activeMeeting()?.eventId && !eventIds(e).some(id => storeRef?.meetingForEvent(id)), link: linkEvent })
+    return r
+  } }\n`],
+    ["    start: () => recordingControls?.start({}, false), stop: id => stopMeeting(id, 'shortcut') })\n", `    start: async () => { const r = await recordingControls?.start({}, false).catch(() => undefined); if (!r || 'error' in r) signalFailed() },
+    stop: id => { if (!keepsSplit()) stopMeeting(id, 'shortcut') } })\n`],
     // the mic's answer hides the app at once, before the slower questions to the browser and the calendar
-    ['      const reading = await current.read(at, o)\n', '      const reading = await current.read(at, { ...o, mic: r => { if (signals === current) shareGuard.call(callOnMic(r)) } })\n'],
+    ['      const reading = await current.read(at, o)\n', '      const reading = await current.read(at, { ...o, mic: r => { if (signals === current) shareGuard.call(noteMic(r)) } })\n'],
+    ['readings++; lastReading = reading; shareGuard.call(callOnMic(reading))', 'readings++; lastReading = reading; shareGuard.call(noteMic(reading))'],
+    ['shareGuard.call(callOnMic(await signals.read(now(), { micOnly: true })))', 'shareGuard.call(noteMic(await signals.read(now(), { micOnly: true })))'],
+    // a transcript read again gets its new summary in savedTranscription.ts, once the speakers have names
+    ['      if(replaced&&!store.meeting(id)?.summaryManual&&rereads?.reread(id)&&store.notes(id).enhanced?.trim()&&!store.notes(id).edited)void notes.writeAgain(id)\n', '      if(replaced)rereads?.reread(id)\n'],
+    // and a summary the person put right while it waited for those names stays
+    ['summarize: id => { void voices.forSummary(id).then(() => notes.writeAgain(id));', 'summarize: id => { const had = store.notes(id).edited; void voices.forSummary(id).then(() => { const n = store.notes(id); if (had || !n.edited || !n.enhanced?.trim()) return notes.writeAgain(id) });'],
     ["  watchLoop()\n  app.on('will-quit'", "  void watchRound().catch((e) => console.error('detect failed', e)).finally(watchLoop)\n  if (!isFake()) askAutomationEarly(runHelper, () => !onboardingShowing())\n  app.on('will-quit'"],
   ],
   'src/main/windows.ts': [
@@ -65,10 +112,13 @@ export const PATCHES = {
     ['      setting = supported() && on\n', '      const next = supported() && on\n      if (next !== setting) { call = previousMic = false; absentSince = undefined }\n      chosen = setting = next\n'],
     // one reading is enough, and a call that begins during a recording takes an opened window off the screen again
     ['      if (onMic) { call ||= previousMic; absentSince = undefined }\n', '      if (onMic) { const again = !call && hidden; call = true; absentSince = undefined; if (again) d.changed?.(true) }\n'],
+    // and so does a recording that begins during a call
+    ['    recording(on: boolean) { recording = on; update() },\n', '    recording(on: boolean) { const again = on && !recording && hidden; recording = on; update(); if (again) d.changed?.(true) },\n'],
   ],
   'src/main/mainWindow.ts': [
     ["import type { BrowserWindow } from 'electron'\n", "import type { BrowserWindow } from 'electron'\nimport { hiddenWhenSharing } from './windows'\n"],
-    ['    if (requested) show()\n', '    if (requested && !hiddenWhenSharing()) show()\n'],
+    // a window the person asked for (foreground) comes even then
+    ['    if (requested) show()\n', '    if (requested && (foreground || !hiddenWhenSharing())) show()\n'],
   ],
   'src/main/dock.ts': [['const RETRIES = 5\n', 'const RETRIES = Infinity\n']],
   'src/main/detect.ts': [
@@ -86,6 +136,13 @@ export const PATCHES = {
   { id: 'com.vivaldi.Vivaldi', name: 'Vivaldi', browser: true },
   { id: 'org.chromium.Chromium', name: 'Chromium', browser: true },
 ]`],
+    ['const WEB_CALL = /\\b(meet|teams|zoom)\\b/i\n', 'const WEB_CALL = /\\b(meet|teams|zoom|webex|jitsi|telemost|ktalk|jazz|dion)\\b|телемост|контур[ .]?толк|мтс линк|vk звонки|видеовстреча/i\n'],
+  ],
+  'src/main/calendar.ts': [
+    ['|around\\.co|gotomeeting\\.com)', '|around\\.co|gotomeeting\\.com|telemost\\.yandex\\.(?:ru|com)|telemost\\.360\\.yandex\\.ru|ktalk\\.ru|jazz\\.sber\\.ru|salutejazz\\.ru|dion\\.vc|mts-link\\.ru|meet\\.jit\\.si)'],
+  ],
+  'src/main/trayMenu.ts': [
+    ["'gotomeeting.com': 'GoTo Meeting' }", "'gotomeeting.com': 'GoTo Meeting', 'telemost.yandex.ru': 'Telemost', 'telemost.yandex.com': 'Telemost', 'telemost.360.yandex.ru': 'Telemost', 'ktalk.ru': 'Kontur Talk', 'jazz.sber.ru': 'SaluteJazz', 'salutejazz.ru': 'SaluteJazz', 'dion.vc': 'DION', 'mts-link.ru': 'MTS Link', 'meet.jit.si': 'Jitsi' }"],
   ],
   'src/main/detectSignals.ts': [
     ['o?: { micOnly?: boolean;', 'o?: { mic?: (r: Reading) => void; micOnly?: boolean;'],
@@ -98,80 +155,242 @@ export const PATCHES = {
       '        asking = d.events(now - 60 * MIN, now + 30 * MIN).catch(() => []).then(events => { asking = undefined; if (started === revision) cache = { at: now, events } })\n      }\n      if (asking) await within(asking)\n'],
   ],
   'src/main/preCall.ts': [
-    ["import { matchesEvent } from '../shared/calendarIdentity'\n", "import { matchesEvent } from '../shared/calendarIdentity'\nimport { discreet, hiddenWhenSharing } from './windows'\nimport { CALL_OVER_MS } from '../../brand/discreet'\n"],
+    ["import { matchesEvent } from '../shared/calendarIdentity'\n", "import { matchesEvent } from '../shared/calendarIdentity'\nimport { discreet, hiddenWhenSharing } from './windows'\nimport { CALL_OVER_MS } from '../../brand/rules'\n"],
     // a reminder held back during a call comes after it, even a few minutes into the next meeting
     ['now < e.start)\n', 'now < Math.min(e.end, e.start + (discreet() ? CALL_OVER_MS : 0)))\n'],
     ['      if (call || notice) return\n', '      if (call || notice || hiddenWhenSharing()) return\n'],
   ],
   'src/main/watch.ts': [
-    ["import type { Reading } from './detectSignals'\n", "import type { Reading } from './detectSignals'\nimport { discreet } from './windows'\nimport { CALL_OVER_MS, hiddenCallOver } from '../../brand/discreet'\n"],
-    ["import { callAppName, callGone, callRunners,", "import { callAppName, callGone, callOnMic, callRunners,"],
+    ["import type { Reading } from './detectSignals'\n", "import type { Reading } from './detectSignals'\nimport { discreet } from './windows'\nimport { asideApps, CALL_OVER_MS, createArrivals, hiddenCallOver, nextCall, REAL_CALL_MS, type Gap } from '../../brand/rules'\n"],
+    ["import { callAppName, callGone, callRunners,", "import { callAppName, callGone, callRunners,"],
+    ['  silentMs?(): number\n', '  silentMs?(): number\n  /** the same for the other side alone */\n  themSilentMs?(): number | undefined\n  /** quiet on whichever sides are recorded at all */\n  nothingHeardMs?(): number\n  paused?(): boolean\n  /** another call began while this one was still being recorded */\n  nextCall?(m: Meeting): void\n'],
     // nobody is asked on a shared screen: hiddenCallOver decides, even with call detection off
     ['    if (!this.enabled || this.busy) return\n', '    if (this.busy || (!this.enabled && !(discreet() && this.d.active()))) return\n'],
-    ['  private rec: { id: string;', '  private rec: { held?: number; id: string;'],
-    ['    if (onMic) r.seen = true\n', '    if (onMic) { r.seen = true; r.held = (r.held ?? 0) + Math.min(now - r.lastMic, 3000) }\n'],
+    ['  private rec: { id: string;', '  private rec: { held?: number; gap?: Gap; aside?: ReadonlyMap<string, number>; id: string;'],
+    ['    if (onMic) r.seen = true\n', '    if (onMic) { r.seen = true; r.held = (r.held ?? 0) + Math.min(now - r.lastMic, 3000) }\n    const names = new Set(s.micApps.flatMap((a) => callAppName(a.bundleId, s.runningApps) ?? []))\n    const aside = r.aside = asideApps(r.aside, names, m.app, now)\n    // a call app on the mic that belongs to this conversation, or to the next one\n    const live = [...names].some((n) => !aside?.has(n))\n    if (discreet() && nextCall(r.gap ??= {}, { onCall: live, seen: r.seen && (!r.byHand || (r.held ?? 0) >= REAL_CALL_MS), now, silentMs: this.d.paused?.() ? Infinity : this.d.silentMs?.() ?? 0 }) && this.d.nextCall && this.d.autoStopOn?.()) { r.stopped = true; this.d.nextCall(m); return }\n'],
+    // the call may have moved to another app: as long as one of them holds the mic, it goes on
+    ['    const using = !m.app || onMic\n', '    const using = !m.app || onMic || (discreet() && live)\n'],
+    ["      r.stopped = true\n      if (this.shown === 'stop') { this.shown = null; this.d.hide() }\n", "      r.stopped = true\n      // this call's window is gone, and another call app is on the mic already\n      if (discreet() && !onMic && live && this.d.nextCall) { this.d.nextCall(m); return }\n      if (this.shown === 'stop') { this.shown = null; this.d.hide() }\n"],
+    // several call apps on the mic: the one that came last is the call
+    ['      const s: Signals = { ...reading, recording: !!rec }\n', `      const nameOf = (a: Reading['micApps'][number]) => callAppName(a.bundleId, reading.runningApps)
+      this.arrivals.look(new Set(reading.micApps.flatMap((a) => nameOf(a) ?? [])), now)
+      const s: Signals = { ...reading, recording: !!rec, ...(discreet() ? { micApps: this.arrivals.newestFirst(reading.micApps, nameOf) } : {}) }\n`],
+    ['  private wasRecording = false\n', '  private wasRecording = false\n  private arrivals = createArrivals()\n'],
+    // Join and record: what sat on the mic long before is not the meeting being joined
+    ['    const observed = decide({ ...s, recording: false }, now, new Set())?.app ?? null\n    if (!m.app && (observed || recent)) {', `    const standing = discreet() && this.joins.has(m.id) ? this.arrivals.standing(now) : undefined
+    const observed = decide({ ...s, micApps: standing && !m.app ? s.micApps.filter((a) => !standing.has(callAppName(a.bundleId, s.runningApps) ?? '')) : s.micApps, recording: false }, now, new Set())?.app ?? null
+    if (!m.app && (observed || (recent && !standing?.has(recent)))) {`],
+    ['  joined(meetingId: string) { if (this.enabled) ', '  joined(meetingId: string) { if (this.enabled || discreet()) '],
     ['    const byMic = !r.byHand && callGone({ app: m.app, seen: r.seen, micIdleMs: now - r.lastMic, silentMs, graceMs: this.d.graceMs })\n',
-      '    const byMic = discreet() ? hiddenCallOver({ byHand: r.byHand, seen: r.seen, heldMs: r.held ?? 0, micIdleMs: now - r.lastMic, silentMs, callApp: callOnMic(s) })\n      : !r.byHand && callGone({ app: m.app, seen: r.seen, micIdleMs: now - r.lastMic, silentMs, graceMs: this.d.graceMs })\n'],
-    ["    if (over && this.shown !== 'stop' &&", "    if (over && !(discreet() && (callOnMic(s) || now - r.lastMic < CALL_OVER_MS || this.d.autoStopOn?.())) && this.shown !== 'stop' &&"],
+      '    const byMic = discreet() ? hiddenCallOver({ byHand: r.byHand, seen: r.seen, heldMs: r.held ?? 0, micIdleMs: now - r.lastMic, silentMs, themSilentMs: this.d.themSilentMs?.(), paused: this.d.paused?.(), nothingHeardMs: this.d.nothingHeardMs?.(), windowOpen: !!win && goneMs === 0, callApp: live })\n      : !r.byHand && callGone({ app: m.app, seen: r.seen, micIdleMs: now - r.lastMic, silentMs, graceMs: this.d.graceMs })\n'],
+    ["    if (over && this.shown !== 'stop' &&", "    if (over && !(discreet() && (live || now - r.lastMic < CALL_OVER_MS || this.d.autoStopOn?.())) && this.shown !== 'stop' &&"],
+  ],
+  // the shortcut is the only way to record during a call, so keys taken by another app are said, not only shown in Settings
+  'src/main/recordingShortcut.ts': [
+    ["import { registerShortcut } from './systemShortcut'\n", "import { registerShortcut } from './systemShortcut'\nimport { tellShortcutTaken } from '../../brand/discreet'\n"],
+    ['  apply()\n  return { stop()', '  apply()\n  if (taken) tellShortcutTaken(shortcut())\n  return { stop()'],
   ],
   'src/main/dictation/index.ts': [
     ["import { newWindow } from '../windows'\n", "import { hiddenWhenSharing, newWindow } from '../windows'\n"],
     ['      pill().showInactive()\n', '      const card = pill()\n      if (!hiddenWhenSharing()) card.showInactive()\n'],
   ],
   'src/main/prompts.ts': [
-    ["import { newWindow } from './windows'", "import { discreet, hiddenWhenSharing, newWindow } from './windows'"],
-    ['  const show = (v: PromptView) => {\n', "  const show = (v: PromptView) => {\n    if (discreet() && (v.kind === 'start' || (v.kind === 'reminder' && hiddenWhenSharing()))) return close()\n"],
+    ["import { newWindow } from './windows'", "import { discreet, hiddenWhenSharing, newWindow } from './windows'\nimport { signalCall, signalOn } from '../../brand/signals'"],
+    // a call nothing records is heard, not seen
+    ['  const show = (v: PromptView) => {\n', "  const show = (v: PromptView) => {\n    if (discreet() && v.kind === 'start') { signalCall(v.app); return close() }\n    if (discreet() && v.kind === 'reminder' && hiddenWhenSharing()) return close()\n    // asked only when recordings do not stop by themselves; a sound says that this one still runs\n    if (discreet() && v.kind === 'stop' && hiddenWhenSharing()) { signalOn(); return close() }\n"],
     ['      if (d.windowVisible()) return\n', '      if (discreet() || d.windowVisible()) return\n'],
   ],
   'src/main/widget.ts': [
-    ["import { newWindow } from './windows'", "import { discreet, newWindow } from './windows'\nimport { afterShare } from '../../brand/discreet'"],
-    // a plain finish says nothing; a recording that broke or lacked its sound says so, after the call
+    ["import { newWindow } from './windows'", "import { discreet, newWindow } from './windows'\nimport { tellAfter } from '../../brand/discreet'"],
+    // a plain finish is a sound (signals.ts); a recording that broke or lacked its sound says so in words, after the call
     ['    notifyOnChange = false; notice = null; stopPressed = false\n', '    notifyOnChange = false; notice = null; stopPressed = false; deaf = undefined\n'],
     ["  onMeetingChange((m: Meeting) => {\n    if (model.meetingId !== m.id) return\n", "  let deaf: string | undefined\n  onMeetingChange((m: Meeting) => {\n    if (model.meetingId !== m.id) return\n"],
     ["      model.warn(e.code); push()\n", "      model.warn(e.code); push()\n      if (e.code === 'no-mic' || e.code === 'no-system-audio') deaf = model.view(Date.now())?.note?.text\n"],
     ["title: view.note?.text ?? (view.crashed", "title: view.note?.text ?? (discreet() && !view.crashed ? deaf : undefined) ?? (view.crashed"],
-    ['        if (view.callEnded) return\n', '        if (view.callEnded && !(discreet() && missing)) return\n'],
-    ['      const quiet = stoppedHere && !view.note && !view.crashed\n', '      const missing = deaf, quiet = stoppedHere && !view.note && !view.crashed && !(discreet() && missing)\n'],
-    ['        notification?.close()\n        notification = new Notification({ title: completed.title', '        if (discreet() && !view.note && !view.crashed && !missing) return\n        notification?.close()\n        afterShare(() => {\n        notification = new Notification({ title: completed.title'],
-    ['        notification.show()\n      }).catch(', '        notification.show()\n        })\n      }).catch('],
+    ['      const quiet = stoppedHere && !view.note && !view.crashed\n', '      const missing = deaf, quiet = stoppedHere && !view.note && !view.crashed\n'],
+    ['        if (view.callEnded) return\n', '        if (view.callEnded && !(discreet() && (missing || view.note))) return\n'],
+    ['        if (quiet || BACKGROUND', '        if (discreet()) { if (view.note || view.crashed || missing) tellAfter(completed); return }\n        if (quiet || BACKGROUND'],
   ],
   'src/main/media.ts': [
     ["import type { Helper } from './calendar'\n", "import type { Helper } from './calendar'\nimport { quietly } from '../../brand/discreet'\n"],
     ["d.helper(['media-pause'])", "d.helper(['media-pause', ...quietly()])"],
   ],
   'src/main/meetingLink.ts': [['/^yogurt:/i', `/^${SCHEME}:/i`]],
-  'src/main/mcp/server.ts': [["serverInfo: { name: 'yogurt'", "serverInfo: { name: 'panda'"]],
+  'src/main/mcp/server.ts': [
+    ["serverInfo: { name: 'yogurt'", "serverInfo: { name: 'panda'"],
+    ["import { toMarkdownFile } from '../../shared/exportNotes'\n", "import { toMarkdownFile } from '../../shared/exportNotes'\nimport { readClean } from '../../shared/cleanRead'\n"],
+    ["n.enhanced : n.mine, d.store.segments(m.id))", "n.enhanced : n.mine, readClean(d.store.segments(m.id)), false)"],
+  ],
+  // the folder copy and what an AI app exports are cleaned like the screen and the saved file, and carry no advertisement
+  'src/main/autoExport.ts': [
+    ["import { toMarkdownFile } from '../shared/exportNotes'\n", "import { toMarkdownFile } from '../shared/exportNotes'\nimport { readClean } from '../shared/cleanRead'\n"],
+    ["exportMarkdown(m, d.store.notes(id), d.store.segments(id), d.credit()", "exportMarkdown(m, d.store.notes(id), readClean(d.store.segments(id)), d.credit()"],
+  ],
+  // a note pasted into a chat must not tell how it was made, unless the person asks for that line
+  'src/main/settings.ts': [['=> s.includeRecordingCredit !== false\n', '=> s.includeRecordingCredit === true\n']],
+  'src/main/preferences.ts': [
+    ['{ includeRecordingCredit: on ? undefined : false }', '{ includeRecordingCredit: on ? true : undefined }'],
+    // the default is Auto here, so English is a choice to keep
+    ["{ spoken: v === 'en' ? undefined : v }", '{ spoken: v }'],
+  ],
+  'src/shared/spoken.ts': [["=> (isSpoken(v) ? v : 'en')\n", "=> (isSpoken(v) ? v : 'multi')\n"]],
+  'src/main/vocab.ts': [
+    ["import ", "import { respellable } from '../../brand/languages'\nimport ", { first: true }],
+    ['    .filter((t) => (t.acronym || ', '    .filter((t) => respellable(t.spelled) && (t.acronym || '],
+  ],
+  'src/main/asr/transcribe.ts': [
+    ["import ", "import { createLanguageCheck } from '../../../brand/languages'\nimport ", { first: true }],
+    ['  const hears = (): Target => ', '  const leftLanguage = createLanguageCheck()\n  const hears = (): Target => '],
+    ['    const had = locked[c.track]\n', `    const lock = locked[c.track]
+    if (lock && !opt?.partial && best(c.track, lock).engine === 'cohere' && await leftLanguage(c.track, c.samples, lock, () => call(c, 'auto', false, true, { url: hears().url, timeoutMs: hears().timeoutMs }))) {
+      console.info(\`ASR \${c.track}: no longer in \${lock}, so the language is heard again\`)
+      delete locked[c.track]; delete evidence[c.track]; delete reader[c.track]
+    }
+    const had = locked[c.track]\n`],
+  ],
+  'src/main/asr/index.ts': [
+    ['  live?: { quietSince: number;', '  live?: { themQuietSince?: number; themAt?: number; quietSince: number;'],
+    ['/** language: a fixed code instead of the spoken setting;', `/** The other side alone: what is said in the room after a call is no call */
+export function themSilentMs(id: string, now = Date.now()): number | undefined {
+  const s = sessions.get(id)
+  const live = s?.live ?? (deferredInput?.id === id ? deferredInput.live : undefined)
+  if (!live || recordingPaused(id) || live.themAt === undefined) return undefined
+  // the recorder starting again, or another output: the sound is missing for a moment, not for good
+  return Math.max(0, now - (now - live.themAt > 3000 ? live.themAt : live.themQuietSince ?? now))
+}
+/** Quiet on the sides that do come in: with only one of them recorded, liveSilentMs cannot tell and says 0 */
+export function nothingHeardMs(id: string, now = Date.now()): number {
+  const live = sessions.get(id)?.live ?? (deferredInput?.id === id ? deferredInput.live : undefined)
+  if (!live || recordingPaused(id) || !Object.values(live.frames).some((at) => now - (at ?? -Infinity) <= 3000)) return 0
+  return Math.max(0, now - live.quietSince)
+}
+
+/** language: a fixed code instead of the spoken setting;`],
+    ['mic: previous?.mic ?? new MicInput(), micFrom: previous?.micFrom, frames: {} }\n    if (s) s.live = live\n', 'mic: previous?.mic ?? new MicInput(), micFrom: previous?.micFrom, themAt: previous?.themAt, frames: {} }\n    if (s) s.live = live\n'],
+    // with no speech model yet, the loudness tells whether anybody talks
+    ["const talking = s ? s.pipeline?.talking('me') || s.pipeline?.talking('them') : hasVoice", "const talking = s?.pipeline ? s.pipeline.talking('me') || s.pipeline.talking('them') : hasVoice"],
+    ['      live.frames[track] = now\n', `      if (track === 'them' && (live.themQuietSince === undefined || now - (live.frames.them ?? -Infinity) > 3000 || recordingPaused(meetingId) || (s?.pipeline ? s.pipeline.talking('them') : talking))) live.themQuietSince = now
+      if (track === 'them') live.themAt = now
+      live.frames[track] = now\n`],
+  ],
+  // room for the summary of a long call: at 2048 it could be cut in the middle, and nothing said so
+  'src/main/notes/enhance.ts': [['export const NOTES_TOKENS = 2048\n', 'export const NOTES_TOKENS = 3072\n']],
+  // a transcript read again (in the right language, by a better model) gets a new summary, unless the person edited theirs
+  'src/main/savedTranscription.ts': [
+    ['(phoneDraft||(!meeting.transcriptionAgain && meeting.transcriptionDeferred)||', '(phoneDraft||(meeting.transcriptionAgain ? !d.store.notes(id).edited : meeting.transcriptionDeferred)||'],
+  ],
+  'src/main/library/filters.ts': [
+    ["type Rule = { re: RegExp;", "import { russianDates } from '../../../brand/russianDates'\n\ntype Rule = { re: RegExp;"],
+    ['const RULES: Rule[] = [\n', 'const RULES: Rule[] = [\n  ...russianDates,\n'],
+  ],
+  'src/main/share.ts': [
+    ['_e, id: unknown, _side: unknown)', '_e, id: unknown, side: unknown)'],
+    ["    let path: string | undefined = isFake()", "    const onlyTranscript = side === 'transcript'\n    let path: string | undefined = isFake()"],
+    ['fileNameFor(m.title, m.startedAt))', "fileNameFor(onlyTranscript ? `${m.title} (${t('Transcript')})` : m.title, m.startedAt))"],
+    ["      const notes = d.store.notes(m.id)\n", "      const notes = onlyTranscript ? { mine: '', enhanced: null } : d.store.notes(m.id)\n"],
+  ],
+  'src/preload/index.ts': [
+    ["contextBridge.exposeInMainWorld('yogurt', api)", "contextBridge.exposeInMainWorld('yogurt', api)\ncontextBridge.exposeInMainWorld('panda', { sounds: () => ipcRenderer.invoke('panda:sounds'), setSounds: (on: boolean) => ipcRenderer.invoke('panda:set-sounds', on) })"],
+  ],
   // links are stored on Frigade's server, which is theirs and not this app's
   'src/main/sharing.ts': [["'https://share-api.yogurt.so/v1/shares'", "'https://link-sharing-is-off.invalid/v1/shares'"]],
   'src/renderer/src/components/ShareMenu.tsx': [
     ['{linked ? <>', '{true ? null : linked ? <>'],
     ["t('Create link…')}</span></Menu.Item>}\n          <Menu.Separator className=\"workspace-menu-divider\" />", "t('Create link…')}</span></Menu.Item>}"],
+    ["import { ActionTooltip } from './ActionTooltip'\n", "import { ActionTooltip } from './ActionTooltip'\nimport { say as words } from '../../../../brand/say'\n"],
+    // the transcript alone, which does not wait for the summary
+    ['  const openDialog = () => {', `  const saveTranscript = async () => {
+    const r = await window.yogurt.share.save(id, 'transcript' as 'mine').catch(() => 'failed' as const)
+    if (r === 'saved') say(t('Saved'), 'saved')
+    else if (r === 'failed') say(t("Couldn't save the file"), 'error')
+  }
+  const openDialog = () => {`],
+    ["<span>{t('Download a copy…')}</span>\n          </Menu.Item>\n", `<span>{words('Download summary and transcript…', 'Скачать сводку и расшифровку…')}</span>
+          </Menu.Item>
+          <Menu.Item data-testid="share-export-transcript" className="share-export" label={words('Download transcript…', 'Скачать расшифровку…')} disabled={!hasTranscript} onClick={() => void saveTranscript()}>
+            <FileDown size={15} aria-hidden="true" /><span>{words('Download transcript…', 'Скачать расшифровку…')}</span>
+          </Menu.Item>\n`],
+  ],
+  'src/renderer/src/screens/Onboarding.tsx': [
+    ["import ", "import { say } from '../../../../brand/say'\nimport ", { first: true }],
+    ["t('Join your next call and Yogurt will offer to take notes.')", "say('When your next call starts, press ⌃⌥R to record it. ⌃⌥P opens Panda.', 'Когда начнётся звонок, нажмите ⌃⌥R, чтобы его записать. ⌃⌥P открывает Panda.')"],
+  ],
+  'src/renderer/src/components/MeetingReminderSetting.tsx': [
+    ["import ", "import { callStartsText } from '../../../../brand/discreetText'\nimport ", { first: true }],
+    ['calendar, onChange, onConnect }: {\n', 'calendar, onChange, onConnect, hidden = false }: {\n  hidden?: boolean\n'],
+    ["t('Asks you to record when a call starts.')", 'callStartsText(hidden)'],
+  ],
+  'src/renderer/src/settingsSections.ts': [
+    ["import ", "import { say } from '../../../brand/say'\nimport ", { first: true }],
+    ["t('AI apps'), 'iPhone'] }", "t('AI apps')] }"],
+    // the same English word heads the group here and says "recording now" elsewhere, and was translated as the latter
+    ["{ label: () => t('Recording'), sections:", "{ label: () => say(t('Recording'), 'Запись'), sections:"],
   ],
   'src/renderer/src/components/Search.tsx': [
+    ["(c.id !== 'auto-stop' || prefs?.detectMeetingsAutomatically !== false)", "(c.id !== 'auto-stop' || prefs?.detectMeetingsAutomatically !== false || prefs?.hideWhenSharing)"],
     ["    { id: 'shared-links', label: t('Shared links'), group: t('Go to'), run: () => navigate('/shared-links') },\n", ''],
   ],
   // Frigade's terms and privacy policy are about their app
   'src/renderer/src/screens/Settings.tsx': [
-    ['<p className="settings-description settings-legal">', '<p hidden className="settings-description settings-legal">'],
+    ['<p className="settings-description settings-legal">', '<p hidden data-settings-skip className="settings-description settings-legal">'],
     ["mac: t('Works while a call app is using your mic or Yogurt is recording. The menu bar icon hides then too. Screenshots and screen recordings outside calls still show Yogurt.')", 'mac: discreetText()'],
-    ["import { cornerLinks } from '../components/cornerMenuModel'", "import { cornerLinks } from '../components/cornerMenuModel'\nimport { discreetText } from '../../../../brand/discreetText'"],
+    ["import { cornerLinks } from '../components/cornerMenuModel'", "import { cornerLinks } from '../components/cornerMenuModel'\nimport { autoStopText, discreetText } from '../../../../brand/discreetText'\nimport { say } from '../../../../brand/say'\nimport { SoundsSetting } from '../../../../brand/SoundsSetting'\nimport { versionText } from '../../../../brand/version'"],
+    // while the app hides, the indicator and the reminder in its window are never seen, so they are not offered
+    ['            <div className="settings-row settings-indicator">\n', '            {!prefs?.hideWhenSharing && <div className="settings-row settings-indicator">\n'],
+    ["{ value: 'off', label: t('Off') }]} />\n            </div>\n            {/* Linux has no way", "{ value: 'off', label: t('Off') }]} />\n            </div>}\n            {/* Linux has no way"],
+    ['          </LoadingContent></div></section>\n          <div className="settings-group mt-7">', '            <SoundsSetting visible={!!prefs?.hideWhenSharing} />\n          </LoadingContent></div></section>\n          <div className="settings-group mt-7">'],
+    ["            <div className=\"settings-row\">\n              <div className=\"settings-row-copy\">\n                <span className=\"settings-label\">{t('Remind me to tell others I’m recording')}", "            <div className=\"settings-row\" data-settings-skip={prefs?.hideWhenSharing || undefined} style={prefs?.hideWhenSharing ? { display: 'none' } : undefined}>\n              <div className=\"settings-row-copy\">\n                <span className=\"settings-label\">{t('Remind me to tell others I’m recording')}"],
+    ['            <MeetingReminderSetting value=', '            <MeetingReminderSetting hidden={!!prefs?.hideWhenSharing} value='],
+    // while it hides, a recording ends by itself with call detection off too, so its switch stays in reach
+    ["{detectionOff ? t('Turn on Meeting reminders in Notifications to use this.') : t('Automatically end the recording a few seconds after you hang up.')}", "{detectionOff && !prefs?.hideWhenSharing ? t('Turn on Meeting reminders in Notifications to use this.') : autoStopText()}"],
+    ['disabled={!prefs || detectionOff} role="switch" aria-checked={!!prefs?.stopWhenCallEnds}', 'disabled={!prefs || (detectionOff && !prefs.hideWhenSharing)} role="switch" aria-checked={!!prefs?.stopWhenCallEnds}'],
+    ['prefs?.includeRecordingCredit ?? true', 'prefs?.includeRecordingCredit ?? false'],
+    ["value={status === null ? t('Unavailable') : status && t('Version {version}', { version: status.version })}", "value={status === null ? t('Unavailable') : status && t('Version {version}', { version: versionText(status.version) })}"],
+    ["t('Version {version}', { version: status?.version ?? '' })", "t('Version {version}', { version: versionText(status?.version ?? '') })"],
+    // a backup asked for while recording picked a file and then did nothing, without a word
+    ['data-testid="backup-export" disabled={!!busy}', 'data-testid="backup-export" disabled={!!busy || recording}'],
+    ["{recording && <span data-testid=\"backup-wait\" className=\"settings-description\">{t('You can import once the recording stops.')}", "{recording && <span data-testid=\"backup-wait\" className=\"settings-description\">{say('You can export and import once the recording stops.', 'Экспорт и импорт будут доступны, когда запись закончится.')}"],
   ],
 }
 
 /** The same for the Mac helper: with --quiet it speaks to a browser or a player only when that was allowed already; media-auth asks about one of them. */
 export const NATIVE_PATCHES = {
+  // our signals are played by helpers that start after the recording did: left out of it as soon as Core Audio lists them
+  // (upstream does the same while it mutes other apps for dictation)
+  'yogurt-audio/main.swift': [
+    ['    let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: yogurtProcesses())\n    desc.uuid = UUID()\n    desc.name = "Yogurt"\n', '    var excluded = yogurtProcesses()\n    let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)\n    desc.uuid = UUID()\n    desc.name = "Yogurt"\n'],
+    ['  var rate: Float64 = 0\n', '  var rate: Float64 = 0\n  /// what the tap in use leaves out\n  var ours: CATapDescription?\n'],
+    ['    rate = asbd.mSampleRate\n', `    rate = asbd.mSampleRate
+    ours = desc
+    watch(system, kAudioHardwarePropertyProcessObjectList) { [weak self] in
+      // Core Audio may go on calling this after stop(): it speaks only for the tap it was made for
+      guard let self, self.tap != kAudioObjectUnknown, self.ours === desc else { return }
+      let now = yogurtProcesses()
+      guard !Set(now).isSubset(of: Set(excluded)) else { return }
+      excluded = now
+      desc.processes = now
+      var a = address(kAudioTapPropertyDescription), d = desc
+      let err = withUnsafePointer(to: &d) { AudioObjectSetPropertyData(self.tap, &a, 0, nil, UInt32(MemoryLayout<CATapDescription>.size), $0) }
+      if err != noErr { log("couldn't leave our own sound out of the recording: \\(err)") }
+    }\n`],
+  ],
   'yogurt-mac/main.swift': [
     ['  players.filter { playing($0) }.filter { id in\n', '  players.filter { running($0) && mayTell($0) && playing($0) }.filter { id in\n'],
     ['  players.filter(running).map { ["id": $0, "status": automation($0, ask: ask)] }\n', '  (players + scriptedBrowsers).filter { running($0) && automation($0, ask: false) == "unknown" }.prefix(1).map { ["id": $0, "status": automation($0, ask: ask)] }\n'],
-    ['func browserTitle(_ id: String) -> String? {\n', 'func mayTell(_ id: String) -> Bool { !CommandLine.arguments.contains("--quiet") || automation(id, ask: false) == "granted" }\nlet scriptedBrowsers = ["com.google.Chrome", "company.thebrowser.Browser", "com.ardia.browser", "company.thebrowser.dia", "com.microsoft.edgemac", "com.brave.Browser", "com.apple.Safari"]\nfunc browserTitle(_ id: String) -> String? {\n'],
+    ['func browserTitle(_ id: String) -> String? {\n', 'func mayTell(_ id: String) -> Bool { !CommandLine.arguments.contains("--quiet") || automation(id, ask: false) == "granted" }\nlet scriptedBrowsers = ["com.google.Chrome", "company.thebrowser.Browser", "com.ardia.browser", "company.thebrowser.dia", "com.microsoft.edgemac", "com.brave.Browser", "com.apple.Safari", "ru.yandex.desktop.yandex-browser", "com.operasoftware.Opera", "com.vivaldi.Vivaldi", "org.chromium.Chromium"]\nfunc browserTitle(_ id: String) -> String? {\n'],
     ['  let src = "tell application id \\"\\(id)\\" to get "', '  guard mayTell(id) else { return nil }\n  let src = "tell application id \\"\\(id)\\" to get "'],
+    ['  guard ["com.google.Chrome", "company.thebrowser.Browser", "com.ardia.browser", "company.thebrowser.dia", "com.microsoft.edgemac", "com.brave.Browser", "com.apple.Safari"].contains(id),\n', '  guard scriptedBrowsers.contains(id),\n'],
+    // signals.ts: heard in a password field too, since they tell of a recording and not of typing
+    ['"done": ("dictation-done", "Glass")][args[1]]', '"done": ("dictation-done", "Glass"), "rec-start": ("rec-start", "Purr"), "rec-stop": ("rec-stop", "Bottle"), "rec-trouble": ("rec-trouble", "Basso"), "rec-call": ("rec-call", "Tink")][args[1]]'],
+    ['NSSound(named: NSSound.Name(fallback)), DictationTarget.current().allowsSound {\n', 'NSSound(named: NSSound.Name(fallback)), args[1].hasPrefix("rec-") || DictationTarget.current().allowsSound {\n'],
   ],
 }
 
 export function patch(path, code, patches = PATCHES) {
-  for (const [from, to] of patches[path] ?? []) {
+  for (const [from, to, o] of patches[path] ?? []) {
     const found = code.split(from).length - 1
-    if (found !== 1) throw new Error(`brand: expected one match in ${path}, found ${found}: ${from.slice(0, 80)}`)
+    // first: an import of ours goes before the file's own, however many it has
+    if (o?.first ? !found : found !== 1) throw new Error(`brand: expected one match in ${path}, found ${found}: ${from.slice(0, 80)}`)
     code = code.replace(from, () => to)
   }
   return code
@@ -180,7 +399,7 @@ export function patch(path, code, patches = PATCHES) {
 const key = (id) => relative(app, id.split('?')[0]).split(sep).join('/')
 const OURS = /^src\/.*\.(ts|tsx|css|json|html)$/
 
-/** @param {'main' | 'preload' | 'renderer'} part */
+/** @param {'main' | 'preload' | 'renderer' | 'test'} part test: whatever a test reads, with nothing it must have read */
 export function brandPlugin(part) {
   const seen = new Set()
   return {
@@ -202,8 +421,8 @@ export function brandPlugin(part) {
     transformIndexHtml: { order: 'pre', handler: (html) => rename(html) },
     buildEnd(error) {
       if (error || this.meta.watchMode) return
-      const wanted = [...Object.keys(OVERRIDES), ...Object.keys(PATCHES)].filter((p) => p.startsWith(part === 'renderer' ? 'src/renderer/' : 'src/main/'))
-      const missed = part === 'preload' ? [] : wanted.filter((p) => !seen.has(p))
+      const wanted = [...Object.keys(OVERRIDES), ...Object.keys(PATCHES)].filter((p) => p.startsWith(`src/${part}/`))
+      const missed = wanted.filter((p) => !seen.has(p))
       if (missed.length) throw new Error(`brand: these files are no longer in the ${part} build, so their changes were not applied: ${missed.join(', ')}`)
     },
   }
@@ -212,8 +431,8 @@ export function brandPlugin(part) {
 /** Adds the brand to upstream's electron-vite config. */
 export function withBrand(config) {
   if (!branded()) return config
-  const out = { ...config }
-  for (const part of ['main', 'preload', 'renderer']) out[part] = { ...config[part], plugins: [brandPlugin(part), ...(config[part]?.plugins ?? [])] }
+  const out = { ...config }, define = { __PANDA_BUILD__: JSON.stringify(buildNumber()) }
+  for (const part of ['main', 'preload', 'renderer']) out[part] = { ...config[part], define: { ...config[part]?.define, ...define }, plugins: [brandPlugin(part), ...(config[part]?.plugins ?? [])] }
   out.renderer.publicDir = join(here, 'art', 'public')
   return out
 }

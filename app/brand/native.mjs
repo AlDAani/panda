@@ -1,11 +1,14 @@
 // The Mac helpers with this app's name: yogurt-mcp finds the app by its bundle id and data folder, so upstream's build of it
 // would open the meetings of an installed Yogurt instead of ours.
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { APP_ID, app, NATIVE_PATCHES, patch, rename } from './brand.mjs'
+
+/** The set that goes into our app. Upstream's own commands keep theirs in resources/bin. */
+export const BIN = join(app, 'out-panda', 'bin')
 
 const HELPERS = ['yogurt-mac', 'yogurt-audio', 'yogurt-mcp']
 const run = (cmd, args, cwd = app) => {
@@ -15,6 +18,9 @@ const run = (cmd, args, cwd = app) => {
 
 export function buildNative() {
   if (process.platform !== 'darwin') throw new Error('brand/native.mjs builds the Mac helpers')
+  // earlier versions of this file left our helpers there, where upstream's commands took them for their own
+  const shared = join(app, 'resources', 'bin')
+  if (existsSync(join(shared, 'yogurt-mcp')) && readFileSync(join(shared, 'yogurt-mcp')).includes(APP_ID)) for (const name of HELPERS) rmSync(join(shared, name), { force: true })
   // whisper-server, parakeet-server, the VAD model and the notification bridge, as upstream builds them
   run(process.execPath, [join(app, 'scripts', 'native.mjs')])
   const stage = mkdtempSync(join(tmpdir(), 'panda-native-'))
@@ -32,10 +38,12 @@ export function buildNative() {
     mkdirSync(join(stage, 'resources', 'bin'))
     for (const name of ['whisper-server', 'parakeet-server']) copyFileSync(join(app, 'resources', 'bin', name), join(stage, 'resources', 'bin', name))
     run('sh', [join(stage, 'scripts', 'native.sh')], stage)
+    rmSync(BIN, { recursive: true, force: true })
+    cpSync(shared, BIN, { recursive: true })
     for (const name of HELPERS) {
       const built = join(stage, 'resources', 'bin', name)
       if (name === 'yogurt-mcp' && !readFileSync(built).includes(APP_ID)) throw new Error('brand: yogurt-mcp does not look for this app')
-      copyFileSync(built, join(app, 'resources', 'bin', name))
+      copyFileSync(built, join(BIN, name))
     }
   } finally { rmSync(stage, { recursive: true, force: true }) }
 }
