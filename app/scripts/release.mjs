@@ -10,6 +10,7 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { app, NAME, notes, releaseText, repo, REPOSITORY, version } from './version.mjs'
+import { ask } from './ask.mjs'
 import { LIST, refused, signerOf, writeUpdate } from './update.mjs'
 import { folderOf, keepWindowsList, oldWindowsNews, refusedWindows, takeRun, writeWindowsUpdate } from './updateWin.mjs'
 import { ASSET, downloadUrl, LATEST, newer, readRelease, tagOf, WINDOWS_ASSET, WINDOWS_LATEST, WINDOWS_LIST, windowsDownloadUrl } from '../src/shared/updateRules.ts'
@@ -57,7 +58,7 @@ const bundle = join(app, 'dist', 'next.noindex', 'mac-arm64', `${NAME}.app`)
 const signer = signerOf(bundle)
 if (before) {
   // an app signed with a certificate takes only versions signed with the same one
-  const res = await fetch(LATEST, { cache: 'no-store' })
+  const res = await ask(LATEST, { cache: 'no-store' })
   const last = res.ok ? readRelease(await res.json()) : undefined
   if (!last) throw new Error(`the last release can't be read: ${LATEST}`)
   if (last.signer && last.signer !== signer) throw new Error(`${last.version} was signed with a certificate this Mac does not have now. Installed copies would refuse this one:\n${last.signer}`)
@@ -83,15 +84,16 @@ if (dry) process.exit(0)
 // gh publishes it only when all files are up, so nobody is offered half a release
 run('gh', 'release', 'create', tag, zip, list, ...pc, '-R', REPOSITORY, '--latest', '--target', head, '--title', `${NAME} ${version}`, '--notes', releaseText)
 let seen
-for (let i = 0; i < 10 && seen?.version !== version; i++) {
-  if (i) await new Promise((r) => setTimeout(r, 3000))
-  const res = await fetch(LATEST, { cache: 'no-store' })
+// `latest` goes on pointing at the release before for a minute or more
+for (let i = 0; i < 40 && seen?.version !== version; i++) {
+  if (i) await new Promise((r) => setTimeout(r, 5000))
+  const res = await ask(LATEST, { cache: 'no-store' })
   seen = res.ok ? readRelease(await res.json()) : undefined
 }
-const file = await fetch(downloadUrl(version), { method: 'HEAD' })
+const file = await ask(downloadUrl(version), { method: 'HEAD' })
 if (seen?.sha256 !== release.sha256 || !file.ok || Number(file.headers.get('content-length')) !== release.size) throw new Error(`it is published, but GitHub does not serve it as built: ${LATEST}`)
 if (windows) {
-  const setup = await fetch(windowsDownloadUrl(version), { method: 'HEAD' }), told = await fetch(WINDOWS_LATEST, { cache: 'no-store' })
+  const setup = await ask(windowsDownloadUrl(version), { method: 'HEAD' }), told = await ask(WINDOWS_LATEST, { cache: 'no-store' })
   if (!setup.ok || !told.ok || readRelease(await told.json())?.version !== version) throw new Error(`it is published, but GitHub does not serve the Windows files as built: ${WINDOWS_LATEST}`)
 }
 console.log(`published: https://github.com/${REPOSITORY}/releases/tag/${tag}`)

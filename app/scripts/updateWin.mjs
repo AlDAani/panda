@@ -1,6 +1,7 @@
 // A finished Windows installer as part of a release. The build writes a slip beside it (BUILT): what it was made from, since
 // nothing on a Mac can look inside. release.mjs goes by the slip, and writes the list an installed Panda on Windows reads.
 // The Mac's two files are update.mjs's, and nothing here touches them.
+import { ask } from './ask.mjs'
 import { createHash } from 'node:crypto'
 import { closeSync, copyFileSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -80,7 +81,7 @@ async function windowsListOut(get) {
  * A release without a new installer: the list that is out goes along as it is, into out. files: what to publish of it. Without
  * the list nobody on Windows would be told of the version there is.
  */
-export async function keepWindowsList(out, get = fetch) {
+export async function keepWindowsList(out, get = ask) {
   const kept = await windowsListOut(get)
   if (!kept) return { files: [] }
   writeFileSync(join(out, WINDOWS_LIST), kept.text)
@@ -90,7 +91,7 @@ export async function keepWindowsList(out, get = fetch) {
  * The `windows` text of whats-new.json wins for as long as it is there, and nobody sees it with the first version: people are
  * told only of a newer one than they have. Left as it was, it would be told of the next one. Why it can't go out, or undefined.
  */
-export async function oldWindowsNews(news = windowsNotes, get = fetch) {
+export async function oldWindowsNews(news = windowsNotes, get = ask) {
   const out = (await windowsListOut(get))?.release
   const same = ['ru', 'en'].filter((l) => out?.notes?.[l] && out.notes[l] === news[l])
   return same.length ? `whats-new.json says of Windows what it said of ${out.version} (${same.join(', ')}): write what is new under "windows", or take the key out where the first text fits Windows too` : undefined
