@@ -75,7 +75,7 @@ gh run list -w windows.yml             # номер запуска
 gh run download <номер> -n panda-windows
 ```
 
-Запуск собирает установщик, проверяет его и хранит 30 дней вместе с sha256. Сам он ничего не публикует.
+Запуск собирает установщик, проверяет его и хранит 30 дней вместе с sha256. Если не прошли тесты кода, установщик лежит под именем `panda-windows-untested`, и `pnpm release` его не примет. Сам запуск ничего не публикует.
 
 На своём компьютере нужны Node 24, pnpm 10.7.0, Git, Rust (`rustup`), Visual Studio C++ Build Tools с CMake и Vulkan SDK. `pnpm build` проверит всё и положит установщик в `app/dist/windows`. `pnpm dev` запускает Panda из исходников, как и на Mac.
 

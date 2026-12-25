@@ -9,7 +9,8 @@ import { join } from 'node:path'
 const main = join(import.meta.dirname, '../out/main/index.js')
 const platforms = process.platform === 'darwin' ? ['win32', 'linux'] : [process.platform]
 const launch = async (platform: string, env: Record<string, string> = {}) => {
-  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_FAKE_PLATFORM: platform, PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-e2e-')), ...env } })
+  // where the windows are shown (.github/workflows/windows.yml), Soft hide would minimise this one as soon as it records without the focus
+  const app = await electron.launch({ hides: false, args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_FAKE_PLATFORM: platform, PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-e2e-')), ...env } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible({ timeout: 15_000 })
   return { app, page }

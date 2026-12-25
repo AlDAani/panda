@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 
+/** Hiding on a Mac, tried on any computer (visibilityWindows.test.ts has Windows) */
 const os = vi.hoisted(() => ({
   windows: [] as any[], on: new Map<string, Array<(...a: any[]) => void>>(), ipc: new Map<string, (...a: any[]) => any>(), keys: new Set<string>(), active: true, hidden: false, dock: true, calls: [] as string[],
 }))
@@ -39,7 +40,7 @@ async function start(settings: object) {
   rules = await import('../src/shared/visibility'); windows = await import('../src/main/windows'); host = await import('../src/main/visibilityHost')
   tray = { away: false, stepAside(on) { this.away = on }, setVisible() {}, refresh() { menu.push(host.currentMode()) } }
   guard = windows.createShareGuard({ now: () => clock, graceMs: 1000, changed: () => host.applyVisibility() })
-  host.hookVisibility({ stay() {}, file, win: () => win as never, tray: () => tray, guard: (on) => guard.setting(on), onboarding: () => first, permissions: { request: async () => 'granted' } as never, finished: () => false, confirm: () => confirmed++, over: () => over++, switched: () => switched.push(host.currentMode()!), unsaved: () => unsaved++, saved: () => kept++ })
+  host.hookVisibility({ os: 'darwin', stay() {}, file, win: () => win as never, tray: () => tray, guard: (on) => guard.setting(on), onboarding: () => first, permissions: { request: async () => 'granted' } as never, finished: () => false, confirm: () => confirmed++, over: () => over++, switched: () => switched.push(host.currentMode()!), unsaved: () => unsaved++, saved: () => kept++ })
   guard.setting((settings as any).hideWhenSharing === true)
 }
 beforeEach(() => { vi.useFakeTimers(); clock = 1_000_000 })
@@ -146,7 +147,7 @@ it('Full stealth picked in the icon’s menu while the window is minimised: no p
 it('the Dock icon that macOS brings back goes only when the app is left', async () => {
   await start(stealth)
   const { keepDockHidden, setDockVisible } = await import('../src/main/dock')
-  setDockVisible(false); keepDockHidden(); os.calls = []; os.dock = true
+  setDockVisible(false, undefined, 'darwin'); keepDockHidden('darwin'); os.calls = []; os.dock = true
   emit('did-become-active'); wait(20_000); expect(os.calls).toEqual([])
   os.active = false; emit('did-resign-active'); expect(os.calls).toEqual(['accessory'])
 })
@@ -255,7 +256,7 @@ it('Full stealth picked in a call puts the Dock icon away, and so does the end o
   leaveApp(); expect(win.visible).toBe(false)
   // the first run keeps its Dock icon until it is over
   vi.clearAllTimers(); await start({ ...stealth, welcomed: undefined }); vi.clearAllTimers(); os.dock = true; first = true
-  host.hookVisibility({ file, win: () => win as never, tray: () => tray, guard: (on) => guard.setting(on), onboarding: () => first, permissions: { request: async () => 'granted' } as never, finished: () => false, confirm() {}, over() {}, switched() {}, stay() {}, unsaved() {}, saved() {} })
+  host.hookVisibility({ os: 'darwin', file, win: () => win as never, tray: () => tray, guard: (on) => guard.setting(on), onboarding: () => first, permissions: { request: async () => 'granted' } as never, finished: () => false, confirm() {}, over() {}, switched() {}, stay() {}, unsaved() {}, saved() {} })
   guard.recording(true); writeFileSync(file, JSON.stringify({ ...saved(), welcomed: true })); first = false; wait(3000); expect(os.dock).toBe(false)
   os.active = false; emit('did-resign-active'); wait(300); expect(win.visible).toBe(true); os.active = true; wait(3000)
   leaveApp(); expect(win.visible).toBe(false)

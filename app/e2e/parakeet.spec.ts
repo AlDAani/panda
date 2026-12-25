@@ -12,7 +12,8 @@ const PARAKEET = 'ggml-parakeet-tdt-0.6b-v3-q8_0.bin', BASE = 'ggml-base-q5_1.bi
 
 const platforms = process.platform === 'darwin' ? ['darwin', 'win32', 'linux'] : [process.platform]
 async function launch(env: Record<string, string> = {}, profile = mkdtempSync(join(tmpdir(), 'panda-e2e-'))) {
-  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: profile, ...env } })
+  // where the windows are shown (.github/workflows/windows.yml), Soft hide would minimise this one as soon as it records without the focus
+  const app = await electron.launch({ hides: false, args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: profile, ...env } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible({ timeout: 15_000 })
   return { app, page, profile }

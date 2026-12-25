@@ -27,8 +27,8 @@ export const slash = (path) => path.replaceAll(sep, '/')
 /** Loaded from disk, outside app.asar: the notes model's engine, telling voices apart, Cohere Transcribe and what loads it */
 export const NATIVE = ['@node-llama-cpp/mac-arm64-metal', 'sherpa-onnx-darwin-arm64', '@transcribe-cpp/darwin-arm64-metal', '@koromix/koffi-darwin-arm64']
 
-/** Finder leaves one in a folder it has shown; electron-builder never packs it, and git does not tell of it */
-const isFinders = (f) => /(^|\/)\.DS_Store$/.test(f)
+/** Finder leaves one in a folder it has shown; electron-builder never packs it, and git does not tell of it. The path is as this system writes it. */
+const isFinders = (f) => /(^|[\\/])\.DS_Store$/.test(f)
 /** Every file electron-builder.yml puts into Resources: a file it names and does not find, it leaves out without a word */
 export function promised(extraResources, root = app) {
   return extraResources.flatMap(({ from, to, filter }) => {

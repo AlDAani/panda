@@ -10,6 +10,7 @@ import { FORBIDDEN, foreign, missing, NATIVE, otherBuilt, otherList, otherVersio
 // @ts-expect-error plain script, no types
 import { linkOldHelper } from '../scripts/macHelpers.mjs'
 import { version } from '../scripts/version.mjs'
+import { canLink } from './setup/links'
 
 const config = createRequire(import.meta.url)('../electron-builder.cjs')()
 const roots: string[] = []
@@ -23,7 +24,7 @@ function packed() {
   const put = write(root), install = write(installed)
   for (const f of promised(config.extraResources)) put(f)
   for (const f of ['app.asar', 'icon.icns', 'LICENSE.electron.txt', 'LICENSES.chromium.html', 'ru.lproj/locale.pak', 'app.asar.unpacked/node_modules/koffi/index.js']) put(f)
-  linkOldHelper(join(root, 'bin'))
+  if (canLink) linkOldHelper(join(root, 'bin'))
   for (const name of NATIVE as string[]) for (const f of [...LIBRARIES, 'package.json']) { install(join(name, f)); put(join('app.asar.unpacked', 'node_modules', name, f)) }
   return { root, put, install, missing: () => missing(root, config.extraResources, undefined, installed) as string[], strays: () => strays(root, config) as string[] }
 }
@@ -105,7 +106,14 @@ it('a folder that Finder has shown promises no more than before', () => {
   expect(promised(list, root).sort()).toEqual(['licenses/LICENSE.txt', 'licenses/more/MIT.txt'])
 })
 
-it('a link that leads nowhere is named, not stumbled over', () => {
+it('nor is what Finder left among the built files missed in the archive, with the \\ of a Windows path either', async () => {
+  const app = await archived()
+  // in a folder there, and a file of this name on a Mac
+  for (const f of ['.DS_Store', 'renderer/.DS_Store', 'renderer\\.DS_Store']) writeFileSync(join(app.base, 'app', 'out', f), 'x')
+  expect(app.unbuilt()).toEqual([])
+})
+
+it.skipIf(!canLink)('a link that leads nowhere is named, not stumbled over', () => {
   const app = packed()
   symlinkSync('gone', join(app.root, 'bin', 'broken'))
   expect(foreign(app.root)).toEqual(['bin/broken is a link to nothing']); expect(app.strays()).toEqual(['bin/broken'])

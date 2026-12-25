@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { databaseFile, elsewhere, LibraryAway } from '../src/main/database'
 import { beginReminderOnboarding, loadSettings } from '../src/main/settings'
 import { openStore } from '../src/main/store'
+import { canLink } from './setup/links'
 
 vi.mock('node:fs', async original => { const fs = await original<typeof import('node:fs')>(); return { ...fs, symlinkSync: vi.fn(fs.symlinkSync) } })
 
@@ -14,6 +15,8 @@ const dirs: string[] = []
 const temp = () => { const d = mkdtempSync(join(tmpdir(), 'panda-database-')); dirs.push(d); return d }
 const base = { endedAt: 2000, eventId: null, app: null, attendees: [{ name: 'Ann Lee', email: 'ann@example.com' }], state: 'done' as const }
 const LOGS = ['', '-wal', '-shm']
+/** There the library gets its new name and no link: no 1.0.0 is there to be led to it (databaseFile) */
+const WINDOWS = process.platform === 'win32'
 
 /** A library as an app that was killed leaves it: the meetings are only in the log beside the file. */
 function killed(name: string, titles: string[]) {
@@ -68,7 +71,9 @@ function moved(dir: string) {
   expect(existsSync(`${now}-wal`)).toBe(false)
   expect(['-wal', '-shm', '-journal'].filter(end => existsSync(join(dir, `yogurt.db${end}`)))).toEqual([])
 }
-const linked = (dir: string) => expect(readlinkSync(join(dir, 'yogurt.db'))).toBe('panda.db')
+const linked = (dir: string) => (WINDOWS ? expect(listing(dir)).not.toContain('yogurt.db') : expect(readlinkSync(join(dir, 'yogurt.db'))).toBe('panda.db'))
+/** what is said of a library that is a link of the person's own: on Windows the file itself */
+const led = (dir: string) => (WINDOWS ? realpathSync(join(dir, 'panda.db')) : join(dir, 'panda.db'))
 
 describe('the library of 1.0.0', () => {
   it('has its newest meetings only in the log, or this file would test nothing', () => {
@@ -79,17 +84,18 @@ describe('the library of 1.0.0', () => {
   })
 
   it('gets its new name with every row, and a link under the old one; the next start changes nothing', () => {
-    const dir = profile()
+    const dir = profile(), files = WINDOWS ? ['panda.db'] : ['panda.db', 'yogurt.db']
     expect(databaseFile(dir)).toBe(join(dir, 'panda.db'))
     moved(dir); linked(dir)
-    expect(listing(dir)).toEqual(['panda.db', 'yogurt.db'])
+    expect(listing(dir)).toEqual(files)
     const { ino, mtimeMs } = statSync(join(dir, 'panda.db'))
     expect(databaseFile(dir)).toBe(join(dir, 'panda.db'))
     expect(statSync(join(dir, 'panda.db'))).toMatchObject({ ino, mtimeMs })
-    expect(listing(dir)).toEqual(['panda.db', 'yogurt.db'])
+    expect(listing(dir)).toEqual(files)
   })
 
-  it('is the same one for a 1.0.0 that is opened again, and what that one writes is here afterwards', () => {
+  // on Windows SQLite gives each name a log of its own: that is why no link is made there
+  it.skipIf(WINDOWS)('is the same one for a 1.0.0 that is opened again, and what that one writes is here afterwards', () => {
     const dir = profile()
     databaseFile(dir)
     const older = openStore(join(dir, 'yogurt.db')), ours = openStore(join(dir, 'panda.db'))
@@ -107,18 +113,27 @@ describe('the library of 1.0.0', () => {
     } finally { older.close(); ours.close() }
   })
 
-  it('is whole without the way back too, where a link can not be made: a disk that has none, or Windows', () => {
+  it('is whole without the way back too, where a link can not be made: on a disk that has none', () => {
     const dir = profile()
     vi.mocked(symlinkSync).mockImplementationOnce(() => { throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' }) })
-    expect(databaseFile(dir)).toBe(join(dir, 'panda.db'))
+    expect(databaseFile(dir, 'darwin')).toBe(join(dir, 'panda.db'))
     moved(dir)
     expect(listing(dir)).toEqual(['panda.db'])
     expect(databaseFile(dir)).toBe(join(dir, 'panda.db'))
   })
 
+  it('brought along from a Mac to Windows it gets its new name, and no link is tried', () => {
+    const dir = profile()
+    vi.mocked(symlinkSync).mockClear()
+    for (let i = 0; i < 2; i++) expect(databaseFile(dir, 'win32')).toBe(join(dir, 'panda.db'))
+    moved(dir)
+    expect(listing(dir)).toEqual(['panda.db'])
+    expect(symlinkSync).not.toHaveBeenCalled()
+  })
+
   // every step there is, in the plain case and in the one with something in the way
   it.each([
-    // opened, log written in, closed, renamed, linked
+    // opened, log written in, closed, renamed, linked (not on Windows)
     ['alone', 5, []],
     // and three files set aside before that
     ['with an empty panda.db and the log of another library in its way', 8, ['panda.db-shm.aside-', 'panda.db-wal.aside-', 'panda.db.aside-']],
@@ -134,8 +149,8 @@ describe('the library of 1.0.0', () => {
     let stop = 0
     for (;;) {
       const dir = make(), run = start(dir, ++stop)
-      if (run.signal === null) { expect([run.status, run.stdout.split('\n').at(-1)]).toEqual([0, join(dir, 'panda.db')]); moved(dir); linked(dir); break }
-      expect(run.signal).toBe('SIGKILL')
+      if (!run.stdout.endsWith('\nkilled')) { expect([run.status, run.stdout.split('\n').at(-1)]).toEqual([0, join(dir, 'panda.db')]); moved(dir); linked(dir); break }
+      expect([run.status, run.signal]).toEqual(WINDOWS ? [1, null] : [null, 'SIGKILL'])
       // whichever name it has just then, it is all there: 1.0.0 opens the old one, and this version either
       const has = [join(dir, 'yogurt.db'), join(dir, 'panda.db')].find(f => existsSync(f) && statSync(f).size > 0)!
       expect(rows(has)).toEqual(all)
@@ -143,8 +158,9 @@ describe('the library of 1.0.0', () => {
       moved(dir)
       expect(listing(dir).filter(f => f.includes('.aside-')).map(f => f.replace(/\d+$/, ''))).toEqual(aside)
     }
-    expect(stop - 1).toBe(steps)
-  }, 60_000)
+    expect(stop - 1).toBe(WINDOWS ? steps - 1 : steps)
+    // two dozen starts of a program, each on a fresh profile
+  }, WINDOWS ? 240_000 : 60_000)
 
   it.each(['writes to', 'only reads'])('keeps its old name while something else %s it, and gets the new one at the next start', how => {
     const dir = profile(), old = join(dir, 'yogurt.db')
@@ -161,7 +177,7 @@ describe('the library of 1.0.0', () => {
     } finally { other.close() }
     expect(databaseFile(dir)).toBe(join(dir, 'panda.db'))
     moved(dir); linked(dir)
-  }, 20_000)
+  }, 60_000)
 
   it('finishes what a write that was cut off left behind before it is renamed', () => {
     const dir = temp(), live = temp()
@@ -176,16 +192,25 @@ describe('the library of 1.0.0', () => {
     expect(titles(join(dir, 'panda.db'))).toEqual(['Whole'])
   })
 
-  it('may be a link the person made to another place: the link gets the new name, the file stays there', () => {
+  it.skipIf(!canLink)('may be a link the person made to another place: the link gets the new name, the file stays there', () => {
     const dir = temp(), elsewhere = profile()
     symlinkSync(join(elsewhere, 'yogurt.db'), join(dir, 'yogurt.db'))
-    expect(databaseFile(dir)).toBe(join(dir, 'panda.db'))
+    expect(databaseFile(dir)).toBe(led(dir))
     expect(readlinkSync(join(dir, 'panda.db'))).toBe(join(elsewhere, 'yogurt.db'))
     expect(rows(join(dir, 'panda.db'))).toEqual(all)
-    expect(rows(join(dir, 'yogurt.db'))).toEqual(all)
+    linked(dir)
   })
 
-  it.each(['yogurt.db', 'panda.db'])('on a disk that is away it is waited for, and nothing is made in its place: %s', name => {
+  it.skipIf(!canLink).each(WINDOWS ? ['win32'] : ['darwin', 'win32'])('a link to a library whose log lies beside it, there: the app sees the newest meetings too (%s)', os => {
+    const dir = temp(), there = killed('notes.db', OLD)
+    symlinkSync(join(there, 'notes.db'), join(dir, 'panda.db'))
+    const file = databaseFile(dir, os), store = openStore(file)
+    expect(file).toBe(os === 'win32' ? realpathSync(join(there, 'notes.db')) : join(dir, 'panda.db'))
+    try { expect(store.meetings({ limit: 10 }).map(m => m.title)).toEqual([...OLD].reverse()) } finally { store.close() }
+    expect(listing(dir)).toEqual(['panda.db'])
+  })
+
+  it.skipIf(!canLink).each(['yogurt.db', 'panda.db'])('on a disk that is away it is waited for, and nothing is made in its place: %s', name => {
     const dir = temp(), disk = profile(), away = join(temp(), 'away')
     symlinkSync(join(disk, 'yogurt.db'), join(dir, 'yogurt.db'))
     if (name === 'panda.db') databaseFile(dir)
@@ -199,12 +224,12 @@ describe('the library of 1.0.0', () => {
       expect(listing(dir)).toEqual(before)
     }
     renameSync(away, disk)
-    expect(databaseFile(dir)).toBe(join(dir, 'panda.db'))
+    expect(databaseFile(dir)).toBe(led(dir))
     expect(rows(join(dir, 'panda.db'))).toEqual(all)
     linked(dir)
   })
 
-  it('a link to an empty file says where a new library belongs, and stays', () => {
+  it.skipIf(!canLink)('a link to an empty file says where a new library belongs, and stays', () => {
     const dir = temp(), disk = temp()
     writeFileSync(join(disk, 'notes.db'), ''); symlinkSync(join(disk, 'notes.db'), join(dir, 'panda.db'))
     openStore(databaseFile(dir)).close()
@@ -229,9 +254,10 @@ describe('the library of 1.0.0', () => {
     expect(readFileSync(join(alone, 'yogurt.db'), 'utf8')).toBe('no database at all')
   })
 
-  it.each(['with a log', 'closed properly'])('stays where it is in a folder that can not be written to: %s', how => {
+  // Windows has no such mode for a folder
+  it.skipIf(WINDOWS).each(['with a log', 'closed properly'])('stays where it is in a folder that can not be written to: %s', how => {
     const dir = profile(), old = join(dir, 'yogurt.db')
-    if (how === 'closed properly') new DatabaseSync(old).exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    if (how === 'closed properly') { const db = new DatabaseSync(old); db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); db.close() }
     chmodSync(dir, 0o555)
     const before = listing(dir)
     expect(databaseFile(dir)).toBe(old)
@@ -343,7 +369,7 @@ describe('what lies under the new name already', () => {
   ])('two libraries that were one: what was changed in the other is noticed, %s', (_what, change, changed, missing = 0) => {
     // the link came back from a copy as the file it led to
     const dir = profile()
-    databaseFile(dir); rmSync(join(dir, 'yogurt.db')); copyFileSync(join(dir, 'panda.db'), join(dir, 'yogurt.db'))
+    databaseFile(dir); rmSync(join(dir, 'yogurt.db'), { force: true }); copyFileSync(join(dir, 'panda.db'), join(dir, 'yogurt.db'))
     const same = apart(dir)!
     expect(same).toMatchObject({ missing: 0, changed: 0 })
     const older = openStore(join(dir, 'yogurt.db'))
@@ -359,7 +385,7 @@ describe('what lies under the new name already', () => {
 
   it('two libraries that were one: a meeting deleted here is not missed, while it is in the Trash', () => {
     const dir = profile()
-    databaseFile(dir); rmSync(join(dir, 'yogurt.db')); copyFileSync(join(dir, 'panda.db'), join(dir, 'yogurt.db'))
+    databaseFile(dir); rmSync(join(dir, 'yogurt.db'), { force: true }); copyFileSync(join(dir, 'panda.db'), join(dir, 'yogurt.db'))
     const ours = openStore(join(dir, 'panda.db'))
     ours.trashMeeting(ours.meetings({ limit: 10 })[0].id); ours.close()
     expect(apart(dir)).toMatchObject({ missing: 0, changed: 0 })
@@ -374,7 +400,7 @@ describe('what lies under the new name already', () => {
       ours.setNotes(ours.meetings({ limit: 10 })[0].id, { mine: 'new, written here' }); ours.createMeeting({ ...base, title: 'New here', startedAt: 9 })
       // every link followed: the log goes along under one name only
       for (const end of LOGS) copyFileSync(join(dir, `panda.db${end}`), join(copy, `panda.db${end}`))
-      copyFileSync(join(dir, 'yogurt.db'), join(copy, 'yogurt.db'))
+      copyFileSync(join(dir, 'panda.db'), join(copy, 'yogurt.db'))
     } finally { ours.close() }
     expect(databaseFile(copy)).toBe(join(copy, 'panda.db'))
     expect(titles(join(copy, 'panda.db'))).toContain('New here')
@@ -406,18 +432,18 @@ describe('what lies under the new name already', () => {
   it('one that can not be read counts for nothing', () => {
     const dir = profile()
     databaseFile(dir)
-    rmSync(join(dir, 'yogurt.db')); writeFileSync(join(dir, 'yogurt.db'), 'not a database')
+    rmSync(join(dir, 'yogurt.db'), { force: true }); writeFileSync(join(dir, 'yogurt.db'), 'not a database')
     expect(databaseFile(dir)).toBe(join(dir, 'panda.db'))
     expect(apart(dir)).toBeUndefined()
   })
 
-  it('only a link to nothing, as when the person moved the library away: a new one begins, and the link finds it', () => {
+  it.skipIf(!canLink)('only a link to nothing, as when the person moved the library away: a new one begins, and the link finds it', () => {
     const dir = temp()
     symlinkSync('panda.db', join(dir, 'yogurt.db'))
     expect(databaseFile(dir)).toBe(join(dir, 'panda.db'))
     openStore(join(dir, 'panda.db')).close()
     expect(existsSync(join(dir, 'yogurt.db'))).toBe(true)
-    linked(dir)
+    expect(readlinkSync(join(dir, 'yogurt.db'))).toBe('panda.db')
   })
 })
 
@@ -436,7 +462,7 @@ it('a person with a library and no settings is not taken for a new one, whicheve
   other.prepare('SELECT count(*) FROM meetings').get()
   try { expect(settings(held)).toEqual({}) } finally { other.close() }
   expect(settings(temp()).reminderOnboarding).toBe('pending')
-}, 10_000)
+}, 60_000)
 
 it('the app asks once where the library is, before it opens it or asks whether the person is new', () => {
   const index = readFileSync(join(__dirname, '../src/main/index.ts'), 'utf8')
