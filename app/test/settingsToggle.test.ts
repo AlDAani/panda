@@ -739,7 +739,7 @@ it('General has its own things, the switch for updates and the version, and noth
   const nodes = elements(host(() => Settings({ checkUpdates() {}, focus: 'general' }), [{}, 'notDetermined', { appVisibility: 'both', showInMenuBar: true, mode: 'off' }])()), named = (name: string) => nodes.filter(e => typeof e.type === 'function' && e.type.name === name).length
   expect(nodes.filter(e => e.type === 'section').map(e => e.props['aria-labelledby'])).toEqual(['settings-personalization-heading', 'settings-startup-heading'])
   expect([named('AutoUpdateSetting'), named('AboutPanda'), named('VisibilitySettings')]).toEqual([1, 1, 0])
-  expect(nodes.filter(e => typeof e.type === 'function' && e.type.name === 'SettingsDetailLink').map(e => e.props.detail)).toEqual(['keyboard-shortcuts'])
+  expect(nodes.filter(e => typeof e.type === 'function' && e.type.name === 'SettingsDetailLink').map(e => e.props.detail)).toEqual([])
 })
 
 it.each([

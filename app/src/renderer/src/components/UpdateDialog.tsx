@@ -40,7 +40,7 @@ export function UpdateDialog({ onClose }: { onClose(): void }) {
       : <button key={`${s.state} ${does}`} type="button" data-testid={testId} className={className} disabled={primary && view.waits} onClick={() => updateDoes(does)}>{b.label}</button>
   }
   const percent = percentOf(s)
-  return <Modal title={view.title} description={view.text} testId="update-dialog" onCancel={onClose}>
+  return <Modal title={view.title} description={view.text.replace(/Panda (?=\d)/g, 'Panda\u00a0')} testId="update-dialog" onCancel={onClose}>
     <p className="sr-only" role="status">{inOne(view)}</p>
     {s.able && s.state === 'available' && s.notes && <div className="update-dialog-body"><p className="panda-update-notes" data-testid="update-dialog-notes">{s.notes}</p></div>}
     {s.able && s.state === 'downloading' && <div className="update-dialog-body"><UpdateBar percent={percent} /><p className="panda-update-notes" data-testid="update-dialog-progress">{progressText(s)}</p></div>}

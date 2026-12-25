@@ -265,7 +265,7 @@ test('a recording that begins while Restart has the keyboard leaves it in the di
 test('the word Settings at the foot of the sidebar opens Settings, and gives the focus back', async () => {
   const { app, page } = await launch('darwin', 'en-US')
   try {
-    const word = page.getByTestId('corner-settings'); await word.click(); await expect(page.getByTestId('settings-dialog')).toBeVisible(); await expect(page.getByTestId('corner-menu')).toHaveCount(0)
+    const word = page.getByTestId('settings-open'); await word.click(); await expect(page.getByTestId('settings-dialog')).toBeVisible(); await expect(page.getByTestId('corner-menu')).toHaveCount(0)
     await page.keyboard.press('Escape'); await expect(page.getByTestId('settings-dialog')).toHaveCount(0); await expect(word).toBeFocused()
   } finally { await app.close() }
 })
@@ -368,7 +368,7 @@ test('the card keeps the keyboard when its button goes, and a folded sidebar lea
     await fake(app, 'update', { ...found, state: 'available' }); await expect(card).toBeFocused()
     await page.getByTestId('panda-update-later').press('Enter'); await fake(app, 'update', { ...found, state: 'available', later: true })
     await expect(card).toHaveCount(0); await expect(page.getByTestId('corner-menu-button')).toBeFocused()
-    await expect(page.getByTestId('corner-settings')).toHaveText('Settings'); await expect(page.getByTestId('sidebar-notice-dot')).toHaveCount(0)
+    await expect(page.getByTestId('settings-open')).toHaveText('Settings'); await expect(page.getByTestId('sidebar-notice-dot')).toHaveCount(0)
     await page.keyboard.press('Control+Meta+s'); const toggle = page.getByTestId('sidebar-expand')
     await expect(page.getByTestId('sidebar-notice-dot')).toBeVisible(); await expect(toggle).toHaveAttribute('aria-description', 'Update available')
     await fake(app, 'update', { state: 'latest' }); await expect(page.getByTestId('sidebar-notice-dot')).toHaveCount(0); expect(await toggle.getAttribute('aria-description')).toBeNull()

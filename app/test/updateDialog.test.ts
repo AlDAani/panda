@@ -27,7 +27,7 @@ function dialog(s: Partial<PandaUpdate>) {
   const tree = UpdateDialog({ onClose }) as ReactElement<Record<string, any>>, all = nodes(tree)
   const find = (id: string) => all.find(n => (n.props['data-testid'] ?? n.props.testId) === `update-dialog-${id}`)
   const button = (id: string) => { const b = find(id); return b && [b.props.label ?? b.props.children, id === 'main' ? 'main' : 'plain', ...(b.props.disabled ? ['waits'] : [])] }
-  return { title: tree.props.title, text: tree.props.description, buttons: [button('main'), button('more')].filter(Boolean), find, all, tree }
+  return { title: tree.props.title, text: tree.props.description.replaceAll('\u00a0', ' '), buttons: [button('main'), button('more')].filter(Boolean), find, all, tree }
 }
 const PAGE = 'https://github.com/AlDAani/panda/releases/latest'
 
@@ -55,6 +55,8 @@ it.each(STATES)('%s: a title, a text and what can be done, in both languages, an
     // which Panda this is stands there in every state: somebody may have asked for just that
     const text = said.includes('1.1.0') ? said : `${said} ${locale === 'ru' ? 'У вас Panda 1.1.0.' : 'You have Panda 1.1.0.'}`
     const shown = dialog(s); expect([shown.title, shown.text, shown.buttons]).toEqual([title, text, buttons])
+    // the name and its number stay on one line
+    expect(shown.tree.props.description).not.toMatch(/Panda \d/)
     const order = shown.find('actions')!.props.children.filter(Boolean); expect(order.at(-1).props).toMatchObject({ 'data-testid': 'update-dialog-close', children: locale === 'ru' ? 'Закрыть' : 'Close' })
     expect(order).toHaveLength(buttons.length + 1)
     // a screen reader hears each new state, without the percentage

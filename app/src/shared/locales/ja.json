@@ -1001,7 +1001,6 @@
   "Use words or phrases of up to {limit} characters.": "{limit}文字以内の単語やフレーズを入力してください。",
   "Summary options": "要約オプション",
   "Dictation options": "音声入力オプション",
-  "Change recording shortcuts and see all shortcuts.": "録音のショートカットを変更し、すべてのショートカットを確認します。",
   "Choose languages for transcripts and summaries.": "文字起こしと要約の言語を選べます。",
   "Choose the notes model and copied-summary credit.": "ノートのモデルとコピーした要約のクレジットを選べます。",
   "Back up your meetings or save copies to a folder.": "会議をバックアップするか、フォルダにコピーを保存できます。",

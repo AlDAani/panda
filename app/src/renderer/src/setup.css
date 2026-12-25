@@ -53,9 +53,10 @@
 .settings-toggle { position:relative;flex:none;width:38px;height:22px;border:1px solid var(--line);border-radius:12px;background:var(--control-pressed);transition:background-color var(--dur-micro) ease,border-color var(--dur-micro) ease; }
 .settings-toggle:disabled:not([aria-busy=true]),.settings-toggle[aria-disabled=true] { opacity:.5;cursor:default; }
 /* the edge says that there is a switch: the line's colour alone is hardly seen on a card */
-.settings-toggle:not([aria-checked=true]) { border-color:var(--muted); }
+/* off is a plain grey pill, dark enough to be seen on the card (3:1) without a line around it */
+.settings-toggle:not([aria-checked=true]) { background:light-dark(#8E8E93,#77777C);border-color:transparent; }
 .settings-toggle[aria-checked=true] { background:var(--primary);border-color:var(--primary);box-shadow:inset 0 1px 2px #00000014; }
-.settings-toggle:hover:not([aria-checked=true],:disabled,[aria-disabled=true]) { border-color:var(--ink); }
+.settings-toggle:hover:not([aria-checked=true],:disabled,[aria-disabled=true]) { background:light-dark(#7F7F85,#85858B); }
 .settings-toggle-knob { position:absolute;inset-block-start:2px;inset-inline-start:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform var(--dur-base) var(--ease-soft),width var(--dur-micro) var(--ease-out); }
 .settings-toggle[aria-checked=true] .settings-toggle-knob { background:var(--primary-ink);box-shadow:0 1px 3px #0003,inset 0 0 0 .5px #0000000a;transform:translateX(16px); }
 .settings-toggle:dir(rtl)[aria-checked=true] .settings-toggle-knob { transform:translateX(-16px); }
@@ -806,7 +807,7 @@ button.settings-row:focus-visible { --arrow-offset:2px;background-color:var(--ro
 .notes-ai-banner[role=alert]>svg { color:var(--danger); }
 .notes-ai-backup { margin-top:16px; }
 .settings-screen .settings-actions.notes-ai-banner-actions { margin-top:6px; }
-.settings-screen .settings-select-wrap { max-width:min(240px,100%); }
+.settings-screen .settings-select-wrap { max-width:min(270px,100%); }
 .settings-screen .settings-select { min-width:140px; }
 .settings-screen .settings-actions { margin-top:12px; }
 .settings-screen .settings-actions.settings-row-actions { margin-top:0; }
@@ -843,7 +844,7 @@ button.settings-row:focus-visible { --arrow-offset:2px;background-color:var(--ro
 }
 
 /* The recorder uses the command palette's keycaps and the existing accelerator validation. */
-.settings-select { display:inline-flex;align-items:center;justify-content:space-between;gap:12px;max-width:240px;padding-inline:10px;text-align:start; }
+.settings-select { display:inline-flex;align-items:center;justify-content:space-between;gap:12px;max-width:270px;padding-inline:10px;text-align:start; }
 .settings-select>span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .settings-select>svg { flex:none;color:var(--muted); }
 .settings-select[data-popup-open] { background:var(--control-hover); }

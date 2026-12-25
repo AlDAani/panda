@@ -7,17 +7,18 @@ export async function revealSidebar(page: Page) {
   await expect(panel).toBeInViewport()
 }
 
-/** Open a corner menu destination, optionally continuing to a section or detail in Settings. */
+/** Open what stands at the foot of the sidebar: Settings, optionally on to a section or detail, or the Trash in the panda's menu. */
 export async function openFromCorner(page: Page, item: 'settings-open' | 'corner-trash', section?: SettingsSection, detail?: SettingsDetail) {
   await revealSidebar(page)
-  await page.getByTestId('corner-menu-button').click()
-  const menu = page.getByTestId('corner-menu')
-  await menu.getByTestId(item).click()
-  await expect(menu).toHaveCount(0)
   if (item !== 'settings-open') {
+    await page.getByTestId('corner-menu-button').click()
+    const menu = page.getByTestId('corner-menu')
+    await menu.getByTestId(item).click()
+    await expect(menu).toHaveCount(0)
     await expect(page.getByTestId('trash-page')).toBeVisible()
     return
   }
+  await page.getByTestId('settings-open').click()
   await expect(page.getByTestId('settings')).toBeVisible()
   if (section) await page.getByTestId('settings-nav-' + section).click()
   if (section && detail) await openDetail(page, section, detail)

@@ -35,7 +35,7 @@ test('the corner button opens its menu by keyboard, and each place in it gives t
       await expect(menu.getByRole('separator')).toHaveCount(1)
       await expect(menu.getByRole('menuitem').first()).toHaveAccessibleName('Check for updates…')
       await expect(menu.getByTestId('corner-visibility')).toHaveAccessibleName('Visibility: Soft hide')
-      for (const [id, name, shortcut] of [['corner-shortcuts', 'Keyboard shortcuts', '⌘/'], ['corner-trash', 'Trash', '⌘3'], ['settings-open', 'Settings', '⌘,']]) {
+      for (const [id, name, shortcut] of [['corner-shortcuts', 'Keyboard shortcuts', '⌘/'], ['corner-trash', 'Trash', '⌘3']]) {
         await expect(menu.getByTestId(id)).toHaveAccessibleName(name)
         await expect(menu.getByTestId(id).locator('kbd')).toHaveText(process.platform === 'darwin' ? shortcut : shortcut.replace('⌘', 'Ctrl+'))
       }
@@ -62,8 +62,8 @@ test('a row appearing beneath the pointer stays neutral and the keyboard can hig
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.addStyleTag({ content: '.menu-entry.corner-menu { transition-duration: 40s; transition-timing-function: linear; clip-path: none; }' })
     const button = page.getByTestId('corner-menu-button'), menu = page.getByTestId('corner-menu')
-    const last = menu.getByTestId('settings-open')
-    // The menu now opens in place above its button, so rest the pointer where its last row, Settings, will appear, then open it without moving.
+    const last = menu.getByTestId('corner-trash')
+    // The menu now opens in place above its button, so rest the pointer where its last row, the Trash, will appear, then open it without moving.
     await button.click()
     const point = await last.evaluate(el => {
       const box = el.getBoundingClientRect()

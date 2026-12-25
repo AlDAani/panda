@@ -19,9 +19,13 @@ test('the hidden sidebar peeks over a full-width page and keeps folder actions a
     const corner = page.getByTestId('corner-menu-button')
     const footer = page.locator('.workspace-corner')
     await expect(footer).toHaveCSS('border-top-width', '0px')
-    const markInset = () => corner.locator('.corner-brand path').evaluate(mark =>
-      Math.round(mark.getBoundingClientRect().left - mark.closest('.workspace-corner')!.getBoundingClientRect().left))
-    await expect.poll(markInset).toBe(21)
+    // Settings stand in one line with the rows above, icon under icon and word under word, and the panda ends the row
+    const edges = () => page.evaluate(() => {
+      const left = (selector: string) => Math.round(document.querySelector(selector)!.getBoundingClientRect().left)
+      return { icons: left('[data-testid=settings-open] svg') - left('[data-testid=nav-chat] svg'), words: left('[data-testid=settings-open] span') - left('[data-testid=nav-chat] span'),
+        end: Math.round(document.querySelector('[data-testid=nav-chat]')!.getBoundingClientRect().right - document.querySelector('[data-testid=corner-menu-button]')!.getBoundingClientRect().right) }
+    })
+    await expect.poll(edges).toEqual({ icons: 0, words: 0, end: 0 })
     const panel = page.getByRole('complementary', { name: 'Main navigation' })
     const content = page.locator('.workspace-content')
     await page.getByTestId('sidebar-collapse').click()

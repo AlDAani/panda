@@ -4,7 +4,7 @@ import { Menu } from '@base-ui/react/menu'
 import { Tooltip } from '@base-ui/react/tooltip'
 import { Logo as CornerMark } from './Logo'
 import { ActionTooltipPopup } from './ActionTooltipPopup'
-import { ChevronUp, Eye, Keyboard, Restart, SidebarSettings as Settings, Trash2 } from './Icons'
+import { Eye, Keyboard, Restart, SidebarSettings as Settings, Trash2 } from './Icons'
 import { dirOf, language, t } from '../../../shared/i18n'
 import { keys } from '../keys'
 import { modeLabel, modeNames } from '../../../shared/visibilityText'
@@ -16,7 +16,7 @@ import { cornerRows, updateRow } from './cornerMenuModel'
 export function CornerMenu({ visible, section, go, shortcuts, checkUpdates }: { visible: boolean; section: string; go(route: string): void; shortcuts(): void; checkUpdates(): void }) {
   const [open, setOpen] = useState(false)
   const [entering, setEntering] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
+  const button = useRef<HTMLButtonElement>(null), row = useRef<HTMLDivElement>(null)
   const destination = useRef<Exclude<typeof cornerRows[number], 'divider'> | null>(null)
   const update = updateRow(useUpdate()), { state: seen } = useVisibility()
   // A native shortcut or a narrow resize can hide the trigger while its portalled menu is open.
@@ -36,14 +36,17 @@ export function CornerMenu({ visible, section, go, shortcuts, checkUpdates }: { 
   // what is in the menu and nowhere else in the sidebar: the panda alone would look like a mark
   const name = say('Updates, visibility and more', 'Обновления, видимость и другое')
   const labels = {
-    updates: update.label, visibility: say('Visibility', 'Видимость'), shortcuts: t('Keyboard shortcuts'), trash: t('Trash'), settings: t('Settings'),
+    updates: update.label, visibility: say('Visibility', 'Видимость'), shortcuts: t('Keyboard shortcuts'), trash: t('Trash'),
   }
-  const glyphs = { updates: Restart, visibility: Eye, shortcuts: Keyboard, trash: Trash2, settings: Settings }
+  const glyphs = { updates: Restart, visibility: Eye, shortcuts: Keyboard, trash: Trash2 }
   // Linux hides nothing, so there is no mode to name
   const mode = window.panda.os === 'linux' ? undefined : seen?.mode
-  const details = { updates: undefined, visibility: mode && modeNames()[mode], shortcuts: keys('⌘/'), trash: keys('⌘3'), settings: keys('⌘,') }
+  const details = { updates: undefined, visibility: mode && modeNames()[mode], shortcuts: keys('⌘/'), trash: keys('⌘3') }
   return <DirectionProvider direction={dirOf(language())}>
-    <div className="workspace-corner">
+    <div ref={row} className="workspace-corner">
+      <button type="button" data-testid="settings-open" className="workspace-nav no-drag" aria-haspopup="dialog" title={`${t('Settings')} (${keys('⌘,')})`} onClick={() => go('/settings')}>
+        <Settings size={16} aria-hidden="true" /><span>{t('Settings')}</span>
+      </button>
       <Menu.Root modal={false} open={visible && open} highlightItemOnHover={!entering} onOpenChangeComplete={finishTransition} onOpenChange={next => {
         setOpen(next)
         setEntering(next)
@@ -57,12 +60,12 @@ export function CornerMenu({ visible, section, go, shortcuts, checkUpdates }: { 
             render={<Tooltip.Trigger />}>
             <span className="corner-face" aria-hidden="true"><CornerMark size={18} className="corner-brand" />
               {update.notice && <span className="corner-badge" data-testid="corner-notice-dot" />}</span>
-            <ChevronUp size={12} className="corner-more" aria-hidden="true" />
           </Menu.Trigger>
-          <ActionTooltipPopup label={name} align="start" />
+          <ActionTooltipPopup label={name} />
         </Tooltip.Root>
+        {/* over the row and in line with it, not beside the panda and over the meetings */}
         <Menu.Portal>
-          <Menu.Positioner side="top" align="start" sideOffset={8} collisionPadding={8} positionMethod="fixed" className="corner-position">
+          <Menu.Positioner anchor={row} side="top" align="start" sideOffset={2} collisionPadding={8} positionMethod="fixed" className="corner-position">
             <Menu.Popup aria-label={t('Panda menu')} data-testid="corner-menu" className="menu-entry workspace-menu corner-menu"
               data-suppress-hover={entering || undefined} onPointerMove={event => {
                 if (entering && (event.movementX || event.movementY)) setEntering(false)
@@ -71,7 +74,7 @@ export function CornerMenu({ visible, section, go, shortcuts, checkUpdates }: { 
               {cornerRows.map(id => {
                 if (id === 'divider') return <Menu.Separator key={id} className="workspace-menu-divider" />
                 const Icon = glyphs[id], detail = details[id]
-                return <Menu.Item key={id} label={labels[id]} aria-label={id === 'visibility' && mode ? modeLabel(mode) : labels[id]} data-testid={id === 'settings' ? 'settings-open' : 'corner-' + id}
+                return <Menu.Item key={id} label={labels[id]} aria-label={id === 'visibility' && mode ? modeLabel(mode) : labels[id]} data-testid={'corner-' + id}
                   aria-haspopup={id === 'trash' ? undefined : 'dialog'}
                   aria-current={section === '/' + id ? 'page' : undefined} onClick={() => { destination.current = id; setOpen(false) }}>
                   <Icon size={15} aria-hidden="true" /><span>{labels[id]}</span>{detail && <kbd>{detail}</kbd>}
@@ -81,8 +84,6 @@ export function CornerMenu({ visible, section, go, shortcuts, checkUpdates }: { 
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
-      {/* what people look for most stands here by its name, one click away */}
-      <button type="button" data-testid="corner-settings" className="workspace-icon ghost-btn corner-settings no-drag" aria-haspopup="dialog" onClick={() => go('/settings')}>{t('Settings')}</button>
     </div>
   </DirectionProvider>
 }

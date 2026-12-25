@@ -2,8 +2,8 @@ import { t } from '../../../shared/i18n'
 import { say } from '../../../shared/say'
 import type { PandaUpdate } from '../../../shared/updateRules'
 
-/** Top to bottom. The corner button sits below the last item. */
-export const cornerRows = ['updates', 'visibility', 'shortcuts', 'divider', 'trash', 'settings'] as const
+/** Top to bottom. Settings stand beside the panda, a row of their own. */
+export const cornerRows = ['updates', 'visibility', 'shortcuts', 'divider', 'trash'] as const
 
 /** The first row: what is up with updates. It leads to the dialog in every state and does nothing by itself. notice: what the dot on the panda says. */
 export function updateRow(s?: PandaUpdate): { label: string; notice?: string } {

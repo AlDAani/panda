@@ -20,7 +20,7 @@ import type { BackupExported, BackupImported, CalendarStatus, AutoExportState, M
 import { notesDownloadText, notesUpgradeSize } from '../notesSetup'
 import { PermissionRow } from '../components/PermissionRow'
 import { LOCALES, language, t } from '../../../shared/i18n'
-import { keys, osWords } from '../keys'
+import { osWords } from '../keys'
 import { applyLanguage } from '../i18n'
 import { flushOpenNotes } from '../noteAutosave'
 import { Dictionary } from '../components/Dictionary'
@@ -262,9 +262,6 @@ export function Settings({ revision = 0, indexing = false, focus, asked = 0, che
             </div>
             <AutoUpdateSetting save={general.save} check={checkUpdates} reveal={focus === 'auto-updates' && prefs ? asked : undefined} />
           </LoadingContent></div></section>
-          <div className="settings-group mt-7">
-            <SettingsDetailLink section="general" detail="keyboard-shortcuts" label={t('Keyboard shortcuts')} description={t('Change recording shortcuts and see all shortcuts.')} words={settingsWords.shortcuts} value={keys('⌘/')} />
-          </div>
           <AboutPanda reveal={focus === 'about' && prefs ? asked : undefined} />
         </>)}
         {page('visibility', () => <VisibilitySettings prefs={prefs} general={general} patch={v => setPrefs(p => p && { ...p, ...v })} reread={async () => setPrefs(await window.panda.settings.get())} />)}

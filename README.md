@@ -29,9 +29,9 @@ Mac с Apple silicon, macOS 14.4 или новее, от 8 ГБ памяти. Л
 
 ### Windows
 
-На настоящем компьютере с Windows эту версию ещё не проверяли: не полагайтесь на неё в важном звонке, пока не попробуете сами.
+Установка, обновление, запись звука и расшифровка проверены на Windows автоматически, но настоящий звонок на ней ещё никто не записывал: сначала сделайте пробную запись.
 
-1. Скачайте `Panda-windows-x64-setup.exe` из [Releases](https://github.com/AlDAani/panda/releases) и запустите (он там есть, начиная с первого выпуска для Windows). Права администратора не нужны: Panda ставится только для вас.
+1. Скачайте `Panda-windows-x64-setup.exe` из [Releases](https://github.com/AlDAani/panda/releases) и запустите. Права администратора не нужны: Panda ставится только для вас.
 2. Установщик не подписан, поэтому SmartScreen может его остановить. Нажмите «Подробнее» → «Выполнить в любом случае».
 3. Установщик спросит, куда положить саму Panda и куда модели: они занимают больше всего места.
 
@@ -67,7 +67,7 @@ pnpm build      # собрать и проверить app/dist/mac-arm64/Panda.
 
 ### Windows
 
-Установщик собирается только на Windows. Проще всего это сделать на GitHub, секреты не нужны. Ни там, ни на своём компьютере его ещё не собирали, поэтому в первый раз, возможно, придётся что-то поправить.
+Установщик собирается только на Windows. Проще всего это сделать на GitHub, секреты не нужны.
 
 ```sh
 gh workflow run windows.yml            # или отправьте коммит в ветку windows-build
@@ -95,7 +95,7 @@ Panda is an app for Mac and Windows that records your calls, transcribes them an
 
 It needs a Mac with Apple silicon, macOS 14.4 or later and 8 GB of memory. Download the zip from [Releases](https://github.com/AlDAani/panda/releases/latest), move Panda to Applications, and allow it in System Settings → Privacy & Security, since it isn't signed by Apple. The first start downloads up to 21 GB of models, or about 70 GB on a powerful computer: a Mac with 96 GB of memory or more, or a PC with, for example, a 24 GB graphics card and 96 GB of memory.
 
-The Windows version has not been tried on a real PC yet, so test it yourself before you rely on it in a call that matters. It needs 64-bit Windows 10 (version 2004 or later) or 11 and 8 GB of memory. Run `Panda-windows-x64-setup.exe` from [Releases](https://github.com/AlDAani/panda/releases) (it will be there from the first Windows release on). You don't need administrator rights. The installer isn't signed, so SmartScreen may stop it: choose More info → Run anyway. Uninstalling Panda leaves your meetings in `%APPDATA%\Panda`.
+On Windows, installing, updating, recording sound and transcribing are tested automatically, but nobody has recorded a real call there yet: make a test recording first. It needs 64-bit Windows 10 (version 2004 or later) or 11 and 8 GB of memory. Run `Panda-windows-x64-setup.exe` from [Releases](https://github.com/AlDAani/panda/releases). You don't need administrator rights. The installer isn't signed, so SmartScreen may stop it: choose More info → Run anyway. Uninstalling Panda leaves your meetings in `%APPDATA%\Panda`.
 
 During calls and recordings Panda hides: Soft hide is on from the start, and Settings → Visibility also has Full stealth and Don’t hide. Panda looks for new versions itself, but downloads and installs one only when you say so. To check by hand, click the panda at the bottom of the sidebar, then Check for updates….
 

@@ -26,7 +26,7 @@ it('uses the seven folder inks on the note and always-dark preview', async () =>
   expect(SPEAKER_COLORS).toEqual(['violet', 'blue', 'teal', 'green', 'amber', 'orange', 'rose'])
   const inks = [...css.matchAll(/\[data-folder-color=(\w+)\] \{ --folder-ink:light-dark\((#[\dA-F]{6}),(#[\dA-F]{6})\); \}/g)]
   // Purple is purple whatever the app's own colour is, on the dark recorder too
-  expect(inks[0].slice(1)).toEqual(['violet', '#6F00FF', '#B780FF']); expect(css).not.toMatch(/data-folder-color[^}]*var\(--(?:pill-)?accent\)/)
+  expect(inks[0].slice(1)).toEqual(['violet', '#7A4BC2', '#B99AF0']); expect(css).not.toMatch(/data-folder-color[^}]*var\(--(?:pill-)?accent\)/)
   expect(inks.map(m => m[1])).toEqual(SPEAKER_COLORS)
   expect(css).toContain('.widget [data-folder-color] { color-scheme:dark; }')
   const theme = readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8')

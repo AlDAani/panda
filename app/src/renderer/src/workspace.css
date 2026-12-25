@@ -151,7 +151,6 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
 .full-list>li { display:grid;grid-template-columns:minmax(0,1fr) auto auto;margin-inline:calc(-1 * var(--column-box-inset)); }
 .full-result { grid-area:1/1/2/-1;display:grid;grid-template-columns:subgrid;align-items:baseline;min-width:0;padding:12px var(--column-box-inset);border-radius:5px;text-align:start; }
 /* Keep stacked titles and times aligned with or without the 17px attendee line and its 2px gap. */
-.full-result .meeting-description { min-height:39px; }
 .full-list>li:hover .full-result { background:var(--row-hover); }
 .full-result time { grid-column:3;margin-inline-start:12px;max-width:45cqi;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums;text-align:end; }
 .full-preview,.full-snippet { grid-column:1/-1; }
@@ -663,7 +662,7 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
 [data-folder-color] { color-scheme:light dark;--folder-ink:var(--written);--folder-tint:var(--control); }
 .widget [data-folder-color] { color-scheme:dark; }
 /* Purple is a colour like the others, and does not follow the app's accent */
-[data-folder-color=violet] { --folder-ink:light-dark(#6F00FF,#B780FF); }
+[data-folder-color=violet] { --folder-ink:light-dark(#7A4BC2,#B99AF0); }
 [data-folder-color=blue] { --folder-ink:light-dark(#2868BA,#87B5F4); }
 [data-folder-color=teal] { --folder-ink:light-dark(#157D80,#72CECE); }
 [data-folder-color=green] { --folder-ink:light-dark(#388044,#92C88A); }
@@ -1030,10 +1029,10 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
 .workspace-button.primary:active:not(:disabled):not(:where(.recording-split *)) { transform:scale(.97); }
 @media (prefers-reduced-motion:reduce) { .workspace-button.primary { transition:none; } .workspace-button.primary:active:not(:disabled):not(:where(.recording-split *)) { transform:none; } }
 
-.workspace-corner { display:flex;align-items:center;min-height:var(--workspace-footer-height);border-top:0;padding-top:1px;margin-top:9px;margin-inline:calc(-1 * var(--sidebar-inset));padding-inline:calc(var(--sidebar-inset) + var(--nav-inset) - 6px); }
-.workspace-icon.corner-trigger { width:auto;height:28px;flex:none;display:flex;align-items:center;gap:4px;padding-block:0;padding-inline:4px; }
-.corner-more { flex:none;color:var(--muted); }
-.workspace-icon.corner-settings { display:block;width:auto;min-width:0;height:28px;flex:0 1 auto;padding-block:0;padding-inline:6px;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+/* the last row of the sidebar: Settings in line with the rows above, the panda and its menu at the end */
+.workspace-corner { display:flex;align-items:center;gap:2px;min-height:var(--workspace-footer-height);border-top:0;padding-top:1px;margin-top:9px; }
+.workspace-corner>.workspace-nav { flex:1;width:auto;min-width:0; }
+.workspace-icon.corner-trigger { width:35px;height:35px;flex:none;display:grid;place-items:center;padding:0;border-radius:8px; }
 .corner-face { position:relative;flex:none;display:grid;place-items:center;width:18px;height:28px; }
 .corner-brand { display:block;translate:0 .5px; }
 .corner-badge { position:absolute;inset-block-start:2px;inset-inline-end:-4px;display:block;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg); }

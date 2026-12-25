@@ -1001,7 +1001,6 @@
   "Use words or phrases of up to {limit} characters.": "ใช้คำหรือวลีที่มีความยาวไม่เกิน {limit} อักขระ",
   "Summary options": "ตัวเลือกสรุป",
   "Dictation options": "ตัวเลือกการป้อนตามคำบอก",
-  "Change recording shortcuts and see all shortcuts.": "เปลี่ยนปุ่มลัดการบันทึกเสียงและดูปุ่มลัดทั้งหมด",
   "Choose languages for transcripts and summaries.": "เลือกภาษาสำหรับบทถอดเสียงและสรุป",
   "Choose the notes model and copied-summary credit.": "เลือกโมเดลโน้ตและเครดิตในสรุปที่คัดลอก",
   "Back up your meetings or save copies to a folder.": "สำรองข้อมูลการประชุมหรือบันทึกสำเนาลงโฟลเดอร์",

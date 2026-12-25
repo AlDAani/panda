@@ -40,15 +40,14 @@ afterEach(() => { setLanguage('en'); vi.unstubAllGlobals() })
 
 it('groups workspace destinations below updates, visibility and help, each with its own shortcut', () => {
   render()
-  expect(cornerRows).toEqual(['updates','visibility','shortcuts','divider','trash','settings'])
+  expect(cornerRows).toEqual(['updates','visibility','shortcuts','divider','trash'])
   const rows = nodes(tree).filter(n => n.type === Menu.Item || n.type === Menu.Separator)
-  expect(rows.map(n => n.type === Menu.Separator ? 'divider' : n.props.label)).toEqual(['Check for updates…', 'Visibility', 'Keyboard shortcuts', 'divider', 'Trash', 'Settings'])
-  expect(rows.filter(n => n.type === Menu.Item).map(n => n.props['aria-label'])).toEqual(['Check for updates…', 'Visibility: Soft hide', 'Keyboard shortcuts', 'Trash', 'Settings'])
-  expect(nodes(tree).filter(n => n.type === 'kbd').map(n => n.props.children)).toEqual(['Soft hide', '⌘/', '⌘3', '⌘,'])
-  expect(props('settings-open')!['aria-current']).toBe('page')
+  expect(rows.map(n => n.type === Menu.Separator ? 'divider' : n.props.label)).toEqual(['Check for updates…', 'Visibility', 'Keyboard shortcuts', 'divider', 'Trash'])
+  expect(rows.filter(n => n.type === Menu.Item).map(n => n.props['aria-label'])).toEqual(['Check for updates…', 'Visibility: Soft hide', 'Keyboard shortcuts', 'Trash'])
+  expect(nodes(tree).filter(n => n.type === 'kbd').map(n => n.props.children)).toEqual(['Soft hide', '⌘/', '⌘3'])
   const focus = vi.fn()
   props('corner-menu-button')!.ref.current = { focus }
-  for (const [i, item] of ['settings-open', 'corner-shortcuts'].entries()) {
+  for (const [i, item] of ['corner-visibility', 'corner-shortcuts'].entries()) {
     root().onOpenChange(true); render()
     props(item)!.onClick(); render()
     expect(root().open).toBe(false)
@@ -59,11 +58,7 @@ it('groups workspace destinations below updates, visibility and help, each with 
     root().onOpenChangeComplete(false)
     expect(focus).toHaveBeenCalledTimes(i + 1)
   }
-  expect(go).not.toHaveBeenCalled(); expect(shortcuts).toHaveBeenCalledOnce()
-  render(true, '/trash')
-  props('settings-open')!.onClick()
-  root().onOpenChangeComplete(false)
-  expect(go.mock.calls).toEqual([['/settings']])
+  expect(go.mock.calls).toEqual([['/settings/visibility']]); expect(shortcuts).toHaveBeenCalledOnce()
 })
 
 it('opens the Trash once after menu focus returns and marks the current page', () => {
@@ -124,7 +119,7 @@ it('Enter still held from the menu does not open it again', () => {
 it('names no mode before it is known, nor on Linux, where nothing hides', () => {
   known.mode = undefined; render(); expect(props('corner-visibility')!['aria-label']).toBe('Visibility')
   known.mode = 'soft'; vi.stubGlobal('window', { panda: { os: 'linux' } }); render(); expect(props('corner-visibility')!['aria-label']).toBe('Visibility')
-  expect(nodes(tree).filter(n => n.type === 'kbd').map(n => n.props.children)).toEqual(['Ctrl+/', 'Ctrl+3', 'Ctrl+,'])
+  expect(nodes(tree).filter(n => n.type === 'kbd').map(n => n.props.children)).toEqual(['Ctrl+/', 'Ctrl+3'])
 })
 
 it('closes the menu with its sidebar', () => {
@@ -153,8 +148,9 @@ it('enables pointer highlighting on movement or entry completion', () => {
   }
 })
 
-it('the word Settings opens Settings, and the panda beside it is a menu by its look and its name', () => {
-  render(); const word = props('corner-settings')!, panda = props('corner-menu-button')!
-  expect(word.children).toBe('Settings'); word.onClick(); expect(go).toHaveBeenCalledExactlyOnceWith('/settings'); expect(root().open).toBe(false)
-  expect(panda['aria-label']).toBe('Updates, visibility and more'); expect(nodes(panda.children).map(n => n.props.className)).toContain('corner-more')
+it('Settings is a row like those above it, with an icon and its name, and the panda beside it says what its menu holds', () => {
+  render(); const row = props('settings-open')!, inside = nodes(row.children)
+  expect(row.className).toContain('workspace-nav'); expect(inside[0].props.size).toBe(16); expect(inside[1].props.children).toBe('Settings')
+  row.onClick(); expect(go).toHaveBeenCalledExactlyOnceWith('/settings'); expect(root().open).toBe(false)
+  expect(props('corner-menu-button')!['aria-label']).toBe('Updates, visibility and more')
 })

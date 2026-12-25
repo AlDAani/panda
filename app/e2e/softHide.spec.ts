@@ -56,7 +56,7 @@ test('whoever walks to Visibility by themselves has the notice out of the way of
   try {
     const notice = page.getByTestId('visibility-moved')
     await expect(notice).toBeVisible({ timeout: 15_000 })
-    await page.getByTestId('corner-settings').click()
+    await page.getByTestId('settings-open').click()
     // General says nothing of it: there the notice stays
     await expect(page.getByTestId('settings-page-general')).toBeVisible(); await expect(notice).toBeVisible(); expect(saved().pandaSoftTold).toBeUndefined()
     await page.getByTestId('settings-nav-visibility').click()
