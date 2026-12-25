@@ -228,7 +228,7 @@ export function Settings({ revision = 0, indexing = false, focus, asked = 0, che
             <div className="settings-personal">
               <div className="settings-row">
                 <div className="settings-row-copy">
-                  <SettingsLabel htmlFor="settings-name" className="settings-label">{t('Your name')}</SettingsLabel>
+                  <SettingsLabel htmlFor="settings-name" className="settings-label" data-settings-keywords={settingsWords.name}>{t('Your name')}</SettingsLabel>
                   <SettingsInfo>{t('Helps Panda tell which speaker is you and spell your name right.')}</SettingsInfo>
                 </div>
                 <input aria-labelledby="settings-name-label" id="settings-name" data-testid="settings-name" disabled={general.busy('settings-name-retry')} value={name} maxLength={80} autoComplete="name" spellCheck={false}
@@ -271,7 +271,7 @@ export function Settings({ revision = 0, indexing = false, focus, asked = 0, che
         {page('recording', () => <>
           <div className="settings-group"><LoadingContent pending={!prefs} testId="settings-loading">
             <div className="settings-row">
-              <span className="settings-label settings-row-copy">{t('Microphone')}</span>
+              <span className="settings-label settings-row-copy" data-settings-keywords={settingsWords.microphone}>{t('Microphone')}</span>
               <MicMenu recording={false} placement="below" />
             </div>
             <div className="settings-row">
@@ -296,7 +296,7 @@ export function Settings({ revision = 0, indexing = false, focus, asked = 0, che
             </div>
           </LoadingContent></div>
           <div className="settings-group">
-            <SettingsDetailLink section="recording" detail="language" label={t('Language')} description={t('Choose languages for transcripts and summaries.')} value={prefs && (prefs.spoken === 'en' ? t('English only') : prefs.spoken === 'multi' ? t('Auto') : spokenLanguageName(prefs.spoken, language()))} />
+            <SettingsDetailLink section="recording" detail="language" label={t('Language')} description={t('Choose languages for transcripts and summaries.')} words={settingsWords.language} value={prefs && (prefs.spoken === 'en' ? t('English only') : prefs.spoken === 'multi' ? t('Auto') : spokenLanguageName(prefs.spoken, language()))} />
           </div>
           <div className="settings-group"><LoadingContent pending={!prefs}>
             <div className="settings-row">
@@ -451,7 +451,7 @@ function AppLanguage({ language, systemLocale, onChange }: { language: string; s
   return (
     <div className="settings-row">
       <div className="settings-row-copy">
-        <SettingsLabel htmlFor="settings-app-language" className="settings-label">{t('App language')}</SettingsLabel>
+        <SettingsLabel htmlFor="settings-app-language" className="settings-label" data-settings-keywords={settingsWords.appLanguage}>{t('App language')}</SettingsLabel>
       </div>
       <SettingsSelect id="settings-app-language" data-testid="settings-app-language" value={language} onValueChange={onChange} items={[{ value: '', label: t('System language ({name})', { name: system }) }, ...LOCALES.map(l => ({ value: l.id, label: l.name, lang: l.id }))]} />
     </div>

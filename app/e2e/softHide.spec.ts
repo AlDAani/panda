@@ -51,6 +51,22 @@ test('a profile of 1.0.0 that never picked a mode moves to Soft hide, and hears 
   } finally { await app.close() }
 })
 
+test('whoever walks to Visibility by themselves has the notice out of the way of the last row, and does not hear it again', async () => {
+  const { app, page, saved } = await launch({ welcomed: true, discreetSeeded: true, hideWhenSharing: true })
+  try {
+    const notice = page.getByTestId('visibility-moved')
+    await expect(notice).toBeVisible({ timeout: 15_000 })
+    await page.getByTestId('corner-settings').click()
+    // General says nothing of it: there the notice stays
+    await expect(page.getByTestId('settings-page-general')).toBeVisible(); await expect(notice).toBeVisible(); expect(saved().pandaSoftTold).toBeUndefined()
+    await page.getByTestId('settings-nav-visibility').click()
+    await expect(page.getByTestId('panda-visibility-soft')).toBeChecked()
+    await expect(notice).toHaveCount(0); await expect.poll(() => saved().pandaSoftTold).toBe(true)
+    await page.keyboard.press('Escape'); await expect(page.getByTestId('settings-page-visibility')).toHaveCount(0)
+    await page.waitForTimeout(500); await expect(notice).toHaveCount(0)
+  } finally { await app.close() }
+})
+
 test('the notices have a name in the language of the page', async () => {
   const { app, page } = await launch(undefined, { PANDA_SYSTEM_LANGUAGES: 'ru-RU' })
   // in English the library's own name for them is the same word

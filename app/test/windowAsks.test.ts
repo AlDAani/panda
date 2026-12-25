@@ -63,7 +63,7 @@ it('a read that failed is known, and over with the next that works', async () =>
 
 it.each([['en', "Panda’s icons now stay during calls", 'Open Visibility'], ['ru', 'Значки Panda теперь остаются и во время звонка', 'Открыть «Видимость»']])('says once that the icons now stay (%s), and closing it is what counts as read', async (language, title, button) => {
   setLanguage(language)
-  const b = bridge(state({ moved: true })); let shown = false; const hook = drawn(() => useMovedNotice(shown))
+  const b = bridge(state({ moved: true })); let shown = false; const hook = drawn(() => useMovedNotice(shown, false))
   hook.draw(); await flush(); hook.draw(); expect(add).not.toHaveBeenCalled()
   shown = true; hook.draw(); hook.draw()
   expect(add).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'panda-moved', type: 'info', timeout: 0, title, data: { testId: 'visibility-moved', actionTestId: 'visibility-moved-open' } }))
@@ -73,10 +73,22 @@ it.each([['en', "Panda’s icons now stay during calls", 'Open Visibility'], ['r
   notice.onClose!(); expect(b.told).toHaveBeenCalledOnce()
 })
 it('a call takes the notice away unread, and it is back after it', async () => {
-  const b = bridge(state({ moved: true })), hook = drawn(() => useMovedNotice(true))
+  const b = bridge(state({ moved: true })), hook = drawn(() => useMovedNotice(true, false))
   hook.draw(); await flush(); hook.draw(); const first = add.mock.calls[0][0]
   b.push({ moved: false }); hook.draw(); expect(close).toHaveBeenCalledOnce(); first.onClose!(); expect(b.told).not.toHaveBeenCalled()
   b.push({ moved: true }); hook.draw(); expect(add).toHaveBeenCalledTimes(2); add.mock.calls[1][0].onClose!(); expect(b.told).toHaveBeenCalledOnce()
+})
+
+it('Visibility says the same itself: opened by any way it closes the notice for good, and keeps it from coming', async () => {
+  const b = bridge(state({ moved: true })); let onPage = false; const hook = drawn(() => useMovedNotice(true, onPage))
+  hook.draw(); await flush(); hook.draw(); expect(add).toHaveBeenCalledOnce(); expect(b.told).not.toHaveBeenCalled()
+  onPage = true; hook.draw(); hook.draw(); expect(close).toHaveBeenCalledExactlyOnceWith('panda-moved')
+  // closed by the page and not by hand, it is written down once all the same
+  add.mock.calls[0][0].onClose!(); expect(b.told).toHaveBeenCalledOnce()
+  b.push({ moved: false }); onPage = false; hook.draw(); expect(add).toHaveBeenCalledOnce()
+  // there before it is known whether a call is on
+  const c = bridge(state()), early = drawn(() => useMovedNotice(true, true)); early.draw(); await flush(); early.draw(); expect(c.told).not.toHaveBeenCalled()
+  c.push({ moved: true }); early.draw(); expect(c.told).toHaveBeenCalledOnce(); expect(add).toHaveBeenCalledOnce()
 })
 
 it('a question about updates from outside is taken once, looked into and answered in the dialog, also one from before the window', async () => {

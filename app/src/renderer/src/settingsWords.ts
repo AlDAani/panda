@@ -17,7 +17,12 @@ export const settingsWords = {
   capture: 'screenshot screenshare screen share sharing capture hide keep out window окно окна скриншот снимок показ экрана демонстрация шаринг скрыть',
   sounds: 'sound beep signal noise off turn disable stop silence mute recording звук запись сигнал писк пищит выключить отключить убрать тишина',
   indicator: 'pill notch dot indicator red dot плашка вырез точка индикатор красная точка',
-  login: 'startup autostart start with windows автозагрузка автозапуск',
+  /** the language of the app and that of the meetings: whoever has the wrong one reads neither its name nor the list */
+  appLanguage: 'language, app language, interface language, язык, язык приложения, язык интерфейса: interface интерфейс',
+  language: 'language, meeting language, язык, язык встречи, язык встреч:',
+  name: 'name, my name, имя, моё имя:',
+  microphone: 'microphone, mic, микрофон:',
+  login: 'login logon вход startup autostart start with windows автозагрузка автозапуск',
   updates: 'update updates uptade upgrade patch old new newer latest newest version check app install installer download autoupdate restart relaunch up to date outdated обновление обновления обновить обновлять проверить проверка наличие новая последняя свежая версия приложение апдейт апгрейд установить поставить установщик скачать автообновление перезапустить перезагрузить устарела старая',
   /** of the switch for looking by itself */
   updatesSwitch: 'automatic auto automatically by itself turn off disable stop never автоматически сама отключить выключить запретить отменить перестать',

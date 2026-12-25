@@ -26,6 +26,7 @@ import { AskRecordingWait, watchRecordingWait } from './askAvailability'
 import { useFolderRead } from './folders'
 import { useSearchRecents } from './useSearchRecents'
 import { isSettingsRoute } from '../../shared/routes'
+import { sectionFor } from './settingsSections'
 import { useMovedNotice } from './useMovedNotice'
 import type { LibrarySource, MeetingSearch as SearchRequest, MeetingView, OnboardingPlan, SetupState } from '../../shared/types'
 
@@ -244,7 +245,7 @@ export function App() {
     take()
     return off
   }, [openUpdates])
-  useMovedNotice(ready && !holding)
+  useMovedNotice(ready && !holding, settings && sectionFor(settingsFocus) === 'visibility')
   const open = (id: string) => { setSearching(undefined); go(`/note/${id}`) }
   /** A citation opens its matching notes paragraph or transcript segment. */
   const [jump, setJump] = useState<{ id: string; ms: number | null; match?: string; seq: number }>()

@@ -109,10 +109,10 @@ describe('what is to be done, and with what', () => {
   const PAGES: Page[] = ['general', 'visibility', 'notifications', 'recording', 'dictation', 'models', 'connections', 'storage']
   /** the pages that these phrases used to miss */
   const all = (ru: boolean) => [...rows(ru), ...([
-    ['general', 'App language', 'Язык приложения', ''], ['general', 'Keyboard shortcuts', 'Сочетания клавиш', settingsWords.shortcuts],
+    ['general', 'App language', 'Язык приложения', settingsWords.appLanguage], ['general', 'Your name', 'Ваше имя', settingsWords.name], ['general', 'Keyboard shortcuts', 'Сочетания клавиш', settingsWords.shortcuts],
     ['general', 'Appearance', 'Оформление', settingsWords.appearance], ['general', 'Mute microphone', 'Выключить микрофон', ''], ['general', 'Start or stop recording', 'Начать или остановить запись', ''],
     ['notifications', 'System notifications', 'Системные уведомления', ''], ['notifications', 'Remind me to tell others I’m recording', 'Напоминать мне предупредить других о записи', ''],
-    ['recording', 'Microphone', 'Микрофон', ''], ['recording', 'Better notes model', 'Улучшенная модель для заметок', ''], ['recording', 'Record calls without asking', 'Записывать звонки без вопроса', settingsWords.autoRecord],
+    ['recording', 'Microphone', 'Микрофон', settingsWords.microphone], ['recording', 'Language', 'Язык', settingsWords.language], ['recording', 'Summary language', 'Язык итогов', ''], ['recording', 'Better notes model', 'Улучшенная модель для заметок', ''], ['recording', 'Record calls without asking', 'Записывать звонки без вопроса', settingsWords.autoRecord],
     ['models', 'AI model', 'Модель ИИ', ''], ['storage', 'Keep audio recordings after meetings', 'Хранить аудиозаписи после встреч', settingsWords.keepAudio],
   ] as const).map(([section, en, russian, words]) => ({ section: section as Page, label: ru ? russian : en, words }))] as { section: Page; label: string; words: string }[]
   const look = (query: string, ru: boolean) => { setLanguage(ru ? 'ru' : 'en'); return searchRows(query, all(ru), PAGES, id => sectionNames[id][ru ? 1 : 0], id => sectionNames[id]) }
@@ -127,7 +127,15 @@ describe('what is to be done, and with what', () => {
       [['hotkey', 'hotkeys', 'горячие клавиши', 'хоткей'], settingsWords.shortcuts], [['version', 'о приложении'], settingsWords.about],
       [['turn off hiding', 'disable hiding'], settingsWords.mode], [['turn off sounds', 'выключить звуки'], settingsWords.sounds], [['turn off updates', 'remove updates', 'убрать обновления'], `${settingsWords.updates} ${settingsWords.updatesSwitch}`],
     ] as const) for (const query of queries) expect(look(query, ru)[0]?.items[0]?.label, query).toBe(label(words, ru))
-    expect(look(ru ? 'сменить микрофон' : 'change microphone', ru)[0].items[0].label).toBe(ru ? 'Микрофон' : 'Microphone')
+    for (const query of ['change microphone', 'сменить микрофон', 'microphone', 'микрофон']) expect(look(query, ru)[0]?.items[0]?.label, query).toBe(label(settingsWords.microphone, ru))
+    // whoever has Panda in the wrong language types the word in the right one
+    for (const [queries, words] of [[['app language', 'interface language', 'язык приложения', 'язык интерфейса', 'сменить язык приложения'], settingsWords.appLanguage], [['name', 'my name', 'имя', 'моё имя', 'мое имя'], settingsWords.name], [['login', 'open at login', 'автозапуск'], settingsWords.login]] as const) {
+      for (const query of queries) expect(look(query, ru)[0]?.items[0]?.label, query).toBe(label(words, ru))
+    }
+    for (const query of ['language', 'change language', 'язык', 'сменить язык']) {
+      const rows = look(query, ru).flatMap(page => page.items.map(row => row.label))
+      for (const words of [settingsWords.appLanguage, settingsWords.language]) expect(rows, query).toContain(label(words, ru))
+    }
   })
   it('a page whose whole name was typed is never left out', () => {
     for (const query of ['notifications beep', 'mute notifications', 'notifications dock', 'zebra notifications']) expect(look(query, false).map(f => f.id), query).toContain('notifications')
