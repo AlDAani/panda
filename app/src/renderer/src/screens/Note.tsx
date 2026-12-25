@@ -237,10 +237,12 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
       const first = !current.current
       if (v.replaced) pageUndo.invalidate(v.replaced.side)
       // what they typed here is newer than any copy from the app; notes written again for new people replace it unless edited (noteMerge.ts)
-      const { view, keptEdits } = mergeNoteView(current.current, v)
+      const { view, keptEdits, resaveMine } = mergeNoteView(current.current, v)
       if (keptEdits) window.panda.notes.keptEdits(id)
       current.current = view
       setNotes(view)
+      // typed here while the phone changed My notes: both texts, saved as a new edit
+      if (resaveMine) changeMine.current(view.mine)
       // A reopened failed draft is the useful place to resume, including Settings' Open note action.
       const failedSide = v.saves?.mine?.status === 'failed' ? 'mine' : v.saves?.enhanced?.status === 'failed' ? 'enhanced' : undefined
       if (first && failedSide) { picked.current = true; setView(failedSide); setPrimary('notes') }

@@ -4,6 +4,7 @@ export type TranscriptionTiming = 'live' | 'after-call' | 'manual'
 export type SummaryTiming = 'after-call' | 'manual'
 import type { MeterPacket } from './speechWave'
 import type { AudioUploadFile, AudioUploadStatus } from './audioUpload'
+import type { CompanionStatus } from './companion'
 import type { RendererError } from './rendererError'
 import type { WidgetLayout, WidgetSurface } from './widgetMorph'
 import type { ContextChip, ContextTarget } from './askContext'
@@ -284,6 +285,18 @@ export type PandaApi = {
     set(on: boolean): Promise<McpStatus>
     setChanges(on: boolean): Promise<McpStatus>
     onClients(fn: (clients: string[]) => void): () => void
+  }
+  /** Settings → iPhone: the iPhone app paired with this computer over the local network. Off until it is switched on */
+  companion: {
+    status(): Promise<CompanionStatus>
+    /** fails when the choice could not be saved; it is not acted on then */
+    set(on: boolean): Promise<CompanionStatus>
+    /** ok: false when it couldn't (the status says why when it knows: keychain, listen) */
+    startPairing(): Promise<{ ok: boolean; status: CompanionStatus }>
+    cancelPairing(): Promise<CompanionStatus>
+    unpair(): Promise<CompanionStatus>
+    openNetworkSettings(): Promise<void>
+    onStatus(fn: (s: CompanionStatus) => void): () => void
   }
   /** Settings → Backup: a copy of each meeting in a folder */
   autoExport: {
@@ -587,6 +600,8 @@ export type NoteView = {
   peopleChanged: boolean
   /** the notes were just written again (for new people): what they replaced, so an open editor with no edits since takes them */
   rewrittenFrom?: string
+  /** My notes were just changed from the iPhone: what they replaced, so an open editor with no edits since takes them */
+  mineFrom?: string
   /** Another app replaced this side; an open editor accepts it only if it still shows the replaced text. */
   replaced?: { side: NoteSide; from: string }
   /** latest acknowledged edit revision on each side; failed text is retained in main and overlaid above */

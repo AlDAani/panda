@@ -49,7 +49,7 @@ import { appName, isFake, isPreview, modelsFolder, userDataDir } from './paths'
 import { ensureDesktopEntry } from './linuxDesktopEntry'
 import { linkInArgs, linkRoute, registersLinks } from './meetingLink'
 import { logToFile, watchMainThread } from './log'
-import { beginReminderOnboarding, meetingRemindersSetting, detectsMeetings, includesRecordingCredit, tellsSpeakersApart, loadSettings, localeOf, keepsRecording, recordingReminderOn, settingsPatient, spokenSetting, stopsWhenCallEnds, updateSettings, migrateVisibility, visibilityOf, summaryLanguageSetting } from './settings'
+import { beginReminderOnboarding, chooseSettings, meetingRemindersSetting, detectsMeetings, includesRecordingCredit, tellsSpeakersApart, loadSettings, localeOf, keepsRecording, recordingReminderOn, settingsPatient, spokenSetting, stopsWhenCallEnds, updateSettings, migrateVisibility, visibilityOf, summaryLanguageSetting } from './settings'
 import { CALL_GONE_MS, micPids, useCallApps, watchEveryMs, type MicApp } from './detect'
 import { systemLocale } from './locale'
 import { onLanguage, setLanguage, t } from '../shared/i18n'
@@ -142,11 +142,16 @@ import { hookGranola } from './granolaIpc'
 import { garbledPeople, meetingImporter } from './mcp/importMeeting'
 import type { McpApp } from './mcp/server'
 import { hookMcp } from './mcp'
+import { companionDeviceName } from './companion/deviceName'
+import { askSources } from './companion/handlers'
+import { hookCompanion } from './companion/ipc'
+import { importPhoneRecording } from './companion/phoneImport'
+import { createPhoneConnection, type PhoneConnection } from './companion/connection'
 import { createQuietStart } from './quietStart'
 import { startArgs, startReason, type StartReason } from './startReason'
 import { quitCalledOff, quitting, recordingQuitGuard, started as startedAfterQuit } from './quitByUser'
 import { deleteRecording } from './deleteRecording'
-import { lastRecordedAt, AUDIO_SCHEME, audioExts, createAudioHandler, trackFile, hasRecordedAudio, type AudioExt } from './audio'
+import { lastRecordedAt, AUDIO_SCHEME, audioExts, createAudioHandler, playbackFile, trackFile, hasRecordedAudio, type AudioExt } from './audio'
 import { helperDecode } from './asr/backfill'
 import type { MeetingCardsRequest, RecordingIndicator, NoteSaveResult, StartResult } from '../shared/types'
 
@@ -187,7 +192,9 @@ let menuBar: ReturnType<typeof createTray> | undefined
 /** Follows calls and recordings, for what is hidden during them only: the window, meeting titles, and in Full stealth the menu bar icon (windows.ts) */
 const shareGuard = createShareGuard({ now: () => (isFake() ? fakeNow() : Date.now()), get graceMs() { return isFake() ? CALL_GONE_MS : voiceMessage() ? VOICE_MESSAGE_GRACE_MS : CALL_OVER_MS }, changed: () => { applyVisibility(); modeSeen() } })
 /** What goes by the mode and by calls beside the window and the icon: the recorder over other apps, and why an update has to wait */
-const modeSeen = () => { updateWidgetVisibility(); updateNews() }
+const modeSeen = () => { updateWidgetVisibility(); updateNews(); void phoneConnection?.look() }
+/** Settings → iPhone, once there is a library to share with it */
+let phoneConnection: PhoneConnection | undefined
 /** the setting was turned on or off: the mic is watched for it even with call detection off (set once detection starts) */
 let shareMicChanged = () => {}
 /** test runs: no window on screen, never takes focus from what the person is doing */
@@ -1633,6 +1640,7 @@ app.whenReady().then(() => {
     // a quit called off: the next one is the person's only if they ask again
     quitCalledOff()
     updateCalledOff()
+    void phoneConnection?.resume()
     uploads.resume(); savedTranscriptions.resume()
     win?.webContents.send('notes:flush-request', null)
   }
@@ -1672,7 +1680,9 @@ app.whenReady().then(() => {
       if (recording && updateWaits(true)) return
       if (recording) stopMeeting(recording.id, 'quit')
       // Music, recorder files and transcription still receive the same bounded graceful shutdown.
-      await Promise.all([media.resume(), settleRecording().then(() => (updateWaits(!!activeMeeting()) ? undefined : settleTranscription()))])
+      // the companion says goodbye on the network (so the phone sees the computer leave), for half a second at most
+      const phoneLeft = Promise.race([phoneConnection?.stop(), new Promise((r) => setTimeout(r, 500))])
+      await Promise.all([media.resume(), settleRecording().then(() => (updateWaits(!!activeMeeting()) ? undefined : settleTranscription())), phoneLeft])
       if (updateWaits(!!activeMeeting())) return
       allowQuit = true
       app.quit()
@@ -1781,6 +1791,56 @@ app.whenReady().then(() => {
     } catch (e) { console.warn('tidying prepared notes failed', e) }
   }
   tidyPrepared(); setInterval(tidyPrepared, 60_000).unref()
+  const phone = phoneConnection = createPhoneConnection({
+    store, on: loadSettings(settingsFile).iphone === true, save: on => { chooseSettings(settingsFile, { iphone: on || undefined }) },
+    hushed: hiddenWhenSharing, changed: s => { if (win && !win.isDestroyed()) win.webContents.send('companion:status', s) },
+    log: (...parts) => console.info(...parts),
+    start: async () => {
+      // Linux without a secret service: the key is only scrambled on disk (the file is the person's own, mode 600)
+      if (!isPreview() && !safeStorage.isEncryptionAvailable()) console.warn('COMPANION key not sealed: no system keychain')
+      // loaded only now: with the switch off its cryptography is not even read
+      const { createCompanion } = await import('./companion')
+      return createCompanion({
+        store, userDataDir: userDataDir(), seal: sealSecret, open: openSecret, appVersion: app.getVersion(),
+        deviceName: companionDeviceName, recording: () => !!activeMeeting(),
+        // a test's companion stays on this computer: no firewall or Local Network prompt, nothing on the Wi-Fi
+        ...(isFake() ? { host: '127.0.0.1', advertiser: { publish: () => {}, stop: () => {} } } : {}),
+        log: (...parts) => console.info(...parts),
+        // the phone's question asked like one in Ask (it is kept there too), answered once it's written
+        ask: async (question, scope) => {
+          if (askUnavailable()) throw new Error('waits for the meeting')
+          const meetingIds = scope?.meetingIds ?? (scope?.folderId ? store.folderMeetingIds(scope.folderId) : undefined)
+          const { id, done } = conversations.ask(null, question, meetingIds ? { scope: meetingIds } : {})
+          await done
+          const turn = conversations.view(id)?.turns.at(-1)
+          if (!turn || turn.status !== 'done') throw new Error('no answer')
+          return { answer: turn.answer, sources: askSources(turn.sources) }
+        },
+        // a meeting recorded on the phone: its audio goes where an imported file's would, then it is transcribed and its
+        // notes written the same way; the phone's transcript and draft notes show until this computer's replace them
+        importRecording: (m, audioPath, draft) => importPhoneRecording({ store, meetingDir, changed: () => { win?.webContents.send('meetings:changed'); win?.webContents.send('folders:changed') },
+          start: (id, again) => savedTranscriptions.start(id, again) }, m, audioPath, draft),
+        audioFiles: async (id) => {
+          await rejoined; await recordingSettled(id)
+          // the iPhone plays what the note's player plays: the mic without echo where there is one
+          return (['me', 'them'] as const).flatMap((track) => { const path = playbackFile(meetingDir(id), track, audioKinds); return path ? [{ track, path }] : [] })
+        },
+        ops: {
+          // a new revision; an open note takes it unless it was typed in since (then both texts are kept)
+          notesRewrite: (id, mine) => { notes.phoneMine(id, mine) },
+          // the same refusals and follow-ups as the window's own Delete and Restore
+          trashBlocked: (id) => id === resumingId || stopSavePending(id),
+          trashed: meetingTrashed,
+          restored: (id) => { indexer.restored(id); win?.webContents.send('meetings:changed'); win?.webContents.send('folders:changed') },
+          foldersChanged,
+        },
+      })
+    },
+  })
+  hookCompanion(phone)
+  // the system may ask about the network or the keychain then, and that is not for the people in a call to see
+  afterFirstLook(() => void phone.look())
+  app.on('will-quit', () => void phone.stop())
   ipcMain.handle('meetings:cards', (_e, o: MeetingCardsRequest) => {
     const limit = Number.isFinite(o?.limit) ? Math.max(1, Math.min(1000, Math.trunc(o.limit))) : 40
     if (o?.folder !== undefined && !isId(o.folder)) return []

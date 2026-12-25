@@ -37,6 +37,7 @@ import { autoStopText } from '../../../shared/visibilityText'
 import { say } from '../../../shared/say'
 import { AutoRecordSetting } from '../components/AutoRecordSetting'
 import { AutoUpdateSetting } from '../components/AutoUpdateSetting'
+import { PhoneSettings } from '../components/PhoneSettings'
 import { VisibilitySettings } from '../components/VisibilitySettings'
 import { settingsWords } from '../settingsWords'
 import { earlierStep, savingText, type Earlier } from '../autoExportProgress'
@@ -220,6 +221,7 @@ export function Settings({ revision = 0, indexing = false, focus, asked = 0, che
         {detailPage('dictation', 'dictation-options', t('Dictation options'), () => <DictationSettings page="options" />)}
         {detailPage('connections', 'calendars', t('Calendars'), () => window.panda.capabilities.calendar && <CalendarSettings heading={false} connect={focus === 'calendar'} access={perms?.calendar} onAccessChanged={reload} />)}
         {detailPage('connections', 'ai-apps', t('AI apps'), () => <AiApps heading={false} />)}
+        {detailPage('connections', 'phone', 'iPhone', () => <PhoneSettings save={general.save} />)}
         {detailPage('storage', 'backup', t('Backup'), () => <Backup heading={false} onImported={() => { void window.panda.settings.get().then(setPrefs) }} />)}
         {page('general', () => <>
           <section aria-labelledby="settings-personalization-heading">
@@ -355,6 +357,7 @@ export function Settings({ revision = 0, indexing = false, focus, asked = 0, che
           <div className="settings-group">
           {window.panda.capabilities.calendar && <SettingsDetailLink section="connections" detail="calendars" label={t('Calendars')} description={t('Panda reads these calendars and never changes them.')} value={calendar && (calendar === 'error' ? t('Unavailable') : calendar === 'granted' ? t('On') : t('Off'))} />}
           {(!detail || indexing) && <AiApps summary />}
+          {(!detail || indexing) && <PhoneSettings summary />}
           </div>
         </>)}
         {page('models', () => <ModelsSettings />)}

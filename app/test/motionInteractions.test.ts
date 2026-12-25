@@ -3120,7 +3120,7 @@ it('opens every detail page in its owning section and keeps existing deep links 
     expect(isAppRoute(route)).toBe(true)
     expect(sectionFor(focus)).toBe(detail === 'dictionary' ? 'dictionary' : owner)
     const tree = renderer(() => Settings({ checkUpdates() {}, focus }))()
-    if (['dictionary', 'app-behavior', 'recording-options', 'phone'].includes(detail)) {
+    if (['dictionary', 'app-behavior', 'recording-options'].includes(detail)) {
       expect(detailFor(focus)).toBeUndefined()
       expect(find(tree, `settings-page-${sectionFor(focus)}`).props.hidden).toBe(false)
       continue
@@ -3377,6 +3377,15 @@ it('keeps replacement edit actions visible and leaves resting row actions keyboa
   expect(form.props.className).not.toContain('dictionary-replacement-row')
   expect(find(form, 'Save')).toBeDefined()
   expect(find(form, 'Cancel')).toBeDefined()
+})
+
+it('the iPhone page can not be switched before its state is known', async () => {
+  const { PhoneSettings } = await import('../src/renderer/src/components/PhoneSettings')
+  vi.stubGlobal('window', { panda: { companion: { status: async () => { throw new Error('gone') }, onStatus: () => () => {} } } })
+  const draw = renderer(() => PhoneSettings({}))
+  expect(find(draw(), 'phone-toggle').props.disabled).toBe(true)
+  vi.mocked(useEffect).mock.calls[0][0](); await Promise.resolve()
+  expect(find(draw(), 'phone-toggle').props.disabled).toBe(true)
 })
 
 it('adds a plain word without touching replacements and rejects cross-list duplicates', async () => {

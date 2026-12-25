@@ -42,8 +42,8 @@ function written(source: string, start: string, ...values: unknown[]) {
 }
 const all = (text: string, find: RegExp) => [...new Set([...text.matchAll(find)].map((m) => m[1]))].sort()
 
-/** Asked of a Mac only: its permissions, its calendar, the notch, the Fn key, Apple's speech, its own reader of sound files, and what mutes other apps */
-const MAC_SYSTEM = ['calendar-status', 'calendar-auth', 'calendars', 'events', 'permissions', 'ax-auth', 'media-auth', 'display-notch', 'fn-watch', 'mic-watch', 'settings-watch', 'calendar-watch']
+/** Asked of a Mac only: its permissions, its calendar, its name, the notch, the Fn key, Apple's speech, its own reader of sound files, and what mutes other apps */
+const MAC_SYSTEM = ['calendar-status', 'calendar-auth', 'calendars', 'events', 'permissions', 'ax-auth', 'media-auth', 'computer-name', 'display-notch', 'fn-watch', 'mic-watch', 'settings-watch', 'calendar-watch']
 const MAC_AUDIO = ['mute-others', 'upload-length', 'upload-sound']
 
 it('every command the app gives a helper is one the Windows helper has, or is known to be asked on a Mac alone', () => {

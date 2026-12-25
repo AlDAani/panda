@@ -64,6 +64,8 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   aiApps?: boolean
   /** those AI apps may also change meetings, notes and a few settings (never delete for good); off unless turned on */
   aiAppChanges?: boolean
+  /** the connection with the iPhone app (Settings → iPhone, companion/): off unless the person turned it on, a phone paired earlier or not */
+  iphone?: boolean
   /** a recording stops by itself when its call ends; on unless turned off (false: ask first) */
   stopWhenCallEnds?: boolean
   detectMeetingsAutomatically?: boolean

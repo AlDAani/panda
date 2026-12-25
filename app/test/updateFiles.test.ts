@@ -70,9 +70,9 @@ describe.skipIf(process.platform !== 'darwin')('a release, as Panda 1.0.0 looks 
 it('says what a person has to know before the download in what the card has room for', () => {
   expect(Object.keys(notes)).toEqual(['ru', 'en'])
   for (const text of [...Object.values(notes), ...Object.values(windowsNotes)] as string[]) { expect(text.length, text).toBeLessThanOrEqual(CARD_TEXT); expect(text.split(/(?<=\.) /)[0].length).toBeLessThanOrEqual(80) }
-  expect(notes.ru).toMatch(/^В Panda 1\.1 значки .*Настройки → Видимость/); expect(notes.en).toMatch(/^In Panda 1\.1 the icons .*Settings → Visibility/)
-  // 1.0.0 shows it, and has no such place: the version that has it is named, for as long as it is this one
-  expect(version).toMatch(/^1\.1\./)
+  expect(notes.ru).toMatch(/iPhone: Настройки → Доступ и подключения\.$/); expect(notes.en).toMatch(/iPhone app: Settings → Permissions & connections\.$/)
+  // the version that has this place is the one it speaks of
+  expect(version).toMatch(/^1\.2\./)
 })
 
 it('the release on GitHub has room for the rest: macOS asks again, and what a way back to 1.0.0 does in the folder of copies', () => {

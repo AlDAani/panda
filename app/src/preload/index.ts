@@ -2,6 +2,7 @@ import type { PreCallState } from '../shared/preCall'
 import type { MeterPacket } from '../shared/speechWave'
 import type { VoiceModelState } from '../shared/beta'
 import { audioUpload } from './audioUpload'
+import type { CompanionStatus } from '../shared/companion'
 import type { DictationView } from '../shared/dictation'
 import type { WidgetLayout } from '../shared/widgetMorph'
 import { contextBridge, ipcRenderer } from 'electron'
@@ -334,6 +335,15 @@ const api: PandaApi = {
     set: (on) => ipcRenderer.invoke('mcp:set', on),
     setChanges: (on) => ipcRenderer.invoke('mcp:set-changes', on),
     onClients: (fn) => { const f = (_e: unknown, c: string[]) => fn(c); ipcRenderer.on('mcp:clients', f); return () => { ipcRenderer.off('mcp:clients', f) } },
+  },
+  companion: {
+    status: () => ipcRenderer.invoke('companion:status'),
+    set: (on) => ipcRenderer.invoke('companion:set', on),
+    startPairing: () => ipcRenderer.invoke('companion:start-pairing'),
+    cancelPairing: () => ipcRenderer.invoke('companion:cancel-pairing'),
+    unpair: () => ipcRenderer.invoke('companion:unpair'),
+    openNetworkSettings: () => ipcRenderer.invoke('companion:open-network-settings'),
+    onStatus: (fn) => { const f = (_e: unknown, s: CompanionStatus) => fn(s); ipcRenderer.on('companion:status', f); return () => { ipcRenderer.off('companion:status', f) } },
   },
   autoExport: {
     get: () => ipcRenderer.invoke('auto-export:get'),

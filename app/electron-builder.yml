@@ -105,8 +105,12 @@ mac:
     NSCalendarsFullAccessUsageDescription: Panda reads your calendar to name your notes after the meeting and to know who is in it. Nothing leaves your Mac.
     NSCalendarsUsageDescription: Panda reads your calendar to name your notes after the meeting and to know who is in it. Nothing leaves your Mac.
     NSAppleEventsUsageDescription: Panda checks the browser tab's name to tell when you're in a call, and pauses your music while it records.
-    # asked only when the AI server typed in Settings, Models is another computer on this network (src/main/notesAi/server.ts)
-    NSLocalNetworkUsageDescription: Panda connects to an AI server on your network only if you enter its address.
+    # asked at the first pairing with an iPhone, switched on in Settings (src/main/companion), and when the AI server typed
+    # in Settings, Models is another computer on this network (src/main/notesAi/server.ts)
+    NSLocalNetworkUsageDescription: Panda lets your iPhone find this computer after you turn that on, and connects to an AI server on your network only if you enter its address.
+    # the companion's own service: without it the Mac refuses the announcement
+    NSBonjourServices:
+      - _panda._tcp
     # Electron's own defaults ("This app needs access to..."): Panda never asks for these, so plain words instead
     NSCameraUsageDescription: Panda doesn't use the camera.
     NSBluetoothAlwaysUsageDescription: Panda doesn't use Bluetooth.

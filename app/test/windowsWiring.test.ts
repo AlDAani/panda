@@ -95,7 +95,7 @@ it('the menus lead to the modes and to the updates, and the windows hear of both
   // whether a restart has to wait changes with a call and with a recording
   // and what goes by the mode hears of another one too: with windows kept out of shares by hand, the guard stays as it is
   expect(call('const shareGuard = createShareGuard(')).toContain('changed: () => { applyVisibility(); modeSeen() }')
-  expect(main).toContain('\nconst modeSeen = () => { updateWidgetVisibility(); updateNews() }\n'); expect(call('hookVisibility(')).toContain('switched: modeSeen, stay: stayInSight, unsaved: tellUnsavedMode, saved: modeSaved,')
+  expect(main).toContain('\nconst modeSeen = () => { updateWidgetVisibility(); updateNews(); void phoneConnection?.look() }\n'); expect(call('hookVisibility(')).toContain('switched: modeSeen, stay: stayInSight, unsaved: tellUnsavedMode, saved: modeSaved,')
   expect(main).toContain('\n  onMeetingStart(updateNews); onMeetingStop(updateNews)\n')
 })
 it('updates asked for outside the window reach one that is still being made: it takes the question once it is ready', () => {

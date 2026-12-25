@@ -12,6 +12,7 @@
 - Берёт название и участников из календаря Mac, а на Windows из календаря, добавленного по ссылке.
 - Расшифровывает готовые аудио и видео.
 - Печатает под диктовку в любом приложении.
+- Связывается с приложением Panda на iPhone в вашей сети Wi-Fi, если вы это включите.
 - Не показывается, когда не нужно: «Мягкое скрытие» (включено сразу), «Полная невидимость» или «Не скрывать». Режим меняется в настройках и в меню значка: на Mac он в строке меню, на Windows у часов.
 
 Собеседники не видят, что идёт запись. Предупреждайте их и берите согласие там, где этого требует закон.
@@ -41,9 +42,15 @@ Mac с Apple silicon, macOS 14.4 или новее, от 8 ГБ памяти. Л
 
 Новые версии Panda ищет сама (это можно выключить в настройках), но скачивает и ставит только по вашей кнопке. Проверить вручную: нажмите на панду внизу боковой панели и выберите «Проверить обновления…». Тот же пункт есть на Mac в меню Panda, а на Windows в меню значка у часов.
 
+### iPhone
+
+По умолчанию связь с iPhone выключена, и Panda не открывает для неё портов и ничего не объявляет в сети. Включается она в «Настройках» → «Доступ и подключения» → «iPhone». Нажмите там «Подключить телефон» и введите код с экрана в приложении на iPhone. macOS при этом спросит доступ к локальной сети, а Windows, скорее всего, разрешение в брандмауэре. На Windows связь с iPhone ещё не проверяли.
+
+После этого телефон в той же сети Wi-Fi получает ваши встречи, папки и заметки, а его записи расшифровываются на компьютере. Всё, что идёт между ними, зашифровано. Подключить можно один телефон. Если выключить связь, порт сразу закроется, а телефон останется подключённым до следующего раза, пока вы не нажмёте «Отвязать».
+
 ## Где данные
 
-Встречи, записи, настройки и модели лежат в `~/Library/Application Support/Panda`, на Windows в `%APPDATA%\Panda`, а модели там в папке, которую вы выбрали при установке. В интернет Panda ходит за моделями и новыми версиями, за календарём, если вы добавили его по ссылке, и в Granola, если переносите оттуда встречи. На Windows ещё за словарями для проверки правописания в заметках: они лежат на серверах Google, а на Mac проверяет сама macOS. Текст встреч уходит с компьютера, только если вы сами подключите внешний ИИ.
+Встречи, записи, настройки и модели лежат в `~/Library/Application Support/Panda`, на Windows в `%APPDATA%\Panda`, а модели там в папке, которую вы выбрали при установке. В интернет Panda ходит за моделями и новыми версиями, за календарём, если вы добавили его по ссылке, и в Granola, если переносите оттуда встречи. На Windows ещё за словарями для проверки правописания в заметках: они лежат на серверах Google, а на Mac проверяет сама macOS. Текст встреч уходит с компьютера, только если вы сами подключите внешний ИИ или iPhone (на него, внутри вашей сети).
 
 ## Собрать
 
@@ -96,6 +103,8 @@ Panda is an app for Mac and Windows that records your calls, transcribes them an
 It needs a Mac with Apple silicon, macOS 14.4 or later and 8 GB of memory. Download the zip from [Releases](https://github.com/AlDAani/panda/releases/latest), move Panda to Applications, and allow it in System Settings → Privacy & Security, since it isn't signed by Apple. The first start downloads up to 21 GB of models, or about 70 GB on a powerful computer: a Mac with 96 GB of memory or more, or a PC with, for example, a 24 GB graphics card and 96 GB of memory.
 
 On Windows, installing, updating, recording sound and transcribing are tested automatically, but nobody has recorded a real call there yet: make a test recording first. It needs 64-bit Windows 10 (version 2004 or later) or 11 and 8 GB of memory. Run `Panda-windows-x64-setup.exe` from [Releases](https://github.com/AlDAani/panda/releases). You don't need administrator rights. The installer isn't signed, so SmartScreen may stop it: choose More info → Run anyway. Uninstalling Panda leaves your meetings in `%APPDATA%\Panda`.
+
+Panda can work with its iPhone app over your own Wi-Fi. This is off until you turn it on in Settings → Permissions & connections → iPhone; until then Panda opens no port for it and announces nothing. Pair a phone there with the code on the screen. The phone then gets your meetings, folders and notes, and what you record on it is transcribed on the computer. What goes between them is encrypted. This has not been tried on Windows yet.
 
 During calls and recordings Panda hides: Soft hide is on from the start, and Settings → Visibility also has Full stealth and Don’t hide. Panda looks for new versions itself, but downloads and installs one only when you say so. To check by hand, click the panda at the bottom of the sidebar, then Check for updates….
 

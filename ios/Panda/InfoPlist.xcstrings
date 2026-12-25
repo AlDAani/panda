@@ -1,0 +1,794 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSFaceIDUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda can ask for Face ID before showing your meetings."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمكن أن يطلب Panda بصمة الوجه Face ID قبل عرض اجتماعاتك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "আপনার মিটিং দেখানোর আগে Panda Face ID চাইতে পারে।"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda může požádat o Face ID, než ukáže vaše schůzky."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda kan bede om Face ID, før dine møder vises."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda kann nach Face ID fragen, bevor deine Meetings angezeigt werden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Panda μπορεί να ζητήσει Face ID πριν δείξει τις συσκέψεις σας."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda puede pedir Face ID antes de mostrar tus reuniones."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda voi pyytää Face ID:tä ennen kuin kokouksesi näytetään."
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puwedeng humingi ang Panda ng Face ID bago ipakita ang mga meeting mo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda peut demander Face ID avant d’afficher vos réunions."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda יכול לבקש Face ID לפני שהוא מציג את הפגישות שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda आपकी मीटिंग दिखाने से पहले Face ID माँग सकता है।"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Panda Face ID-t kérhet, mielőtt megmutatja a megbeszéléseidet."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda bisa meminta Face ID sebelum menampilkan rapat Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda può chiedere Face ID prima di mostrare le tue riunioni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pandaはミーティングを表示する前にFace IDを求めることができます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda는 회의를 보여 주기 전에 Face ID를 요청할 수 있어요."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda boleh meminta Face ID sebelum menunjukkan mesyuarat anda."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda kan be om Face ID før møtene dine vises."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda kan om Face ID vragen voordat je meetings worden getoond."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda może poprosić o Face ID, zanim pokaże Twoje spotkania."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Panda pode pedir o Face ID antes de mostrar suas reuniões."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda poate cere Face ID înainte să vă arate întâlnirile."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda может попросить Face ID, прежде чем показать ваши встречи."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda kan be om Face ID innan dina möten visas."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda สามารถขอ Face ID ก่อนแสดงการประชุมของคุณ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda toplantılarınızı göstermeden önce Face ID isteyebilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda може попросити Face ID, перш ніж показати ваші зустрічі."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda có thể yêu cầu Face ID trước khi hiện các cuộc họp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda 可以在显示你的会议前要求面容 ID。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda 可以在顯示你的會議前要求 Face ID。"
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda finds your computer on this Wi-Fi to keep your meetings in sync. Nothing goes through the internet."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يجد Panda الكمبيوتر على شبكة Wi-Fi هذه لمزامنة اجتماعاتك. لا شيء يمر عبر الإنترنت."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "আপনার মিটিং সিঙ্ক রাখতে Panda এই Wi-Fi-তে আপনার কম্পিউটার খোঁজে। কিছুই ইন্টারনেট দিয়ে যায় না।"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda hledá váš počítač na této Wi-Fi, aby synchronizoval schůzky. Nic nejde přes internet."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda finder din computer på dette wi-fi for at holde dine møder synkroniseret. Intet går via internettet."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda findet deinen Computer in diesem WLAN, um deine Meetings abzugleichen. Nichts geht über das Internet."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Panda βρίσκει τον υπολογιστή σας σε αυτό το Wi-Fi για να συγχρονίζει τις συσκέψεις σας. Τίποτα δεν περνά από το διαδίκτυο."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda busca tu ordenador en esta Wi-Fi para mantener tus reuniones sincronizadas. Nada pasa por internet."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda etsii tietokoneesi tästä Wi-Fi-verkosta pitääkseen kokoukset synkronoituina. Mitään ei kulje internetin kautta."
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinahanap ng Panda ang computer mo sa Wi-Fi na ito para manatiling naka-sync ang mga meeting mo. Walang dumadaan sa internet."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda trouve votre ordinateur sur ce Wi-Fi pour synchroniser vos réunions. Rien ne passe par Internet."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda מוצא את המחשב שלך ברשת ה-Wi-Fi הזו כדי לסנכרן את הפגישות. שום דבר לא עובר דרך האינטרנט."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda आपकी मीटिंग सिंक रखने के लिए इस Wi-Fi पर आपका कंप्यूटर खोजता है। कुछ भी इंटरनेट से नहीं जाता।"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Panda ezen a Wi-Fin keresi meg a számítógéped, hogy szinkronban tartsa a megbeszéléseidet. Semmi sem megy át az interneten."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda mencari komputer Anda di Wi-Fi ini agar rapat Anda tetap sinkron. Tidak ada yang lewat internet."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda trova il tuo computer su questa Wi-Fi per tenere sincronizzate le riunioni. Niente passa da internet."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pandaはミーティングを同期するために、このWi-Fi上のコンピュータを探します。インターネットを経由するものはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda는 회의를 동기화하기 위해 이 Wi-Fi에서 컴퓨터를 찾아요. 인터넷을 거치는 것은 없어요."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda mencari komputer anda pada Wi-Fi ini untuk menyegerakkan mesyuarat anda. Tiada apa-apa melalui internet."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda finner datamaskinen din på dette wifi-nettet for å holde møtene synkronisert. Ingenting går via internett."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda zoekt je computer op dit wifi om je meetings te synchroniseren. Er gaat niets via internet."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda znajduje Twój komputer w tej sieci Wi-Fi, aby synchronizować spotkania. Nic nie przechodzi przez internet."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Panda encontra seu computador nesta Wi-Fi para manter suas reuniões sincronizadas. Nada passa pela internet."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda găsește computerul în această rețea Wi-Fi ca să vă sincronizeze întâlnirile. Nimic nu trece prin internet."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda находит ваш компьютер в этой сети Wi-Fi, чтобы синхронизировать встречи. Ничего не идёт через интернет."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda hittar din dator på det här wifi-nätverket för att hålla dina möten synkade. Inget går via internet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda หาคอมพิวเตอร์ของคุณใน Wi-Fi นี้เพื่อซิงค์การประชุม ไม่มีอะไรผ่านอินเทอร์เน็ต"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda, toplantılarınızı eşzamanlı tutmak için bu Wi-Fi’da bilgisayarınızı bulur. Hiçbir şey internetten geçmez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda знаходить ваш комп’ютер у цій мережі Wi-Fi, щоб синхронізувати зустрічі. Нічого не йде через інтернет."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda tìm máy tính của bạn trên Wi-Fi này để đồng bộ cuộc họp. Không có gì đi qua internet."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda 会在这个 Wi-Fi 上寻找你的电脑，让会议保持同步。任何内容都不经过互联网。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda 會在這個 Wi-Fi 上尋找你的電腦，讓會議保持同步。任何內容都不經過網際網路。"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda records your meetings so it can write the transcript and notes."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسجّل Panda اجتماعاتك ليكتب النص والملاحظات."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ট্রান্সক্রিপ্ট ও নোট লিখতে Panda আপনার মিটিং রেকর্ড করে।"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda nahrává vaše schůzky, aby z nich napsal přepis a poznámky."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda optager dine møder for at skrive transskriptionen og noterne."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda nimmt deine Meetings auf, um Transkript und Notizen zu schreiben."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Panda ηχογραφεί τις συσκέψεις σας για να γράψει την απομαγνητοφώνηση και τις σημειώσεις."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda graba tus reuniones para escribir la transcripción y las notas."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda tallentaa kokouksesi kirjoittaakseen litteroinnin ja muistiinpanot."
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nire-record ng Panda ang mga meeting mo para isulat ang transcript at notes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda enregistre vos réunions pour en écrire la transcription et les notes."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda מקליט את הפגישות שלך כדי לכתוב את התמלול והסיכום."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda ट्रांसक्रिप्ट और नोट्स लिखने के लिए आपकी मीटिंग रिकॉर्ड करता है।"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Panda felveszi a megbeszéléseidet, hogy megírja az átiratot és a jegyzeteket."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda merekam rapat Anda untuk menulis transkrip dan catatannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda registra le tue riunioni per scriverne la trascrizione e le note."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pandaはミーティングを録音して、文字起こしとノートを作成します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda는 녹취록과 노트를 쓰기 위해 회의를 녹음해요."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda merakam mesyuarat anda untuk menulis transkrip dan nota."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda tar opp møtene dine for å skrive transkripsjonen og notatene."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda neemt je meetings op om het transcript en de notities te schrijven."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda nagrywa Twoje spotkania, aby napisać transkrypcję i notatki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Panda grava suas reuniões para escrever a transcrição e as notas."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda vă înregistrează întâlnirile ca să scrie transcrierea și notițele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda записывает ваши встречи, чтобы написать расшифровку и заметки."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda spelar in dina möten för att skriva transkriptionen och anteckningarna."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda อัดเสียงการประชุมเพื่อเขียนคำถอดความและโน้ต"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda transkripti ve notları yazmak için toplantılarınızı kaydeder."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda записує ваші зустрічі, щоб написати розшифровку і нотатки."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda ghi âm cuộc họp để viết bản chép lời và ghi chú."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda 会录下你的会议，用来写文字记录和笔记。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda 會錄下你的會議，用來寫逐字稿和筆記。"
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda turns your recordings into a transcript on this iPhone."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يحوّل Panda تسجيلاتك إلى نص على هذا الـiPhone."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda এই iPhone-এ আপনার রেকর্ডিংকে ট্রান্সক্রিপ্টে বদলায়।"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda na tomto iPhonu mění vaše nahrávky v přepis."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda gør dine optagelser til en transskription på denne iPhone."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda macht aus deinen Aufnahmen ein Transkript auf diesem iPhone."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Panda μετατρέπει τις ηχογραφήσεις σας σε απομαγνητοφώνηση σε αυτό το iPhone."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda convierte tus grabaciones en una transcripción en este iPhone."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda tekee tallenteistasi litteroinnin tällä iPhonella."
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ginagawang transcript ng Panda ang mga recording mo sa iPhone na ito."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda transforme vos enregistrements en transcription sur cet iPhone."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda הופך את ההקלטות שלך לתמלול ב-iPhone הזה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda इस iPhone पर आपकी रिकॉर्डिंग को ट्रांसक्रिप्ट में बदलता है।"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Panda átirattá alakítja a felvételeidet ezen az iPhone-on."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda mengubah rekaman Anda menjadi transkrip di iPhone ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda trasforma le tue registrazioni in una trascrizione su questo iPhone."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PandaはこのiPhoneで録音を文字起こしします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda는 이 iPhone에서 녹음을 녹취록으로 바꿔요."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda menukar rakaman anda menjadi transkrip pada iPhone ini."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda gjør opptakene dine om til en transkripsjon på denne iPhonen."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda maakt van je opnames een transcript op deze iPhone."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda zamienia Twoje nagrania w transkrypcję na tym iPhonie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Panda transforma suas gravações em transcrição neste iPhone."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda transformă înregistrările dvs. în transcriere pe acest iPhone."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda превращает ваши записи в расшифровку на этом iPhone."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda gör om dina inspelningar till en transkription på den här iPhonen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda เปลี่ยนเสียงที่อัดเป็นคำถอดความบน iPhone เครื่องนี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda kayıtlarınızı bu iPhone’da transkripte dönüştürür."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda перетворює ваші записи на розшифровку на цьому iPhone."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda biến bản ghi của bạn thành bản chép lời trên iPhone này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda 会在这台 iPhone 上把你的录音转成文字记录。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panda 會在這支 iPhone 上把你的錄音轉成逐字稿。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

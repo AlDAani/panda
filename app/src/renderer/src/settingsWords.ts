@@ -31,6 +31,8 @@ export const settingsWords = {
   keepAudio: 'delete remove recordings recording files disk space удалить стереть записи запись файлы место',
   autoRecord: 'automatic, automatically, auto, autorecord, recording, автоматически, автоматическая, автоматическую, автозапись, запись, записывать, записать: itself asking вопрос вопроса turn off disable отключить выключить сама',
   autoStop: 'auto stop, авто стоп: stop autostop автостоп auto record recording запись automatic automatically end ends finish hang up over by itself остановить останавливать остановка завершить закончить автоматически сама',
+  /** the phone by its names in both languages, and what people call joining it to the computer */
+  phone: 'iphone, phone, my phone, айфон, телефон, мой телефон, айфон и компьютер: ios watch mobile companion pair pairing unpair connect connection disconnect link sync synchronize synchronise code wifi wi fi network same nearby мобильный мобильник часы сопряжение связать связь привязать отвязать подключить подключение отключить соединить синхронизация синхронизировать код вайфай сеть',
   shortcuts: 'hotkey hotkeys shortcut shortcuts key keys combination горячие клавиши хоткей хоткеи сочетание сочетания клавиш',
 }
 

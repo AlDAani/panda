@@ -707,6 +707,7 @@ button.settings-row:focus-visible { --arrow-offset:2px;background-color:var(--ro
 .settings-screen .settings-group>.settings-disclosure:last-child { border-end-start-radius:11px;border-end-end-radius:11px; }
 .settings-screen .settings-calendar-link { margin-inline:0;background:transparent; }
 .settings-screen .calendar-link-provider>[data-icon=CalendarDays] { display:none; }
+.settings-row-icon { flex:none;color:var(--muted); }
 .settings-row-feedback { flex-basis:100%;min-width:0; }
 .settings-choices { display:flex;gap:8px;justify-content:flex-end;margin-inline-start:auto;max-width:100%; }
 .settings-choices label { display:grid;justify-items:center;gap:4px;min-width:0;font-size:12px;line-height:18px;color:var(--muted);cursor:pointer; }

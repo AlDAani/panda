@@ -2,6 +2,7 @@
 // Internet Accounts) through EventKit, and which apps are using the microphone (Core Audio, macOS 14+).
 // Prints JSON; errors go to stderr with exit 1.
 //   panda-mac display-notch         → active built-in camera housing in screen-local points, or {}
+//   panda-mac computer-name         → {"name":string}: the name in System Settings, or empty if unavailable
 //   panda-mac dictation-deliver paste|copy|copy-only [restore] → reads JSON text, checks focus, then waits for commit before writing;
 //                                   prints pasted the moment its paste is sent, before putting the old clipboard back
 //   panda-mac dictation-sound start|done  → plays Panda's cue (../sounds; Purr or Glass without it) and exits when it ends
@@ -40,6 +41,7 @@ import CoreAudio
 import EventKit
 import Foundation
 import IOKit.pwr_mgt
+import SystemConfiguration
 
 let store = EKEventStore()
 let iso = ISO8601DateFormatter()
@@ -811,6 +813,9 @@ let args = Array(CommandLine.arguments.dropFirst())
 switch args.first {
 case "display-notch":
   out(displayNotch())
+case "computer-name":
+  let name = SCDynamicStoreCopyComputerName(nil, nil) as String?
+  out(["name": name ?? ""])
 case "calendar-status":
   out(["status": status()])
 case "calendar-watch":
@@ -972,5 +977,5 @@ case "call-watch":
 case "mic-devices":
   out(["devices": inputDevices()])
 default:
-  fail("usage: panda-mac display-notch | calendar-status | calendar-auth | calendar-watch | calendars | events FROM TO | mic-apps | mic-watch | running-apps ID... | browser-title ID | permissions | media-auth | mic-auth | audio-auth | media-pause | media-resume ID... | mic-devices | ax-auth | dictation-deliver paste|copy|copy-only [restore] | dictation-sound start|done | fn-watch | escape-watch | held KEYS | call-watch MS [--pid N]... ID...")
+  fail("usage: panda-mac display-notch | computer-name | calendar-status | calendar-auth | calendar-watch | calendars | events FROM TO | mic-apps | mic-watch | running-apps ID... | browser-title ID | permissions | media-auth | mic-auth | audio-auth | media-pause | media-resume ID... | mic-devices | ax-auth | dictation-deliver paste|copy|copy-only [restore] | dictation-sound start|done | fn-watch | escape-watch | held KEYS | call-watch MS [--pid N]... ID...")
 }

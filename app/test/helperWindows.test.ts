@@ -28,8 +28,8 @@ it('every program the app starts on Windows starts without a console window', ()
 })
 
 it('and one that Windows refuses to start is an event to its caller, not a throw (childProcess.ts)', () => {
-  // these start theirs inside a promise, which fails as well, or on a Mac or Linux only
-  const PROMISED = ['calendar.ts', 'zip.ts', 'user.ts', 'asr/server.ts', 'asr/backfill.ts', 'asr/appleSpeech.ts', 'updaterMac.ts', 'linuxIconTheme.ts', 'tray.ts', 'preview.ts']
+  // these start theirs inside a promise or a try, which fails as well, or on a Mac or Linux only
+  const PROMISED = ['calendar.ts', 'zip.ts', 'user.ts', 'asr/server.ts', 'asr/backfill.ts', 'asr/appleSpeech.ts', 'companion/deviceName.ts', 'updaterMac.ts', 'linuxIconTheme.ts', 'tray.ts', 'preview.ts']
   const direct = readdirSync(main, { recursive: true, encoding: 'utf8' }).map((f) => f.replaceAll('\\', '/')).filter((f) => f.endsWith('.ts') && f !== 'childProcess.ts' && /import \{[^}]*\b(spawn|execFile|execFileSync)\b[^}]*\} from 'node:child_process'/.test(readFileSync(join(main, f), 'utf8')))
   expect(direct.sort()).toEqual(PROMISED.sort())
 })

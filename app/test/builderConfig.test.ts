@@ -10,9 +10,10 @@ const config = readFileSync(join(__dirname, '../electron-builder.yml'), 'utf8').
 /** what one system's part of the file says */
 const block = (name: string) => config.match(new RegExp(`^${name}:\\n((?:  .*\\n|\\n)*)`, 'm'))?.[1] ?? ''
 
-it('announces nothing on the local network, and says why it may connect there: an AI server the person typed in', () => {
-  expect(config).not.toMatch(/NSBonjourServices|_tcp/)
-  expect(config).toMatch(/^    NSLocalNetworkUsageDescription: .*AI server.*only if you enter its address/m)
+it("declares the iPhone companion's service, and says what the local network is for: the iPhone once that is on, and an AI server the person typed in", () => {
+  expect(block('mac')).toMatch(/^    NSBonjourServices:\n      - _panda\._tcp\n/m)
+  expect(config.match(/_\w+\._(tcp|udp)/g)).toEqual(['_panda._tcp'])
+  expect(config).toMatch(/^    NSLocalNetworkUsageDescription: .*iPhone.*after you turn that on.*AI server.*only if you enter its address/m)
 })
 
 it('a Mac app and a Windows installer are built, each under the name its updater downloads', () => {
