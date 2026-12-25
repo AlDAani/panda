@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { fetched } from './ask.mjs'
 import { clearStrays } from './macHelpers.mjs'
 import { cratesOf, licenceText } from './rust-licenses.mjs'
 import { CRATES, isWinHelper } from './winHelpers.mjs'
@@ -46,10 +47,9 @@ const words = join(app, 'resources', 'dict', 'words')
 const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex')
 if (!existsSync(words) || sha(words) !== WORDS_SHA256) {
   mkdirSync(dirname(words), { recursive: true })
-  let res
-  for (let i = 0; i < 3 && !res?.ok; i++) res = await fetch(WORDS_URL).catch(() => undefined)
-  if (!res?.ok) { console.error('the word list could not be fetched'); process.exit(1) }
-  writeFileSync(`${words}.part`, Buffer.from(await res.arrayBuffer()))
+  const list = await fetched(WORDS_URL)
+  if (!list) { console.error('the word list could not be fetched'); process.exit(1) }
+  writeFileSync(`${words}.part`, list)
   if (sha(`${words}.part`) !== WORDS_SHA256) { rmSync(`${words}.part`); console.error("the word list's checksum is wrong"); process.exit(1) }
   renameSync(`${words}.part`, words)
   console.log(`fetched ${words}`)

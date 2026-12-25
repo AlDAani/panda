@@ -18,6 +18,7 @@ import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSyn
 import { cpus } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { fetched } from './ask.mjs'
 import { isLibrary } from './winHelpers.mjs'
 
 const WHISPER_COMMIT = 'd1be6fde11ac6e0407606b4e42fe72d34add8037' // v1.9.5, as in native.sh
@@ -85,10 +86,9 @@ const vad = join(app, 'resources', 'vad', 'ggml-silero-v6.2.0.bin')
 const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex')
 if (!existsSync(vad) || sha(vad) !== VAD_SHA256) {
   mkdirSync(dirname(vad), { recursive: true })
-  let res
-  for (let i = 0; i < 3 && !res?.ok; i++) res = await fetch(VAD_URL).catch(() => undefined)
-  if (!res?.ok) { console.error('the VAD model could not be fetched'); process.exit(1) }
-  writeFileSync(vad + '.part', Buffer.from(await res.arrayBuffer()))
+  const model = await fetched(VAD_URL)
+  if (!model) { console.error('the VAD model could not be fetched'); process.exit(1) }
+  writeFileSync(vad + '.part', model)
   if (sha(vad + '.part') !== VAD_SHA256) { rmSync(vad + '.part'); console.error("the VAD model's checksum is wrong"); process.exit(1) }
   renameSync(vad + '.part', vad)
   console.log(`fetched ${vad}`)

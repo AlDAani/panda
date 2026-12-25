@@ -183,13 +183,14 @@ it('is there on every computer', async () => {
 
 it('names the desktop settings page and button in every translation of the iPhone pairing step', () => {
   const catalog = JSON.parse(readFileSync(join(__dirname, '../../ios/Panda/Localizable.xcstrings'), 'utf8'))
-  const step = catalog.strings['Go to Settings, then Permissions & connections, and click Pair a phone.']
+  const step = catalog.strings['Go to Settings, then Permissions & connections › iPhone, and click Pair a phone.']
   const page = sections[settingsDetails.phone[0]]
   for (const { id } of LOCALES) {
     setLanguage(id)
     const language = id === 'zh-CN' ? 'zh-Hans' : id === 'zh-TW' ? 'zh-Hant' : id
     const text = step.localizations[language].stringUnit.value
     for (const label of [t('Settings'), page.label(), t('Pair a phone')]) expect(text, id).toContain(label)
+    expect(text, id).toMatch(/› ?[「“]?iPhone/)
   }
 })
 

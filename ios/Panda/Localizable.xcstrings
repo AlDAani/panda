@@ -22876,198 +22876,198 @@
         }
       }
     },
-    "Go to Settings, then Permissions & connections, and click Pair a phone." : {
+    "Go to Settings, then Permissions & connections › iPhone, and click Pair a phone." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Go to Settings, then Permissions & connections, and click Pair a phone."
+            "value" : "Go to Settings, then Permissions & connections › iPhone, and click Pair a phone."
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "انتقل إلى الإعدادات، ثم الأذونات والاتصالات، وانقر إقران هاتف."
+            "value" : "انتقل إلى الإعدادات، ثم الأذونات والاتصالات › iPhone، وانقر إقران هاتف."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "সেটিংসে যান, তারপর অনুমতি ও সংযোগ, এবং ফোন যুক্ত করুন-এ ক্লিক করুন।"
+            "value" : "সেটিংসে যান, তারপর অনুমতি ও সংযোগ › iPhone, এবং ফোন যুক্ত করুন-এ ক্লিক করুন।"
           }
         },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Přejděte do Nastavení, pak Oprávnění a připojení, a klikněte na Spárovat telefon."
+            "value" : "Přejděte do Nastavení, pak Oprávnění a připojení › iPhone, a klikněte na Spárovat telefon."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gå til Indstillinger, derefter Tilladelser og forbindelser, og klik på Par en telefon."
+            "value" : "Gå til Indstillinger, derefter Tilladelser og forbindelser › iPhone, og klik på Par en telefon."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geh zu Einstellungen, dann Zugriff und Verbindungen, und klick auf iPhone koppeln."
+            "value" : "Geh zu Einstellungen, dann Zugriff und Verbindungen › iPhone, und klick auf iPhone koppeln."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Μεταβείτε στις Ρυθμίσεις, μετά στην ενότητα «Άδειες και συνδέσεις» και κάντε κλικ στη Σύζευξη τηλεφώνου."
+            "value" : "Μεταβείτε στις Ρυθμίσεις, μετά στην ενότητα «Άδειες και συνδέσεις › iPhone» και κάντε κλικ στη Σύζευξη τηλεφώνου."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ve a Ajustes, luego a Permisos y conexiones, y haz clic en Vincular un teléfono."
+            "value" : "Ve a Ajustes, luego a Permisos y conexiones › iPhone, y haz clic en Vincular un teléfono."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mene kohtaan Asetukset, sitten Oikeudet ja yhteydet, ja klikkaa Yhdistä puhelin."
+            "value" : "Mene kohtaan Asetukset, sitten Oikeudet ja yhteydet › iPhone, ja klikkaa Yhdistä puhelin."
           }
         },
         "fil" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pumunta sa Settings, tapos sa Pahintulot at koneksyon, at i-click ang Ipares ang isang phone."
+            "value" : "Pumunta sa Settings, tapos sa Pahintulot at koneksyon › iPhone, at i-click ang Ipares ang isang phone."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allez dans Réglages, puis Accès et connexions, et cliquez sur Associer un téléphone."
+            "value" : "Allez dans Réglages, puis Accès et connexions › iPhone, et cliquez sur Associer un téléphone."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "יש לעבור להגדרות, אחר כך להרשאות וחיבורים, וללחוץ על צימוד טלפון."
+            "value" : "יש לעבור להגדרות, אחר כך להרשאות וחיבורים › iPhone, וללחוץ על צימוד טלפון."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "सेटिंग्स में जाएँ, फिर अनुमतियाँ और कनेक्शन, और फ़ोन जोड़ें पर क्लिक करें।"
+            "value" : "सेटिंग्स में जाएँ, फिर अनुमतियाँ और कनेक्शन › iPhone, और फ़ोन जोड़ें पर क्लिक करें।"
           }
         },
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lépj a Beállításokba, majd az Engedélyek és kapcsolatok részhez, és kattints a Telefon párosítása gombra."
+            "value" : "Lépj a Beállításokba, majd az Engedélyek és kapcsolatok › iPhone részhez, és kattints a Telefon párosítása gombra."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buka Pengaturan, lalu Izin dan koneksi, dan klik Pasangkan ponsel."
+            "value" : "Buka Pengaturan, lalu Izin dan koneksi › iPhone, dan klik Pasangkan ponsel."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vai in Impostazioni, poi Permessi e connessioni, e fai clic su Abbina un telefono."
+            "value" : "Vai in Impostazioni, poi Permessi e connessioni › iPhone, e fai clic su Abbina un telefono."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「設定」の「権限と接続」で「iPhoneとペアリング」をクリックします。"
+            "value" : "「設定」の「権限と接続」›「iPhone」で「iPhoneとペアリング」をクリックします。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "설정에서 권한 및 연결로 가서 휴대폰 페어링을 클릭하세요."
+            "value" : "설정에서 권한 및 연결 › iPhone으로 가서 휴대폰 페어링을 클릭하세요."
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pergi ke Tetapan, kemudian Kebenaran & sambungan, dan klik Pasangkan telefon."
+            "value" : "Pergi ke Tetapan, kemudian Kebenaran & sambungan › iPhone, dan klik Pasangkan telefon."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gå til Innstillinger, så Tillatelser og tilkoblinger, og klikk på Koble til en telefon."
+            "value" : "Gå til Innstillinger, så Tillatelser og tilkoblinger › iPhone, og klikk på Koble til en telefon."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ga naar Instellingen, dan Toegang en verbindingen, en klik op Telefoon koppelen."
+            "value" : "Ga naar Instellingen, dan Toegang en verbindingen › iPhone, en klik op Telefoon koppelen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Przejdź do menu „Ustawienia”, potem do sekcji „Uprawnienia i połączenia” i kliknij „Sparuj telefon”."
+            "value" : "Przejdź do menu „Ustawienia”, potem do sekcji „Uprawnienia i połączenia › iPhone” i kliknij „Sparuj telefon”."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vá em Ajustes, depois Permissões e conexões, e clique em Parear um celular."
+            "value" : "Vá em Ajustes, depois Permissões e conexões › iPhone, e clique em Parear um celular."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mergeți la Setări, apoi Permisiuni și conexiuni, și dați clic pe Asociază un telefon."
+            "value" : "Mergeți la Setări, apoi Permisiuni și conexiuni › iPhone, și dați clic pe Asociază un telefon."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Откройте Настройки, затем Доступ и подключения, и нажмите «Подключить телефон»."
+            "value" : "Откройте Настройки, затем Доступ и подключения › iPhone, и нажмите «Подключить телефон»."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gå till Inställningar, sedan Åtkomst & anslutningar, och klicka på Parkoppla en telefon."
+            "value" : "Gå till Inställningar, sedan Åtkomst & anslutningar › iPhone, och klicka på Parkoppla en telefon."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ไปที่การตั้งค่า แล้วสิทธิ์และการเชื่อมต่อ จากนั้นคลิกจับคู่โทรศัพท์"
+            "value" : "ไปที่การตั้งค่า แล้วสิทธิ์และการเชื่อมต่อ › iPhone จากนั้นคลิกจับคู่โทรศัพท์"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ayarlar’a, ardından İzinler ve bağlantılar’a gidin ve Telefon eşle’ye tıklayın."
+            "value" : "Ayarlar’a, ardından İzinler ve bağlantılar › iPhone’a gidin ve Telefon eşle’ye tıklayın."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відкрийте Параметри, потім Дозволи та підключення, і натисніть «Під’єднати телефон»."
+            "value" : "Відкрийте Параметри, потім Дозволи та підключення › iPhone, і натисніть «Під’єднати телефон»."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vào Cài đặt, rồi Quyền và kết nối, và nhấp Ghép nối điện thoại."
+            "value" : "Vào Cài đặt, rồi Quyền và kết nối › iPhone, và nhấp Ghép nối điện thoại."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前往“设置”中的“权限与连接”，点击“配对手机”。"
+            "value" : "前往“设置”中的“权限与连接”›“iPhone”，点击“配对手机”。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前往「設定」中的「權限與連線」，按一下「配對手機」。"
+            "value" : "前往「設定」中的「權限與連線」›「iPhone」，按一下「配對手機」。"
           }
         }
       }
