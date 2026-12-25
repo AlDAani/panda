@@ -33,7 +33,7 @@ it.each([
   [{ phase: 'waiting', bytes: 28_000_000 }, 'Waiting to download · 28 MB'],
   [{ phase: 'downloading', fraction: .42 }, 'Downloading · 42%'],
   [{ phase: 'ready' }, ''],
-  [{ phase: 'failed' }, "Couldn't download"],
+  [{ phase: 'failed' }, "Couldn’t download"],
 ] as const)('renders the %j state as its own status line', (state, text) => {
   hooks.cells = [state]
   const html = renderToStaticMarkup(createElement(() => render()))
@@ -65,7 +65,7 @@ it.each([[.42, 42], [1, 100], [-.1, 0], [1.1, 100]])('reports actual download pr
 it('retries from the button once while pending and leaves a failed retry available', async () => {
   let reject!: (error: Error) => void
   const retry = vi.fn(() => new Promise<void>((_resolve, no) => { reject = no }))
-  vi.stubGlobal('window', { yogurt: { voiceModel: { retry } } })
+  vi.stubGlobal('window', { panda: { voiceModel: { retry } } })
   hooks.cells = [{ phase: 'failed' }]
   const button = () => elements(render()).find(e => e.props['data-testid'] === 'voice-model-retry')!
   const pending = button().props.onClick()
@@ -85,7 +85,7 @@ it('retries from the button once while pending and leaves a failed retry availab
 it('subscribes before reading, preserves newer events and unsubscribes on leaving Settings', async () => {
   let resolve!: (state: VoiceModelState) => void, changed!: (state: VoiceModelState) => void
   const off = vi.fn()
-  vi.stubGlobal('window', { yogurt: { voiceModel: {
+  vi.stubGlobal('window', { panda: { voiceModel: {
     state: () => new Promise<VoiceModelState>(yes => { resolve = yes }),
     onState: (callback: typeof changed) => { changed = callback; return off },
   } } })

@@ -1,6 +1,8 @@
-/** The folder export and Obsidian import share these properties and preserve every other property in a note. */
+import { OLD_NOTE_ID } from './oldNames'
+
+/** The properties the folder export writes on top of a note; it keeps every other property found there. */
 export type MeetingProperties = {
-  'yogurt-id': string
+  'panda-id': string
   date: string
   end?: string
   'event-title'?: string
@@ -23,7 +25,7 @@ export function meetingProperties(m: {
   attendees: Array<{ name: string; email?: string | null }>
 }, folders: string[]): MeetingProperties {
   return {
-    'yogurt-id': m.id,
+    'panda-id': m.id,
     date: localTime(m.startedAt),
     ...(m.endedAt != null ? { end: localTime(m.endedAt) } : {}),
     ...(m.eventTitle?.trim() ? { 'event-title': m.eventTitle.trim() } : {}),
@@ -43,20 +45,23 @@ const frontMatter = (text: string) => /^---\r?\n([\s\S]*?\r?\n)?---[ \t]*(?:\r?\
 const linesOf = (front: RegExpExecArray) => (front[1] ?? '').split(/\r?\n/).slice(0, -1)
 const keyOf = (line: string) => {
   const m = /^(?:"([^"]*)"|'([^']*)'|([^\s#\-:'"][^:]*?))\s*:(?:\s|$)/.exec(line)
-  return m ? m[1] ?? m[2] ?? m[3] : undefined
+  const key = m ? m[1] ?? m[2] ?? m[3] : undefined
+  // the id of a file from 1.0.0 becomes ours where it stands, so no file has two
+  return key === OLD_NOTE_ID ? 'panda-id' : key
 }
+const idLine = new RegExp(`^(["']?)(?:panda-id|${OLD_NOTE_ID})\\1\\s*:\\s*(.*?)(?:\\s+#.*)?$`)
 
 /** A note's id, including keys quoted or moved by Obsidian's Properties editor. */
-export function yogurtIdOf(text: string): string | undefined {
+export function pandaIdOf(text: string): string | undefined {
   const front = frontMatter(text)
   for (const line of front ? linesOf(front) : []) {
-    const m = /^(["']?)yogurt-id\1\s*:\s*(.*?)(?:\s+#.*)?$/.exec(line)
+    const m = idLine.exec(line)
     if (m) return m[2].replace(/^(["'])(.*)\1$/, '$2') || undefined
   }
 }
 
 // start was written by an earlier folder export; date replaces it on the next rewrite.
-const ownKeys = new Set(['yogurt-id', 'date', 'start', 'end', 'event-title', 'attendees', 'attendee-emails', 'folders'])
+const ownKeys = new Set(['panda-id', 'date', 'start', 'end', 'event-title', 'attendees', 'attendee-emails', 'folders'])
 
 /** Replace our properties in place, remove stale optional keys, and keep the person's other lines and comments. */
 export function keepFrontMatter(previous: string, generated: string): string {

@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
+import { renameNow } from '../heldFile'
 import type { Dictation } from '../../shared/dictation'
 
 /** Past dictations, newest first, in a file in the profile (dictations.json); only on this computer */
@@ -11,7 +12,7 @@ export function createHistory(file: string, max = 500) {
     mkdirSync(dirname(file), { recursive: true })
     // write-then-rename, so a crash mid-save never leaves half a file
     writeFileSync(`${file}.tmp`, JSON.stringify(next))
-    renameSync(`${file}.tmp`, file)
+    renameNow(`${file}.tmp`, file)
     items = next
   }
   return {

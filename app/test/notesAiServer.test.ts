@@ -63,7 +63,7 @@ describe('an OpenAI-compatible server', () => {
   it('says in plain words what went wrong', async () => {
     const plain = async (p: Promise<unknown>) => { const e = await p.catch((x) => x); expect(e).toBeInstanceOf(NotesAiError); return (e as Error).message }
     const closed = await serve(() => {}); servers.pop()!.close()
-    expect(await plain(serverLlm({ url: closed.url, model: 'm', name: 'Ollama' }).chat('hi', () => {}))).toBe('Yogurt couldn’t reach Ollama. Check that it’s running.')
+    expect(await plain(serverLlm({ url: closed.url, model: 'm', name: 'Ollama' }).chat('hi', () => {}))).toBe('Panda couldn’t reach Ollama. Check that it’s running.')
     const denied = await serve((_q, res) => { res.writeHead(401, { 'content-type': 'application/json' }); res.end('{"error":{"message":"bad key"}}') })
     expect(await plain(serverLlm({ url: denied.url, model: 'm', name: 'example.com' }).chat('hi', () => {}))).toBe('example.com didn’t accept the key.')
     const missing = await serve((_q, res) => { res.writeHead(404, { 'content-type': 'application/json' }); res.end('{"error":{"message":"model \\"llama9\\" not found, try pulling it first"}}') })

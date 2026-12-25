@@ -8,14 +8,14 @@ export async function revealSidebar(page: Page) {
 }
 
 /** Open a corner menu destination, optionally continuing to a section or detail in Settings. */
-export async function openFromCorner(page: Page, item: 'settings-open' | 'corner-trash' | 'corner-shared-links', section?: SettingsSection, detail?: SettingsDetail) {
+export async function openFromCorner(page: Page, item: 'settings-open' | 'corner-trash', section?: SettingsSection, detail?: SettingsDetail) {
   await revealSidebar(page)
   await page.getByTestId('corner-menu-button').click()
   const menu = page.getByTestId('corner-menu')
   await menu.getByTestId(item).click()
   await expect(menu).toHaveCount(0)
   if (item !== 'settings-open') {
-    await expect(page.getByTestId(item === 'corner-trash' ? 'trash-page' : 'shared-links-page')).toBeVisible()
+    await expect(page.getByTestId('trash-page')).toBeVisible()
     return
   }
   await expect(page.getByTestId('settings')).toBeVisible()

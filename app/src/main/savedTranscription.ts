@@ -1,6 +1,7 @@
 import type { Store } from './store'
-import { isPhoneDraft, phoneDraftReplaced, phoneLanguage } from './companion/phoneImport'
+import { isPhoneDraft, phoneDraftReplaced, phoneLanguage } from './phoneNotes'
 import type { Track } from './capture'
+import { uploadLanguage, uploadReread } from '../shared/fileLanguage'
 import type { RecordedOptions } from './asr'
 import type { TranscriptionState } from '../shared/transcription'
 import { whisperLanguage, type Spoken } from '../shared/spoken'
@@ -8,7 +9,7 @@ import { whisperLanguage, type Spoken } from '../shared/spoken'
 /** One queue for uploaded audio and saved recordings. Stopping never deletes either. */
 export function createSavedTranscriptions(d: {
   store: Store; ready: () => boolean; recording: () => boolean
-  /** its live transcript is still being finished: reading the saved recording now would race it (#127) */
+  /** its live transcript is still being finished: reading the saved recording now would race it */
   live?: (id: string) => boolean
   tracks: (id: string) => Promise<Partial<Record<Track,AsyncIterable<Float32Array>>>>
   transcribe: (id: string, tracks: Partial<Record<Track,AsyncIterable<Float32Array>>>, options: RecordedOptions) => Promise<boolean>
@@ -35,7 +36,7 @@ export function createSavedTranscriptions(d: {
         d.store.updateMeeting(meeting.id,{transcriptionPending:true,transcriptionState:'queued'})
         d.changed(meeting.id)
       }
-      // a waiting label on a meeting whose transcript got done some other way would stay up for good (#127)
+      // a waiting label on a meeting whose transcript got done some other way would stay up for good
       for(const id of d.store.clearFinishedTranscriptionStates())d.changed(id)
       for(const meeting of d.store.untranscribedMeetings()) {
         if(quitting)break
@@ -55,21 +56,21 @@ export function createSavedTranscriptions(d: {
           const fromMs:Partial<Record<Track,number>>={}
           for(const segment of segments)fromMs[segment.track]=Math.max(fromMs[segment.track]??0,segment.endMs)
           // An explicit re-read keeps its chosen language, including Auto, across waits and restarts.
-          const language=current.transcriptionSpoken ? whisperLanguage(current.transcriptionSpoken) ?? null : phoneLanguage(current)
+          const language=current.transcriptionSpoken ? whisperLanguage(current.transcriptionSpoken) ?? null : phoneLanguage(current) ?? uploadLanguage(current)
           const complete=await d.transcribe(id,tracks,{signal:job.abort.signal,fromMs,...(language!==undefined?{language}:{}),...(meeting.transcriptionAgain?{save:segs=>{d.store.addTranscriptionDraft(id,segs);d.draft?.(id)}}:{})})
           if(!d.store.meeting(id)||d.store.meeting(id)?.trashedAt!=null)continue
           if(job.abort.signal.aborted){if(job.stopped)stopped(id);else set(id,d.recording()?'waiting-recording':'queued');continue}
           if(!complete)throw new Error('Saved transcription incomplete')
           if(meeting.transcriptionAgain&&!d.store.transcriptionDraft(id).some(line=>!line.hidden&&line.text.trim())){d.store.cancelTranscriptionReplacement(id);d.changed(id);continue}
-          if(meeting.transcriptionAgain)d.store.commitTranscriptionDraft(id)
+          if(meeting.transcriptionAgain){d.store.commitTranscriptionDraft(id);d.store.updateMeeting(id,uploadReread(current,current.transcriptionSpoken))}
           else d.store.updateMeeting(id,{transcriptionPending:false,transcriptionDeferred:false,transcriptionState:'done'})
           d.changed(id,!!meeting.transcriptionAgain)
           d.transcribed?.(id)
-          // Replacing a transcript must not overwrite an existing or edited summary.
+          // A transcript read again gets a new summary, unless the person edited theirs or writes summaries by hand.
           // a phone recording's draft notes are rewritten once, by this computer's notes model
           const phoneDraft=isPhoneDraft(d.store.meeting(id))
           if(phoneDraft)phoneDraftReplaced(d.store,id)
-          if(!meeting.summaryManual && (phoneDraft||(!meeting.transcriptionAgain && meeting.transcriptionDeferred)||!d.store.notes(id).enhanced?.trim()))d.summarize(id)
+          if(!meeting.summaryManual && (phoneDraft||(meeting.transcriptionAgain ? !d.store.notes(id).edited : meeting.transcriptionDeferred)||!d.store.notes(id).enhanced?.trim()))d.summarize(id)
         } catch(error) {
           if(d.store.meeting(id)){if(job.stopped)stopped(id);else set(id,job.abort.signal.aborted?'queued':'error')}
           if(!job.abort.signal.aborted)console.error('Saved transcription failed',id,error)

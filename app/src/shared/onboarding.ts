@@ -9,7 +9,7 @@ export const isEssential = (k: PermissionKind) => ESSENTIAL.includes(k)
 const open = (a: Access) => a === 'unknown' || a === 'denied'
 
 /**
- * The first run: the intro (once, even if Yogurt reopens halfway), the permissions still open (in order, on one page),
+ * The first run: the intro (once, even if Panda reopens halfway), the permissions still open (in order, on one page),
  * meeting import, dictation where it hasn't been answered, and the last page that finishes it.
  * ask: whether this run may show it at all (fake mode only when a test sets the permissions).
  * kinds: the permissions this computer has (supportedKinds in platform.ts); a Mac has them all.

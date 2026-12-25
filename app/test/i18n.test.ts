@@ -3,8 +3,8 @@ import { dirOf, LOCALES, matchLocale, msg, setLanguage, t, translate } from '../
 
 afterEach(() => setLanguage('en'))
 
-describe('matchLocale: the computer’s languages to one Yogurt speaks', () => {
-  it('takes the first language Yogurt has', () => {
+describe('matchLocale: the computer’s languages to one Panda speaks', () => {
+  it('takes the first language Panda has', () => {
     expect(matchLocale(['xx-YY', 'de-AT', 'fr-FR'])).toBe('de')
   })
   it('falls back to English when it has none of them', () => {
@@ -49,6 +49,13 @@ describe('t', () => {
   })
   it('writes numbers the way the language does', () => {
     expect(translate({}, 'de', '{count} words', { count: 12500 })).toBe('12.500 words')
+  })
+  it('shows the typographic apostrophe in English texts, after a blank too, and leaves every other language its own', () => {
+    expect(translate({}, 'en', "Couldn't open {name}'s note")).toBe('Couldn’t open {name}’s note')
+    const table = { fr: { "Couldn't save": "Impossible d'enregistrer", "{name}'s note": "Note d'{name}" } }
+    expect(translate(table, 'fr', "Couldn't save")).toBe("Impossible d'enregistrer"); expect(translate(table, 'fr', "{name}'s note", { name: 'Ana' })).toBe("Note d'Ana")
+    // a text that this language lacks is shown in English
+    expect(translate(table, 'fr', "Don't")).toBe('Don’t')
   })
   it('leaves a blank it has no value for', () => {
     expect(t('Hello {name}')).toBe('Hello {name}')

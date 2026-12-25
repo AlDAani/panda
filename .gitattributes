@@ -1,0 +1,2 @@
+# Git for Windows would give every text file its own line ends, and tests, scripts and patches here compare and run texts
+* text=auto eol=lf

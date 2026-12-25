@@ -1,4 +1,3 @@
-import { withoutPreamble } from '../shared/answerPreamble'
 import { micVoice } from '../shared/micVoice'
 import type { Meeting, Notes, Segment, Store } from './store'
 import type { NotesModel } from './notes/model'
@@ -6,7 +5,7 @@ import type { Queue } from './notes/queue'
 import { transcriptHead, transcriptText } from './notes/enhance'
 import { meetingWords, respell, spellingLine } from './vocab'
 import { aboutAsk } from './askAbout'
-import type { AskStep, ChatTurn, ChatView } from '../shared/types'
+import type { AskStep } from '../shared/types'
 
 /**
  * Chat with one meeting: a question answered by the notes model from the meeting's transcript and notes.
@@ -21,8 +20,6 @@ export const ANSWER_TOKENS = 1024
 export const HISTORY_TURNS = 6
 /** room kept for the tokenizer guessing low */
 const MARGIN_TOKENS = 256
-/** the answer goes to the window at most this often while it is written */
-const SEND_EVERY_MS = 50
 
 /** how a transcript cut to the parts that matter starts */
 export const excerptHead = 'Here are parts of the transcript of a meeting, the ones that matter most to the question below ("…" is where lines were left out). Each line starts with who said it: "You" is the person who recorded it, a name is someone on the call, and "Them" is the other side of the call when no name is known.\n<transcript>\n'
@@ -252,96 +249,3 @@ export async function* ask(d: Deps, meetingId: string, question: string, history
   }
   if (failed && !o.signal?.aborted) throw failed
 }
-
-/**
- * Each meeting's chat as the window shows it: kept in the store (questions and finished answers), the answer being
- * written streamed to the window. One question at a time per meeting.
- */
-export function hookChat(p: Deps & {
-  store: Pick<Store, 'chatTurns' | 'addChatTurn' | 'setChatAnswer' | 'deleteChatTurn' | 'clearChat'>
-  send: (v: ChatView) => void
-  /** a small Mac is recording: answers wait for the meeting to end */
-  waitsForMeeting: () => boolean
-  /** first run: the notes model is still downloading, so answers wait for it */
-  waitsForModel?: () => boolean
-}) {
-  const chats = new Map<string, ChatTurn[]>()
-  const running = new Map<string, AbortController>()
-  /** turns not saved (the meeting is gone) still need a key in the window */
-  let unsaved = 0
-  const turns = (id: string) => {
-    let list = chats.get(id)
-    if (!list) {
-      // an answer that never finished (a quit) is not kept; one the person stopped is, as stopped
-      list = p.store.chatTurns(id).filter((t) => t.answer || t.stopped)
-        .map((t) => ({ id: t.id, question: t.question, answer: t.answer, status: t.stopped ? 'stopped' as const : 'done' as const }))
-      chats.set(id, list)
-    }
-    return list
-  }
-  const view = (id: string): ChatView => ({ meetingId: id, turns: turns(id).map((t) => ({ ...t })), waitsForMeeting: p.waitsForMeeting(), waitsForModel: p.waitsForModel?.() ?? false })
-
-  return {
-    view,
-    async ask(id: string, raw: string) {
-      const question = raw.trim().slice(0, 4000)
-      if (!question || running.has(id)) return
-      const list = turns(id)
-      // asking again after a failure replaces the failed turn
-      while (list.at(-1)?.status === 'failed') list.pop()
-      // only full answers follow on: a stopped one may be cut mid-sentence
-      const history = list.filter((t) => t.status === 'done' && t.answer).map((t) => ({ question: t.question, answer: t.answer }))
-      const turn: ChatTurn = { id: --unsaved, question, answer: '', status: 'waiting' }
-      list.push(turn)
-      const ac = new AbortController()
-      running.set(id, ac)
-      let timer: NodeJS.Timeout | undefined, last = 0
-      const flush = () => { timer = undefined; last = Date.now(); p.send(view(id)) }
-      const later = () => {
-        if (timer) return
-        const wait = SEND_EVERY_MS - (Date.now() - last)
-        if (wait <= 0) flush(); else timer = setTimeout(flush, wait)
-      }
-      let saved = false
-      let written = ''
-      let completed: string | undefined
-      try {
-        turn.id = p.store.addChatTurn(id, question)
-        saved = true
-        p.send(view(id))
-        for await (const t of ask(p, id, question, history, {
-          signal: ac.signal,
-          onStart: () => { turn.status = 'answering'; later() },
-          onRestart: () => { written = ''; completed = undefined; turn.answer = ''; turn.status = 'waiting'; later() },
-          onComplete: (answer) => { completed = answer },
-        })) { written += t; turn.answer = withoutPreamble(written, { streaming: true }); later() }
-        // Final cleanup may remove text already streamed; stopped answers keep only what arrived before Stop.
-        turn.answer = withoutPreamble((completed ?? written).trim())
-        turn.status = ac.signal.aborted ? 'stopped' : 'done'
-        p.store.setChatAnswer(turn.id, turn.answer, turn.status === 'stopped')
-      } catch (e) {
-        console.error('answering a question failed', id, e)
-        turn.status = 'failed'
-        if (saved) p.store.deleteChatTurn(turn.id)
-      } finally {
-        if (timer) clearTimeout(timer)
-        if (running.get(id) === ac) running.delete(id)
-        // cleared meanwhile: nothing to show
-        if (chats.get(id) === list) p.send(view(id))
-      }
-    },
-    stop(id: string) { running.get(id)?.abort() },
-    /** the windows hear again what every open chat waits for (the notes model arrived) */
-    refresh() { for (const id of chats.keys()) p.send(view(id)) },
-    /** the meeting was deleted: any answer stops, and nothing of it is kept here */
-    forget(id: string) { running.get(id)?.abort(); running.delete(id); chats.delete(id) },
-    clear(id: string) {
-      running.get(id)?.abort()
-      running.delete(id)
-      p.store.clearChat(id)
-      chats.set(id, [])
-      p.send(view(id))
-    },
-  }
-}
-export type Chat = ReturnType<typeof hookChat>

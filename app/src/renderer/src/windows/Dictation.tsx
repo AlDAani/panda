@@ -21,7 +21,7 @@ async function openMic(signal: AbortSignal): Promise<void> {
   const node = ctx.createScriptProcessor(1024, 1, 1)
   node.onaudioprocess = (e) => {
     const samples = new Float32Array(e.inputBuffer.getChannelData(0))
-    window.yogurt.dictation.audio(samples, performance.timeOrigin + performance.now() - samples.length * 1000 / RATE)
+    window.panda.dictation.audio(samples, performance.timeOrigin + performance.now() - samples.length * 1000 / RATE)
   }
   source.connect(node); node.connect(ctx.destination)
   signal.addEventListener('abort', () => { node.disconnect(); source.disconnect() }, { once: true })
@@ -30,17 +30,17 @@ async function openMic(signal: AbortSignal): Promise<void> {
 /** The dictation pill: the recording meter and microphone for the current dictation */
 export function Dictation() {
   const [view, setView] = useState<DictationView>({ state: 'hidden' })
-  useEffect(() => window.yogurt.dictation.onView(setView), [])
+  useEffect(() => window.panda.dictation.onView(setView), [])
   useEffect(() => {
     let mic: AbortController | undefined
-    const off = window.yogurt.dictation.onListen((on) => {
+    const off = window.panda.dictation.onListen((on) => {
       if (!on) { mic?.abort(); mic = undefined; return }
       if (mic) return
       const current = mic = new AbortController()
       void openMic(current.signal).catch((error: unknown) => {
         if (current.signal.aborted) return
         current.abort(); mic = undefined
-        window.yogurt.dictation.micError(error instanceof DOMException && ['NotAllowedError', 'SecurityError'].includes(error.name))
+        window.panda.dictation.micError(error instanceof DOMException && ['NotAllowedError', 'SecurityError'].includes(error.name))
       })
     })
     return () => { off(); mic?.abort() }
@@ -57,7 +57,7 @@ export function DictationPill({ view, illustration = false }: { view: DictationV
     const el = stage.current
     const observer = new ResizeObserver(() => {
       const { width, height } = el.getBoundingClientRect()
-      window.yogurt.dictation.size(view.problem, width, height)
+      window.panda.dictation.size(view.problem, width, height)
     })
     observer.observe(el)
     return () => observer.disconnect()
@@ -88,15 +88,15 @@ export function DictationPill({ view, illustration = false }: { view: DictationV
   useEffect(() => {
     const pill = capsule.current
     if (illustration || !pill) return
-    const tell = () => { const r = pill.getBoundingClientRect(); window.yogurt.dictation.capsule({ x: r.left, y: r.top, width: r.width, height: r.height }) }
+    const tell = () => { const r = pill.getBoundingClientRect(); window.panda.dictation.capsule({ x: r.left, y: r.top, width: r.width, height: r.height }) }
     const seen = new ResizeObserver(tell)
     seen.observe(pill); tell()
     const down = (e: PointerEvent) => {
       if (e.button !== 0 || (e.target as Element).closest('button')) return
       // a drag, not the start of a text selection
       e.preventDefault()
-      window.yogurt.dictation.drag(true)
-      const up = () => { window.yogurt.dictation.drag(false); window.removeEventListener('pointerup', up); window.removeEventListener('blur', up) }
+      window.panda.dictation.drag(true)
+      const up = () => { window.panda.dictation.drag(false); window.removeEventListener('pointerup', up); window.removeEventListener('blur', up) }
       window.addEventListener('pointerup', up); window.addEventListener('blur', up)
     }
     pill.addEventListener('pointerdown', down)
@@ -106,7 +106,7 @@ export function DictationPill({ view, illustration = false }: { view: DictationV
   const note = view.state === 'error' ? {
     'microphone-blocked': t('Allow microphone access to dictate.'),
     'microphone-device': t('Check your microphone and try again.'),
-    model: t('Finish speech model setup in Yogurt.'),
+    model: t('Finish speech model setup in Panda.'),
     clipboard: t('Couldn’t copy. Try again.'),
     read: t("Couldn't hear that. Try again."),
   }[view.problem] : undefined
@@ -127,8 +127,8 @@ export function DictationPill({ view, illustration = false }: { view: DictationV
         </span></span>
         <span className="live-dots"><i /><i /><i /></span>
       </span>}
-      {view.state === 'error' && view.problem === 'microphone-blocked' && <button className="dictation-pill-action" onClick={() => { void window.yogurt.permissions.open('mic') }}>{t('Open Settings')}</button>}
-      {view.state === 'error' && view.problem === 'model' && <button className="dictation-pill-action" onClick={() => window.yogurt.nav.go('')}>{t('Open Yogurt')}</button>}
+      {view.state === 'error' && view.problem === 'microphone-blocked' && <button className="dictation-pill-action" onClick={() => { void window.panda.permissions.open('mic') }}>{t('Open Settings')}</button>}
+      {view.state === 'error' && view.problem === 'model' && <button className="dictation-pill-action" onClick={() => window.panda.nav.go('')}>{t('Open Panda')}</button>}
     </div>
   </div>
 }

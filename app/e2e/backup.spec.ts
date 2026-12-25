@@ -1,5 +1,6 @@
 import { closeSettings, openFromCorner } from './cornerNavigation'
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
+import { electron } from './electron'
 import { existsSync, mkdtempSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,8 +8,8 @@ import { join } from 'node:path'
 const main = join(import.meta.dirname, '../out/main/index.js')
 
 async function launch(env: Record<string, string>) {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, ...env } })
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, ...env } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
   return { app, page, userData }
@@ -16,9 +17,9 @@ async function launch(env: Record<string, string>) {
 const fake = <T>(app: ElectronApplication, fn: string, arg?: unknown): Promise<T> =>
   app.evaluate((_e, [fn, arg]) => (globalThis as unknown as Record<string, Record<string, (a?: unknown) => unknown>>).__fake__[fn as string](arg), [fn, arg] as const) as Promise<T>
 
-test('every meeting goes to one file and into a fresh Yogurt, with notes, transcript, audio and search; twice adds nothing', async () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'yogurt-backup-')), 'Yogurt backup.zip')
-  const a = await launch({ YOGURT_BACKUP_PATH: file })
+test('every meeting goes to one file and into a fresh Panda, with notes, transcript, audio and search; twice adds nothing', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'panda-backup-')), 'Panda backup.zip')
+  const a = await launch({ PANDA_BACKUP_PATH: file })
   let id: string
   try {
     await fake(a.app, 'manyMeetings', { n: 3, clean: true })
@@ -30,7 +31,7 @@ test('every meeting goes to one file and into a fresh Yogurt, with notes, transc
   } finally { await a.app.close() }
   expect(existsSync(file)).toBe(true)
 
-  const b = await launch({ YOGURT_BACKUP_PATH: file })
+  const b = await launch({ PANDA_BACKUP_PATH: file })
   try {
     await expect(b.page.getByTestId('past-note')).toHaveCount(0)
     await openFromCorner(b.page, 'settings-open', 'storage', 'backup')
@@ -71,9 +72,9 @@ test('every meeting goes to one file and into a fresh Yogurt, with notes, transc
 })
 
 // the zip itself differs by computer (ditto on a Mac, JavaScript elsewhere): the round trip must hold on each
-test('@everywhere a backup restores into a fresh Yogurt on this computer, recordings too', async () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'yogurt backup ü-')), 'Yogurt backup.zip')
-  const a = await launch({ YOGURT_BACKUP_PATH: file })
+test('@everywhere a backup restores into a fresh Panda on this computer, recordings too', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'panda backup ü-')), 'Panda backup.zip')
+  const a = await launch({ PANDA_BACKUP_PATH: file })
   let id: string
   try {
     id = await fake<string>(a.app, 'bigMeeting', 4)
@@ -81,7 +82,7 @@ test('@everywhere a backup restores into a fresh Yogurt on this computer, record
     await a.page.getByTestId('backup-export').click()
     await expect(a.page.getByTestId('backup-said')).toContainText('Exported 1 meeting')
   } finally { await a.app.close() }
-  const b = await launch({ YOGURT_BACKUP_PATH: file })
+  const b = await launch({ PANDA_BACKUP_PATH: file })
   try {
     await openFromCorner(b.page, 'settings-open', 'storage', 'backup')
     await b.page.getByTestId('backup-import').click()
@@ -90,20 +91,20 @@ test('@everywhere a backup restores into a fresh Yogurt on this computer, record
   } finally { await b.app.close() }
 })
 
-test('import waits while a meeting records, and an unreadable file reports a retryable failure', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-backup-'))
-  const { app, page } = await launch({ YOGURT_BACKUP_PATH: join(dir, 'missing.zip') })
+test('export and import wait while a meeting records, and an unreadable file reports a retryable failure', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'panda-backup-'))
+  const { app, page } = await launch({ PANDA_BACKUP_PATH: join(dir, 'missing.zip') })
   try {
     await openFromCorner(page, 'settings-open', 'storage', 'backup')
     await page.getByTestId('backup-import').click()
-    await expect(page.getByTestId('backup-said')).toHaveText("Couldn't import that backup.")
+    await expect(page.getByTestId('backup-said')).toHaveText("Couldn’t import that backup.")
     // a new note from the menu bar starts recording
     await fake(app, 'trayClick', 'new')
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
     await fake(app, 'go', '/settings/storage/backup')
     await expect(page.getByTestId('backup-import')).toBeDisabled()
     await expect(page.getByTestId('backup-wait')).toBeVisible()
-    await expect(page.getByTestId('backup-export')).toBeEnabled()
+    await expect(page.getByTestId('backup-export')).toBeDisabled()
   } finally { await app.close() }
 })
 
@@ -118,11 +119,11 @@ test('Settings shows rejected backup requests and allows retrying', async () => 
       }
     })
     await page.getByTestId('backup-export').click()
-    await expect(page.getByTestId('backup-said')).toHaveText("Couldn't save the backup. Pick another place.")
+    await expect(page.getByTestId('backup-said')).toHaveText("Couldn’t save the backup. Pick another place.")
     await expect(page.getByTestId('backup-said')).toHaveAttribute('data-kind', 'error')
     await expect(page.getByTestId('backup-export')).toBeEnabled()
     await page.getByTestId('backup-import').click()
-    await expect(page.getByTestId('backup-said')).toHaveText("Couldn't import that backup.")
+    await expect(page.getByTestId('backup-said')).toHaveText("Couldn’t import that backup.")
     await expect(page.getByTestId('backup-import')).toBeEnabled()
     await app.evaluate(({ ipcMain }) => {
       ipcMain.removeHandler('backup:import')
@@ -135,8 +136,8 @@ test('Settings shows rejected backup requests and allows retrying', async () => 
 })
 
 test('a copy of each meeting goes to a chosen folder, and earlier meetings on request', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'yogurt-auto-export-'))
-  const { app, page } = await launch({ YOGURT_AUTO_EXPORT_PATH: folder })
+  const folder = mkdtempSync(join(tmpdir(), 'panda-auto-export-'))
+  const { app, page } = await launch({ PANDA_AUTO_EXPORT_PATH: folder })
   try {
     await fake(app, 'manyMeetings', { n: 2, clean: true })
     await openFromCorner(page, 'settings-open', 'storage', 'backup')

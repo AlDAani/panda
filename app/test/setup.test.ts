@@ -1,12 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { speedKey, type Catalog, type Hardware } from '@yogurt/picker'
+import { speedKey, type Catalog, type Hardware } from '@panda/picker'
 import bundled from '../../catalog/catalog.json'
 import { asrFor, SetupController, type SetupDeps, type SpeedDeps, type SpeedResult } from '../src/main/setup'
 import { fakeDownloadDeps } from '../src/main/fake'
 import { DiskSpaceError, type DownloadDeps } from '../src/main/downloader'
+import { setLanguage } from '../src/shared/i18n'
 import type { SetupState } from '../src/shared/types'
 import { loadSettings, updateSettings } from '../src/main/settings'
 import { notesDownloadVisible, notesUpgradeActive } from '../src/renderer/src/notesSetup'
@@ -34,7 +35,7 @@ function recorder(hold: (url: string) => boolean = () => false) {
 }
 
 function setup(over: Partial<SetupDeps> = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'yogurt-setup-'))
+  const root = mkdtempSync(join(tmpdir(), 'panda-setup-'))
   const rec = recorder()
   const deps: SetupDeps = { getHardware: async () => m1max, getCatalog: async () => catalog, modelsDir: root, download: rec.deps, sha256Override: 'FAKE', retryDelaysMs: [0, 0], ...over }
   const c = new SetupController(deps)
@@ -48,6 +49,22 @@ const bigUrl = catalog.models.find((m) => m.id === 'gemma-4-26b-a4b')!.builds[0]
 const embedUrl = catalog.embedding.url
 const turboUrl = catalog.asr[0].url
 const smallUrl = catalog.asr[1].url
+
+describe('the drive of the models folder is not there', () => {
+  it('says which folder, downloads nothing, and goes on once the drive is back', async () => {
+    const { c, rec } = setup({ modelsDir: 'Q:\\PandaModels', os: 'win32' }); vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await c.start()
+    expect(c.state).toMatchObject({ phase: 'error', message: 'The folder for the AI models, Q:\\PandaModels, can’t be reached. Connect that drive and try again.' }); expect(rec.asked).toEqual([])
+    setLanguage('ru'); await c.retry(); setLanguage('en'); expect(c.state).toMatchObject({ phase: 'error', message: 'Папка для моделей ИИ недоступна: Q:\\PandaModels. Подключите этот диск и попробуйте снова.' })
+  })
+  it('also when it goes away during the download, and any other failure keeps its own words', async () => {
+    for (const [gone, message] of [[true, /Q:\\PandaModels, can’t be reached/], [false, /didn’t finish/]] as const) {
+      const { c, root } = setup({ retryDelaysMs: [], download: { ...recorder().deps, download: async () => { if (gone) Object.assign(deps, { modelsDir: 'Q:\\PandaModels', os: 'win32' }); throw new Error('ENOENT: no such file or directory, open') } } })
+      const { deps } = c as unknown as { deps: SetupDeps }
+      await c.start(); expect(c.state).toMatchObject({ phase: 'error', message: expect.stringMatching(message) }); rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
 
 describe('SetupController', () => {
   it('keeps a failed fake notes download in the real retry state while recording remains ready', async () => {
@@ -94,7 +111,7 @@ describe('SetupController', () => {
   })
 
   it('is ready before the recommended notes model finishes, which keeps downloading', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'yogurt-setup-'))
+    const root = mkdtempSync(join(tmpdir(), 'panda-setup-'))
     const rec = recorder((u) => u === bigUrl)
     const c = new SetupController({ getHardware: async () => m1max, getCatalog: async () => catalog, modelsDir: root, download: rec.deps, sha256Override: 'FAKE', retryDelaysMs: [0] })
     await c.start()
@@ -107,7 +124,7 @@ describe('SetupController', () => {
   })
 
   it('is ready as soon as speech and the speaker models are in: the first notes model arrives after, and says so', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'yogurt-setup-'))
+    const root = mkdtempSync(join(tmpdir(), 'panda-setup-'))
     const rec = recorder((u) => u === starterUrl)
     const c = new SetupController({ getHardware: async () => m1max, getCatalog: async () => catalog, modelsDir: root, download: rec.deps, sha256Override: 'FAKE', retryDelaysMs: [0] })
     const arrived: string[] = []
@@ -124,7 +141,7 @@ describe('SetupController', () => {
   })
 
   it('a first notes model that fails to download keeps being tried in the background; ready stays', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'yogurt-setup-'))
+    const root = mkdtempSync(join(tmpdir(), 'panda-setup-'))
     const inner = fakeDownloadDeps({ stepMs: 0 })
     let fails = 3
     const download: DownloadDeps['download'] = async (u, ...rest) => { if (u === starterUrl && fails-- > 0) throw new Error('fetch failed'); return inner.download(u, ...rest) }
@@ -137,7 +154,7 @@ describe('SetupController', () => {
   })
 
   it('the embedding model (meaning search) comes after the first notes model and before the bigger one; ready never waits for it', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'yogurt-setup-'))
+    const root = mkdtempSync(join(tmpdir(), 'panda-setup-'))
     const rec = recorder((u) => u === embedUrl)
     const c = new SetupController({ getHardware: async () => m1max, getCatalog: async () => catalog, modelsDir: root, download: rec.deps, sha256Override: 'FAKE', retryDelaysMs: [0] })
     const arrived: string[] = []
@@ -155,7 +172,7 @@ describe('SetupController', () => {
   })
 
   it('an embedding model that fails keeps being tried, and the bigger notes model does not wait for it', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'yogurt-setup-'))
+    const root = mkdtempSync(join(tmpdir(), 'panda-setup-'))
     const inner = fakeDownloadDeps({ stepMs: 0 })
     let fails = 5
     const asked: string[] = []
@@ -320,7 +337,7 @@ describe('SetupController', () => {
   it('a Mac too small for any notes model says so, as it always did', async () => {
     const { c, rec } = setup({ getHardware: async () => ({ ...mac8, totalRamGB: 4 }) })
     await c.start(); await c.idle()
-    expect(c.state).toMatchObject({ phase: 'error', message: 'Yogurt needs a Mac with at least 8 GB of memory.' })
+    expect(c.state).toMatchObject({ phase: 'error', message: 'Panda needs a Mac with at least 8 GB of memory.' })
     expect(rec.asked).toEqual([])
   })
 
@@ -329,7 +346,7 @@ describe('SetupController', () => {
       const pc: Hardware = { os, arch: 'x64', cpuModel: 'Intel Core i3', totalRamGB: 4, freeDiskGB: 500, gpu: { kind: 'none', name: '', vramGB: 0 } }
       const { c, rec } = setup({ getHardware: async () => pc })
       await c.start(); await c.idle()
-      expect(c.state).toMatchObject({ phase: 'error', message: "Yogurt runs entirely on your computer, and this one isn't strong enough. It needs at least 8 GB of memory." })
+      expect(c.state).toMatchObject({ phase: 'error', message: "Panda runs entirely on your computer, and this one isn’t strong enough. It needs at least 8 GB of memory." })
       expect(rec.asked).toEqual([])
     }
   })
@@ -435,7 +452,7 @@ describe('the speed check (Windows and Linux): speech models timed on this compu
     expect(c.installed()?.llm).toBeTruthy()
   })
 
-  it('Linux with no usable graphics card (31 GiB, #32): the 14 GB 26B is never downloaded', async () => {
+  it('Linux with no usable graphics card (31 GiB): the 14 GB 26B is never downloaded', async () => {
     for (const gpu of [{ kind: 'none' as const, name: '', vramGB: 0 }, { kind: 'discrete' as const, name: 'NVIDIA GeForce GTX 1650', vramGB: 4 }]) {
       const s = speed({ 'whisper-large-v3-turbo-q5_0': 0.3, 'whisper-small-q5_1': 0.3 })
       const { c, rec } = setup({ getHardware: async () => ({ ...gpuPc, cpuModel: 'AMD Ryzen 7 5800XT', totalRamGB: 33.3, gpu }), speed: s.deps })
@@ -490,7 +507,7 @@ describe('the speed check (Windows and Linux): speech models timed on this compu
     expect(s.stored()).toBeUndefined()
   })
 
-  it('on the processor alone: small first (never turbo), kept even when it lags a little, since base is weak outside English (#107); the result is stored', async () => {
+  it('on the processor alone: small first (never turbo), kept even when it lags a little, since base is weak outside English; the result is stored', async () => {
     const s = speed({ 'whisper-small-q5_1': 0.88, 'whisper-base-q5_1': 0.42, 'whisper-tiny-q5_1': 0.19 })
     const { c, rec } = setup({ getHardware: async () => cpuPc, speed: s.deps })
     await c.start(); await c.idle()
@@ -509,6 +526,16 @@ describe('the speed check (Windows and Linux): speech models timed on this compu
     expect(c.installed()?.asr).toContain('ggml-base-q5_1.bin')
   })
 
+  it('a model that is too slow and can’t be deleted right now stops nothing', async () => {
+    const s = speed({ 'whisper-small-q5_1': null, 'whisper-base-q5_1': 0.42 }), measure = s.deps.measure
+    // a folder in its place can't be deleted as a file either
+    s.deps.measure = async (path, o) => { const r = await measure(path, o); if (path.includes('small')) { rmSync(path); mkdirSync(path) } return r }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { c } = setup({ getHardware: async () => cpuPc, speed: s.deps })
+    await c.start(); await c.idle()
+    expect(c.state.phase).toBe('ready'); expect(c.installed()?.asr).toContain('ggml-base-q5_1.bin'); expect(JSON.stringify(warn.mock.calls)).toContain('could not be deleted'); warn.mockRestore()
+  })
+
   it('with graphics turbo is timed first and kept when it keeps up', async () => {
     const s = speed({ 'whisper-large-v3-turbo-q5_0': 0.1 })
     const { c } = setup({ getHardware: async () => gpuPc, speed: s.deps })
@@ -517,7 +544,7 @@ describe('the speed check (Windows and Linux): speech models timed on this compu
     expect(c.installed()?.asr).toContain('large-v3-turbo')
   })
 
-  // #156: on a processor too slow for turbo, a smaller model already on disk can take over a meeting; none is downloaded for it
+  // on a processor too slow for turbo, a smaller model already on disk can take over a meeting; none is downloaded for it
   it('lists the smaller speech models already on disk, best first, and downloads none for that', async () => {
     const s = speed({ 'whisper-large-v3-turbo-q5_0': 0.1 })
     const { c, root, rec } = setup({ getHardware: async () => gpuPc, speed: s.deps })
@@ -604,7 +631,7 @@ describe('the speed check (Windows and Linux): speech models timed on this compu
     expect(s.timed).toHaveLength(3)
   })
 
-  // #107 (a Xeon with an AMD WX 3200 whose Vulkan fails the hearing test): base keeps up live but small does not. English
+  // A Xeon with an AMD WX 3200 whose Vulkan fails the hearing test: base keeps up live but small does not. English
   // keeps base live; a meeting in another language is read with small from its recording after it ends
   it('base keeps up live but small reads within twice the clip: small is kept too, for meetings in other languages', async () => {
     const s = speed({ 'whisper-small-q5_1': 1.6, 'whisper-base-q5_1': 0.3 })
@@ -695,7 +722,7 @@ describe('optional better notes model', () => {
 
   it('skips in the gap, persists across launches, and Settings can download it again once', async () => {
     const rec = recorder(u => u === embedUrl)
-    const root = mkdtempSync(join(tmpdir(), 'yogurt-upgrade-'))
+    const root = mkdtempSync(join(tmpdir(), 'panda-upgrade-'))
     const prefs = preference(root)
     const { c } = setup({ modelsDir: root, download: rec.deps, upgradePreference: prefs })
     await c.start()
@@ -846,7 +873,7 @@ describe('optional better notes model', () => {
   })
 
   it('Settings removal restores the small model, waits for work and unload, then stays removed after restart', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'yogurt-upgrade-'))
+    const root = mkdtempSync(join(tmpdir(), 'panda-upgrade-'))
     const prefs = preference(root)
     const { c } = setup({ modelsDir: root, upgradePreference: prefs })
     const engine = new FakeEngine()

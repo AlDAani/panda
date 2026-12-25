@@ -1,5 +1,3 @@
-import { msg } from './i18n'
-
 /**
  * Things still being worked on, which a person can try from Settings → Beta. Each is one switch, off unless turned
  * on, kept in settings.json under its key. A new one is a line here (and the code that asks betaOn for its key).

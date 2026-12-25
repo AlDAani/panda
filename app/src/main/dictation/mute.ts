@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn } from '../childProcess'
 import { audioHelperPath } from '../capture'
 
 /** no "muting" this long after the helper starts: dictation goes on as with muting off */
@@ -11,7 +11,7 @@ export const MUTE_WAIT_MS = 1000
 export const SPEAKER_TAIL_MS = 150
 
 /**
- * Every other app silent until the returned stop is called (yogurt-audio mute-others; Yogurt's own sounds still play).
+ * Every other app silent until the returned stop is called (panda-audio mute-others; Panda's own sounds still play).
  * The helper mutes only when System Audio Recording is already allowed and never asks; the mute ends with the helper.
  * It says "muting" once other apps are silent, and each problem on stderr. `ready` is called once: true when the mic no
  * longer hears other apps, false when they won't be muted (no permission, the helper failed, too slow, or stopped).
@@ -19,7 +19,7 @@ export const SPEAKER_TAIL_MS = 150
  */
 export function muteOtherAudio(ready?: (muted: boolean) => void): () => void {
   const startedAt = Date.now()
-  const child = spawn(audioHelperPath(), ['mute-others'], { stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawn(audioHelperPath(), ['mute-others'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
   let said = false
   const settle = (muted: boolean) => { if (said) return; said = true; clearTimeout(timer); ready?.(muted) }
   let timer = setTimeout(() => { console.warn('DICTATION mute-slow'); settle(false) }, MUTE_WAIT_MS)

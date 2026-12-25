@@ -240,7 +240,7 @@ describe('Multi-language', () => {
     expect(pk.seen).toHaveLength(4)
     expect(heard).toEqual([['german', false], ['german', false], ['german', true]])
   })
-  it('handed off to whisper on the graphics card: the small whisper hears no more, the main one hears and reads (#437)', async () => {
+  it('handed off to whisper on the graphics card: the small whisper hears no more, the main one hears and reads', async () => {
     const lid = await stub(() => whisperSays('never asked', 'german', 0.97))
     const big = await stub(() => whisperSays('こんにちは、始めましょう', 'japanese', 0.98))
     const pk = await stub(() => parakeetSays('never asked'))

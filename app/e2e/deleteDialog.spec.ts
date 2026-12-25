@@ -1,13 +1,14 @@
 import { openTrash, pressSettingsShortcut } from './cornerNavigation'
 import { motion } from '../src/renderer/src/motion'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 test('delete is centered over the whole workspace, traps focus safely and restores its opener on cancellation', async () => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-delete-dialog-')),
+    ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-delete-dialog-')),
   } })
   try {
     const page = await app.firstWindow()
@@ -15,7 +16,7 @@ test('delete is centered over the whole workspace, traps focus safely and restor
     await app.evaluate(() => (globalThis as unknown as { __fake__: { manyMeetings: (n: number) => unknown } }).__fake__.manyMeetings(1))
     await page.reload()
     // Delete forever lives in the Trash: every meeting goes there first
-    await page.evaluate(async () => { for (const c of await window.yogurt.meetings.cards({ limit: 10 })) await window.yogurt.meetings.trash(c.id) })
+    await page.evaluate(async () => { for (const c of await window.panda.meetings.cards({ limit: 10 })) await window.panda.meetings.trash(c.id) })
     await openTrash(page)
     const opener = page.getByTestId('trash-delete')
     const modal = page.getByTestId('delete-confirm')
@@ -48,7 +49,7 @@ test('delete is centered over the whole workspace, traps focus safely and restor
       await expect(page.getByTestId('search')).toHaveCount(0)
       await pressSettingsShortcut(app, page)
       // A round trip to main and a moment to draw: the request to open Settings has reached the window by now.
-      await page.evaluate(async () => { await window.yogurt.nav.current(); await new Promise(done => setTimeout(done, 100)) })
+      await page.evaluate(async () => { await window.panda.nav.current(); await new Promise(done => setTimeout(done, 100)) })
       await expect(page.getByTestId('settings-dialog')).toHaveCount(0)
       await expect(modal).toBeVisible()
       await expect(cancel).toBeFocused()
@@ -82,7 +83,7 @@ test('delete is centered over the whole workspace, traps focus safely and restor
     await page.keyboard.press('Escape')
     await page.mouse.click(10, 100)
     await expect(modal).toBeVisible()
-    await expect(modal).toContainText("Couldn't delete this note.")
+    await expect(modal).toContainText("Couldn’t delete this note.")
     await expect(yes).toBeEnabled()
     await cancel.click()
     await expect(opener).toBeFocused()

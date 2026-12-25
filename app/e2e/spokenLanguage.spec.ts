@@ -1,13 +1,14 @@
 import { openFromCorner } from './cornerNavigation'
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const main = join(import.meta.dirname, '../out/main/index.js')
 
-async function launch(userData = mkdtempSync(join(tmpdir(), 'yogurt-spoken-')), system?: string) {
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, ...(system ? { YOGURT_SYSTEM_LANGUAGES: system } : {}) } })
+async function launch(userData = mkdtempSync(join(tmpdir(), 'panda-spoken-')), system?: string) {
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, ...(system ? { PANDA_SYSTEM_LANGUAGES: system } : {}) } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
   return { app, page, userData }
@@ -17,20 +18,30 @@ const fake = <T>(app: ElectronApplication, fn: string, arg?: unknown): Promise<T
 const languages = async (app: ElectronApplication) => (await fake<{ languages: string[] }>(app, 'prompts')).languages
 const saved = (userData: string) => JSON.parse(readFileSync(join(userData, 'settings.json'), 'utf8')).spoken
 
-test('the spoken language picker: English only by default, another language or Auto for the recording going on, remembered and shown in Settings', async () => {
+test('the spoken language picker: Auto by default, English only or another language for the recording going on, remembered and shown in Settings', async () => {
   const a = await launch()
   const { app, page } = a
   try {
     await page.locator('#workspace-actions').getByRole('button', { name: 'Record', exact: true }).click()
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
     await page.getByTestId('note-transcript-toggle').click()
-    await expect(page.getByTestId('spoken-name')).toHaveText('English')
-    // whisper is told English, nothing is detected
+    await expect(page.getByTestId('spoken-name')).toHaveText('Auto')
     await expect.poll(async () => (await languages(app)).length, { timeout: 30_000 }).toBeGreaterThan(0)
-    expect(new Set(await languages(app))).toEqual(new Set(['en']))
+    expect(new Set(await languages(app))).toEqual(new Set(['auto']))
 
+    // English only: whisper is told English from the next words, nothing is detected
+    const detected = (await languages(app)).length
     await page.getByTestId('spoken-chip').click()
     const menu = page.getByTestId('spoken-menu')
+    await expect(page.getByTestId('spoken-multi')).toHaveText('Auto')
+    await expect(page.getByTestId('spoken-multi')).toHaveAttribute('aria-checked', 'true')
+    await page.getByTestId('spoken-en').click()
+    await expect(menu).toHaveCount(0)
+    await expect(page.getByTestId('spoken-name')).toHaveText('English')
+    await expect.poll(() => saved(a.userData)).toBe('en')
+    await expect.poll(async () => (await languages(app)).slice(detected), { timeout: 30_000 }).toContain('en')
+
+    await page.getByTestId('spoken-chip').click()
     await expect(menu).toBeVisible()
     await expect(page.getByTestId('spoken-en')).toContainText('English only')
     await expect(page.getByTestId('spoken-en')).toHaveText('English only')
@@ -57,7 +68,7 @@ test('the spoken language picker: English only by default, another language or A
     await expect(page.getByTestId('spoken-language').first()).toHaveText('Afrikaans')
     expect(await page.getByTestId('spoken-languages').evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
     expect(await menu.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })).toBe(true)
-    expect(await page.evaluate(() => window.yogurt.settings.get().then((p) => p.spoken))).toBe('en')
+    expect(await page.evaluate(() => window.panda.settings.get().then((p) => p.spoken))).toBe('en')
     // back to the two choices: the row at the top, or Escape, which closes only from there
     await page.getByTestId('spoken-back').click()
     await expect(page.getByTestId('spoken-en')).toHaveAttribute('aria-checked', 'true')
@@ -114,8 +125,7 @@ test('the spoken language picker: English only by default, another language or A
     await picker.click()
     await page.getByRole('option', { name: 'English only', exact: true }).click()
     await expect(picker).toHaveText('English only')
-    // English only is the default, so it is not written down
-    await expect.poll(() => saved(a.userData)).toBeUndefined()
+    await expect.poll(() => saved(a.userData)).toBe('en')
     await picker.click()
     await page.getByRole('option', { name: 'Spanish', exact: true }).click()
     await expect(picker).toHaveText('Spanish')
@@ -126,7 +136,7 @@ test('the spoken language picker: English only by default, another language or A
     await expect.poll(() => saved(a.userData)).toBe('multi')
   } finally { await app.close() }
 
-  // after a relaunch the next recording starts in Multi-language
+  // after a relaunch the next recording starts in Auto
   const b = await launch(a.userData)
   try {
     await b.page.locator('#workspace-actions').getByRole('button', { name: 'Record', exact: true }).click()
@@ -147,14 +157,15 @@ test('a language pinned: the interface\'s own comes first after Auto, and whispe
     // the list lands beneath the pointer: a second click without moving it picks nothing
     await page.getByTestId('spoken-multi').dblclick()
     await expect(page.getByTestId('spoken-auto')).toBeVisible()
-    expect(await page.evaluate(() => window.yogurt.settings.get().then((p) => p.spoken))).toBe('en')
+    expect(await page.evaluate(() => window.panda.settings.get().then((p) => p.spoken))).toBe('multi')
     const own = page.getByTestId('spoken-language').first()
     await expect(own).toHaveText('Español')
     await expect(own).toHaveAttribute('aria-selected', 'false')
-    const told = (await languages(app)).length
     await own.click()
     await expect(page.getByTestId('spoken-name')).toHaveText('Español')
     await expect.poll(() => saved(userData)).toBe('es')
+    // words that were on their way before that are still Auto's
+    const told = (await languages(app)).length
     // told Spanish from the next words: nothing guessed, nothing translated
     await expect.poll(async () => (await languages(app)).slice(told), { timeout: 30_000 }).toContain('es')
     expect((await languages(app)).slice(told)).not.toContain('auto')

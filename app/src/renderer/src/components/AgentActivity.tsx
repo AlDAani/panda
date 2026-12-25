@@ -77,10 +77,10 @@ export function AskActionCard({ id, turn }: { id: string; turn: ConversationTurn
   const respond = async (choice: 'approve' | 'dismiss' | 'undo') => {
     setBusy(true); setError(undefined)
     try {
-      const saved = choice === 'undo' ? await window.yogurt.conversations.undoAction(id, turn.id)
-        : await window.yogurt.conversations.decideAction(id, turn.id, choice === 'approve')
-      if (!saved) setError(t("Yogurt couldn't make that change."))
-    } catch { setError(t("Yogurt couldn't make that change. Try again.")) }
+      const saved = choice === 'undo' ? await window.panda.conversations.undoAction(id, turn.id)
+        : await window.panda.conversations.decideAction(id, turn.id, choice === 'approve')
+      if (!saved) setError(t("Panda couldn't make that change."))
+    } catch { setError(t("Panda couldn't make that change. Try again.")) }
     finally { setBusy(false) }
   }
   const description = () => {
@@ -136,7 +136,7 @@ export function AgentActivity({ turn, onSource, answerVisible = !!turn.answer }:
   const named = active && namedCall === runningCall
   const thinking = useThinkingWord(`${turn.id}/${turn.startedAt ?? ''}`, running && !turn.answer && !named && (!!steps.length || !turn.step || turn.step.kind === 'thinking'))
   const tick = Math.floor((elapsed ?? 0) / STEP_EVERY_MS)
-  const label = turn.status === 'failed' ? t("Yogurt couldn't answer that.") : turn.status === 'stopped' ? t('Stopped')
+  const label = turn.status === 'failed' ? t("Panda couldn't answer that.") : turn.status === 'stopped' ? t('Stopped')
     : !running ? finishedActivity(steps) : turn.answer ? t('Writing the answer…')
       : named ? agentStepText(current!) : steps.length || !turn.step || turn.step.kind === 'thinking' ? thinking : stepText(turn.step, tick)
   const dots = running && !answerVisible && <ThinkingDots />

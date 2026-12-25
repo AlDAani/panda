@@ -7,11 +7,11 @@ import { SIDEBAR_WIDTH, clampSidebarWidth, readSidebarWidth, saveSidebarWidth, s
 afterEach(() => vi.unstubAllGlobals())
 
 const storage = (stored = new Map<string, string>(), innerWidth = 1200) => {
-  vi.stubGlobal('window', { yogurt: { capabilities: { calendar: false } }, matchMedia: () => ({ matches: false }), innerWidth, addEventListener() {}, removeEventListener() {},
+  vi.stubGlobal('window', { panda: { capabilities: { calendar: false } }, matchMedia: () => ({ matches: false }), innerWidth, addEventListener() {}, removeEventListener() {},
     localStorage: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => stored.set(k, v) } })
   return stored
 }
-const render = (collapsed: boolean) => renderToStaticMarkup(createElement(Workspace, { route: '', go() {}, search() {}, shortcuts() {}, dismissDialogs() {}, collapsed, sidebarMotion: false, toggleSidebar() {}, children: null }))
+const render = (collapsed: boolean) => renderToStaticMarkup(createElement(Workspace, { route: '', go() {}, search() {}, shortcuts() {}, checkUpdates() {}, dismissDialogs() {}, collapsed, sidebarMotion: false, toggleSidebar() {}, children: null }))
 
 it('keeps the sidebar between its narrowest and widest, in whole pixels', () => {
   expect(clampSidebarWidth(100)).toBe(SIDEBAR_WIDTH.min)
@@ -30,7 +30,7 @@ it('remembers the width for the next visit, and starts at the usual width with n
     stored.set('workspace.sidebarWidth', invalid)
     expect(readSidebarWidth()).toBe(SIDEBAR_WIDTH.initial)
   }
-  vi.stubGlobal('window', { yogurt: { capabilities: { calendar: false } },})
+  vi.stubGlobal('window', { panda: { capabilities: { calendar: false } },})
   expect(readSidebarWidth()).toBe(SIDEBAR_WIDTH.initial)
   expect(() => saveSidebarWidth(300)).not.toThrow()
 })

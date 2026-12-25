@@ -12,7 +12,7 @@ const PARAKEET: readonly Engine[] = ['parakeet', 'whisper']
  * each list, and a language that is not here is whisper's alone.
  * - Cohere Transcribe 2 Nano where it covers the language: it is told the language, so it never drifts into another
  *   (Parakeet v3 can't be told, and on unclear Spanish wrote English lines).
- * - English to Cohere too: on 200 FLEURS English clips it got 6.2% of words wrong, Parakeet as Yogurt runs it 7.0%.
+ * - English to Cohere too: on 200 FLEURS English clips it got 6.2% of words wrong, Parakeet as Panda runs it 7.0%.
  * - Parakeet TDT v3 for the European languages only it covers.
  */
 export const ROUTES: Readonly<Record<string, readonly Engine[]>> = {

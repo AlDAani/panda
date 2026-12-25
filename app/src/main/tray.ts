@@ -1,4 +1,5 @@
 import { app, Menu, nativeImage, nativeTheme, powerMonitor, systemPreferences, Tray, type MenuItemConstructorOptions } from 'electron'
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { activeMeeting, onMeetingChange } from './meeting'
@@ -9,6 +10,9 @@ import { onLanguage } from '../shared/i18n'
 import { onRecordingEvent, recordingPaused } from './capture'
 import { matchesEvent, type CalEvent, type CalendarSource } from './calendar'
 import { quitByUser } from './quitByUser'
+import { say } from '../shared/say'
+import { recordingMark, trayAway } from './visibilityHost'
+import type { Mode } from '../shared/visibility'
 
 function systemTrayTime(start: number, dated: boolean): string {
   let hour12: boolean | undefined
@@ -27,6 +31,16 @@ function iconPath(name = 'tray'): string {
   return candidates.find((c) => existsSync(c)) ?? candidates.at(-1)!
 }
 
+/**
+ * Windows goes by this id for whether the person keeps the icon in sight. Without one, the icon that comes back after
+ * each call counts as a new one. It is made from the program's place: Windows ties the id of an unsigned program to its
+ * path, and would show no icon for the same id from another one.
+ */
+export function trayId(program: string): string {
+  const h = createHash('sha256').update('panda-tray\0' + program.toLowerCase()).digest('hex')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`
+}
+
 /** Linux: is there a tray (a StatusNotifier host) to show the icon in? GNOME has one only with its AppIndicator extension. */
 export const linuxTrayHost = (): Promise<boolean> => new Promise((done) => {
   execFile('dbus-send', ['--session', '--print-reply', '--dest=org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus.NameHasOwner', 'string:org.kde.StatusNotifierWatcher'],
@@ -34,7 +48,7 @@ export const linuxTrayHost = (): Promise<boolean> => new Promise((done) => {
 })
 
 /**
- * Yogurt in the menu bar (the notification area on Windows, the tray on Linux): it keeps running there with its window closed, so it still notices calls.
+ * Panda in the menu bar (the notification area on Windows, the tray on Linux): it keeps running there with its window closed, so it still notices calls.
  * The menu says what is recording. Tests run without it on screen (show: false) and read the menu through items().
  */
 export function createTray(d: { show: boolean; visible?: boolean; showNextMeeting?: boolean; recordingIndicatorVisible?(): boolean
@@ -49,11 +63,17 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
   /** Linux: whether a tray host is there to show the icon */
   host?: () => Promise<boolean>
   namesHidden?(): boolean
+  /** how much of Panda is seen; none: this computer has no modes */
+  mode?(): Mode | undefined
+  setMode?(mode: Mode): void; visibilitySettings?(): void
+  /** the shortcut that opens Panda, if it works */
+  openKeys?(): string | undefined
+  updates?(): void
 }) {
   const os = d.os ?? 'darwin'
   let visible = d.visible !== false, hosted = true, iconName = ''
   /** hide when sharing, during a call: the icon is out of the menu bar until it ends */
-  let away = false
+  let away = trayAway()
   let showNextMeeting = d.showNextMeeting !== false
   let lastTitle: string | undefined, lastTooltip: string | undefined
   let clock: NodeJS.Timeout | undefined
@@ -78,6 +98,10 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
     else if (id === 'new' && !m) d.newNote()
     else if (id === 'ask') d.ask()
     else if (id === 'settings') d.settings()
+    else if (id === 'visibility-settings') d.visibilitySettings?.()
+    else if (id === 'check-updates') d.updates?.()
+    // Full stealth may take this icon away at once, and its menu is still in the middle of the click
+    else if (id === 'mode-off' || id === 'mode-soft' || id === 'mode-stealth') setImmediate(() => d.setMode?.(id.slice('mode-'.length) as Mode))
     else if (['record', 'join', 'join-only', 'copy-link', 'open-calendar'].includes(id) && eventId && showNextMeeting) {
       void eventAction(eventId, id).catch(error => console.error('Menu bar event action failed', error))
     }
@@ -87,7 +111,9 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
   }
   const look = (m: ReturnType<typeof activeMeeting>, next?: CalEvent, at = now()) =>
     trayLook(os, m ? { paused: recordingPaused(m.id), eventId: m.eventId } : null, m ? d.elapsed() : 0, next, at, systemTrayTime, !d.namesHidden?.())
-  const themedIcon = (name: string) => os !== 'darwin' && nativeTheme.shouldUseDarkColors ? name + '-dark' : name
+  // the taskbar goes by the computer's theme, whichever one Panda itself was given in Settings (as in appIcon.ts)
+  const darkBar = () => (os === 'win32' ? nativeTheme.shouldUseDarkColorsForSystemIntegratedUI : os !== 'darwin' && nativeTheme.shouldUseDarkColors)
+  const themedIcon = (name: string) => darkBar() ? name + '-dark' : name
   const image = (name: string) => {
     if (name.startsWith('#')) {
       const rgb = parseInt(name.slice(1), 16), pixels = Buffer.alloc(12 * 32 * 4)
@@ -104,7 +130,7 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
     if (!tray) return
     const m = activeMeeting(), at = now()
     const next = showNextMeeting ? nextTrayEvent(events, at, m) : undefined
-    const l = look(m, next, at)
+    const l = recordingMark(look(m, next, at), !!m && !recordingPaused(m.id), os)
     const name = themedIcon(l.icon)
     if (name !== iconName) { tray.setImage(image(name)); iconName = name }
     if (l.title !== null && l.title !== lastTitle) { tray.setTitle(l.title, { fontType: 'monospacedDigit' }); lastTitle = l.title }
@@ -112,7 +138,7 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
   }
   const template = (list: TrayItem[]): MenuItemConstructorOptions[] => list.map(i => i.id === 'sep' ? { type: 'separator' }
     : { label: i.label, toolTip: i.toolTip, enabled: i.enabled, accelerator: i.accelerator,
-      ...(i.color ? { icon: image(i.color) } : {}),
+      ...(i.color ? { icon: image(i.color) } : {}), ...(i.checked === undefined ? {} : { type: 'radio' as const, checked: i.checked }),
       ...(i.submenu ? { submenu: template(i.submenu) } : { click: () => act(i.id, i.eventId) }) })
   const refresh = () => {
     const m = activeMeeting()
@@ -122,7 +148,8 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
     const at = now()
     if (m?.id !== fallingBehindId) fallingBehindId = undefined
     const fallingBehind = !!m && fallingBehindId === m.id && d.recordingIndicatorVisible?.() === false
-    items = trayItems(m ? { id: m.id, eventId: m.eventId, title: m.title, elapsedMs: d.elapsed(), paused, fallingBehind } : null, showNextMeeting ? events : undefined, at, os, systemTrayTime)
+    items = trayItems(m ? { id: m.id, eventId: m.eventId, title: d.namesHidden?.() ? say('Meeting', 'Встреча') : m.title, elapsedMs: d.elapsed(), paused, fallingBehind } : null, showNextMeeting && !d.namesHidden?.() ? events : undefined, at, os, systemTrayTime,
+      { mode: d.setMode && d.mode?.(), open: d.openKeys?.(), updates: !!d.updates })
     if (!tray) return
     tray.setContextMenu(Menu.buildFromTemplate(template(items)))
     updateLook()
@@ -135,10 +162,10 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
       lastTitle = lastTooltip = undefined
     } else if (!tray) {
       iconName = themedIcon(look(activeMeeting()).icon)
-      tray = new Tray(image(iconName))
+      tray = os === 'win32' ? new Tray(image(iconName), trayId(process.execPath)) : new Tray(image(iconName))
       tray.on('mouse-down', refresh)
       if (os !== 'darwin') tray.on('right-click', refresh)
-      // Windows: a left click opens Yogurt and a right click shows the menu (Linux trays mostly show the menu)
+      // Windows: a left click opens Panda and a right click shows the menu (Linux trays mostly show the menu)
       if (os !== 'darwin') tray.on('click', () => d.open())
     }
     refresh()
@@ -193,7 +220,7 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
     refresh, refreshCalendar, items: () => { refresh(); return items.map((i) => i.label) },
     click: (id: TrayItem['id']) => act(id, items.flatMap(i => [i, ...(i.submenu ?? [])]).find(i => i.id === id)?.eventId),
     /** hide when sharing, during a call: out of the menu bar, then back if it's on in Settings. Only a change moves it */
-    stepAside: (on: boolean) => { if (away !== on) { away = on; setVisible(visible) } },
+    stepAside: (on: boolean) => { on = trayAway(); if (away !== on) { away = on; setVisible(visible) } },
     /** whether the person can see the icon (on in Settings, not stepped aside, and a tray to show it in): closing hides the window only then */
     shown: () => visible && hosted && !away,
     /** for tests: each item's shortcut */

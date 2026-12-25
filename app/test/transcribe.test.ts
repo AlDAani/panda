@@ -236,7 +236,7 @@ describe('transcribe', () => {
     await expect(tr(chunk('me', 0))).rejects.toThrow()
   })
 
-  // #76: a card that hangs twice moves to the processor on the second recovery; the chunk should still be read there
+  // a card that hangs twice moves to the processor on the second recovery; the chunk should still be read there
   it('recovers twice at most for one chunk, then gives the error', async () => {
     const s = await stub([say('Third time')])
     let calls = 0, recovers = 0
@@ -249,7 +249,7 @@ describe('transcribe', () => {
     expect(n).toBe(2)
   })
 
-  // #156: on the processor the timeout follows its measured speed
+  // on the processor the timeout follows its measured speed
   it('asks how long a request may take for its length, and says how long finished readings took (not quick ones)', async () => {
     const s = await stub([say('One'), say('Two')])
     const asked: number[] = [], timed: number[] = []

@@ -6,7 +6,7 @@ import { audioExts, createAudioHandler, parseRange, playbackFile, trackFile, has
 
 const ID = '3f2b8c1e-7d4a-4c9b-9e1f-0a1b2c3d4e5f'
 function setup(o: { known?: (id: string) => boolean; ready?: () => Promise<void> } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'yogurt-audio-'))
+  const root = mkdtempSync(join(tmpdir(), 'panda-audio-'))
   const dirOf = (id: string) => join(root, 'meetings', id)
   mkdirSync(dirOf(ID), { recursive: true })
   writeFileSync(join(dirOf(ID), 'me.m4a'), Buffer.from('0123456789'))
@@ -32,10 +32,10 @@ describe('parseRange', () => {
   })
 })
 
-describe('the yogurt-audio protocol', () => {
+describe('the panda-audio protocol', () => {
   it('serves a whole track, saying it can serve parts', async () => {
     const { handle } = setup()
-    const r = await get(handle, `yogurt-audio://${ID}/me`)
+    const r = await get(handle, `panda-audio://${ID}/me`)
     expect(r.status).toBe(200)
     expect(r.headers.get('accept-ranges')).toBe('bytes')
     expect(r.headers.get('content-type')).toBe('audio/mp4')
@@ -44,7 +44,7 @@ describe('the yogurt-audio protocol', () => {
   })
   it('serves the part asked for, so seeking works', async () => {
     const { handle } = setup()
-    const r = await get(handle, `yogurt-audio://${ID}/them`, 'bytes=2-4')
+    const r = await get(handle, `panda-audio://${ID}/them`, 'bytes=2-4')
     expect(r.status).toBe(206)
     expect(r.headers.get('content-range')).toBe('bytes 2-4/10')
     expect(r.headers.get('content-length')).toBe('3')
@@ -52,7 +52,7 @@ describe('the yogurt-audio protocol', () => {
   })
   it('says when a part is past the end', async () => {
     const { handle } = setup()
-    const r = await get(handle, `yogurt-audio://${ID}/them`, 'bytes=20-')
+    const r = await get(handle, `panda-audio://${ID}/them`, 'bytes=20-')
     expect(r.status).toBe(416)
     expect(r.headers.get('content-range')).toBe('bytes */10')
   })
@@ -60,8 +60,8 @@ describe('the yogurt-audio protocol', () => {
     const { handle } = setup()
     const other = '00000000-0000-4000-8000-000000000000'
     for (const url of [
-      `yogurt-audio://${ID}/secret`, `yogurt-audio://${ID}/me.m4a`, `yogurt-audio://${ID}/../secret`, `yogurt-audio://${ID}/%2e%2e%2fsecret`,
-      `yogurt-audio://${ID}/me/extra`, `yogurt-audio://${other}/me`, 'yogurt-audio://../me', `yogurt-audio://${ID}%2f..%2f..%2f/me`,
+      `panda-audio://${ID}/secret`, `panda-audio://${ID}/me.m4a`, `panda-audio://${ID}/../secret`, `panda-audio://${ID}/%2e%2e%2fsecret`,
+      `panda-audio://${ID}/me/extra`, `panda-audio://${other}/me`, 'panda-audio://../me', `panda-audio://${ID}%2f..%2f..%2f/me`,
     ]) {
       const r = await get(handle, url)
       expect([r.status, url]).toEqual([404, url])
@@ -72,16 +72,16 @@ describe('the yogurt-audio protocol', () => {
     const ready = new Promise<void>((r) => { done = r })
     const { handle } = setup({ ready: () => ready })
     let answered = false
-    const p = get(handle, `yogurt-audio://${ID}/me`).then((r) => { answered = true; return r })
+    const p = get(handle, `panda-audio://${ID}/me`).then((r) => { answered = true; return r })
     await new Promise((r) => setTimeout(r, 20))
     expect(answered).toBe(false)
     done()
     expect((await p).status).toBe(200)
   })
   it('says not found for a track that was never written', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'yogurt-audio-'))
+    const root = mkdtempSync(join(tmpdir(), 'panda-audio-'))
     const handle = createAudioHandler({ dirOf: (id) => join(root, id), known: () => true, ready: async () => {}, exts: ['m4a'] })
-    expect((await get(handle, `yogurt-audio://${ID}/me`)).status).toBe(404)
+    expect((await get(handle, `panda-audio://${ID}/me`)).status).toBe(404)
   })
 })
 
@@ -93,14 +93,14 @@ describe('recordings from either kind of computer', () => {
     expect(audioExts('darwin', true)).toEqual(['wav'])
   })
   it('serves an Ogg recording as audio/ogg, and a Mac backup\'s m4a beside it', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'yogurt-audio-'))
+    const root = mkdtempSync(join(tmpdir(), 'panda-audio-'))
     mkdirSync(join(root, ID))
     writeFileSync(join(root, ID, 'me.ogg'), 'OggS-me')
     writeFileSync(join(root, ID, 'them.m4a'), 'mac-them')
     const handle = createAudioHandler({ dirOf: (id) => join(root, id), known: () => true, ready: async () => {}, exts: audioExts('win32', false) })
-    const me = await get(handle, `yogurt-audio://${ID}/me`)
+    const me = await get(handle, `panda-audio://${ID}/me`)
     expect([me.status, me.headers.get('content-type'), await me.text()]).toEqual([200, 'audio/ogg', 'OggS-me'])
-    const them = await get(handle, `yogurt-audio://${ID}/them`)
+    const them = await get(handle, `panda-audio://${ID}/them`)
     expect([them.status, them.headers.get('content-type'), await them.text()]).toEqual([200, 'audio/mp4', 'mac-them'])
     expect(trackFile(join(root, ID), 'me', ['ogg', 'm4a'])).toBe(join(root, ID, 'me.ogg'))
     expect(trackFile(join(root, ID), 'me', ['m4a'])).toBeNull()
@@ -109,27 +109,27 @@ describe('recordings from either kind of computer', () => {
 
 describe('a meeting restored from another computer', () => {
   it('a Mac plays a Windows or Linux meeting (Ogg Opus), and still prefers its own m4a', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'yogurt-audio-'))
+    const root = mkdtempSync(join(tmpdir(), 'panda-audio-'))
     mkdirSync(join(root, ID))
     writeFileSync(join(root, ID, 'me.ogg'), 'OggS-pc')
     writeFileSync(join(root, ID, 'them.ogg'), 'OggS-pc-them')
     writeFileSync(join(root, ID, 'them.m4a'), 'mac-them')
     const handle = createAudioHandler({ dirOf: (id) => join(root, id), known: () => true, ready: async () => {}, exts: audioExts('darwin', false) })
-    const me = await get(handle, `yogurt-audio://${ID}/me`)
+    const me = await get(handle, `panda-audio://${ID}/me`)
     expect([me.status, me.headers.get('content-type'), await me.text()]).toEqual([200, 'audio/ogg', 'OggS-pc'])
-    const them = await get(handle, `yogurt-audio://${ID}/them`)
+    const them = await get(handle, `panda-audio://${ID}/them`)
     expect([them.headers.get('content-type'), await them.text()]).toEqual(['audio/mp4', 'mac-them'])
   })
 })
 
-describe('the mic without the echo (#166)', () => {
+describe('the mic without the echo', () => {
   it('plays the cleaned mic copy where there is one, and keeps the recording as it was', async () => {
     const { root, handle } = setup()
     const dir = join(root, 'meetings', ID)
     writeFileSync(join(dir, 'me-clean.wav'), 'RIFF-clean')
-    const me = await get(handle, `yogurt-audio://${ID}/me`)
+    const me = await get(handle, `panda-audio://${ID}/me`)
     expect([me.status, me.headers.get('content-type'), await me.text()]).toEqual([200, 'audio/wav', 'RIFF-clean'])
-    expect(await (await get(handle, `yogurt-audio://${ID}/them`)).text()).toBe('abcdefghij')
+    expect(await (await get(handle, `panda-audio://${ID}/them`)).text()).toBe('abcdefghij')
     expect(playbackFile(dir, 'me', ['m4a'])).toBe(join(dir, 'me-clean.wav'))
     expect(playbackFile(dir, 'them', ['m4a'])).toBe(join(dir, 'them.m4a'))
     // transcribing again, AI apps and backups read the recording itself
@@ -143,7 +143,7 @@ describe('the mic without the echo (#166)', () => {
 })
 
  it('finds audio still being recorded without making it playable', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-live-audio-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-live-audio-'))
   expect(hasRecordedAudio(dir)).toBe(false)
   writeFileSync(join(dir, 'me-clean.wav'), 'cache')
   writeFileSync(join(dir, 'me.wav'), '')
@@ -154,9 +154,9 @@ describe('the mic without the echo (#166)', () => {
   expect(hasRecordedAudio(join(dir, 'missing'))).toBe(false)
  })
 
-// #394: where a recording cut off by a crash or quit ended
+// where a recording cut off by a crash or quit ended
 it('says when a meeting\'s audio was last written, ignoring empty files and other files', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-last-audio-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-last-audio-'))
   expect(lastRecordedAt(dir)).toBeNull()
   expect(lastRecordedAt(join(dir, 'missing'))).toBeNull()
   writeFileSync(join(dir, 'me.m4a'), 'audio'); utimesSync(join(dir, 'me.m4a'), 1000, 1000)

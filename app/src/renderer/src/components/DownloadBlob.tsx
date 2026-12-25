@@ -1,12 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { createMotion, setReal, shapeAt, stepMotion, DROPS, SET_SECONDS } from '../../../shared/downloadBlob';
-import icon from '../../../../build/AppIcon.icon/icon.json';
-import { MARK, MARK_FIT } from '../../../shared/logo';
+import { INK, MARK, MARK_FIT, TILE } from '../../../shared/logo';
 import { useReducedMotion } from '../motion';
-// Onboarding always uses the app icon's standard appearance.
-const srgb = (fill: string) => `color(srgb ${fill.slice(5).split(',').slice(0, 3).join(' ')})`;
-const [faceStart, faceEnd] = icon['fill-specializations'][0].value['linear-gradient'].map(srgb);
-const markFill = srgb(icon.groups[0].layers[0]['fill-specializations'][0].value.solid);
 
 /** Only the mass is filtered. The mark stays crisp as the icon takes shape. */
 export function DownloadBlob({ fraction, paused = false, onShown }: {
@@ -117,7 +112,7 @@ export function DownloadBlob({ fraction, paused = false, onShown }: {
                     <feColorMatrix className="threshold" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 16.47 -7.735" />
                 </filter>
                 <linearGradient id={`${id}-face`} x1="0" y1="0" x2=".25" y2="1">
-                    <stop stopColor={faceStart} /><stop offset="1" stopColor={faceEnd} />
+                    <stop stopColor={TILE[0]} /><stop offset="1" stopColor={TILE[1]} />
                 </linearGradient>
                 <linearGradient id={`${id}-drops`} href={`#${id}-face`} gradientUnits="userSpaceOnUse" x1="-46" y1="-46" x2="-23" y2="46" />
                 <linearGradient id={`${id}-rim`} x2=".2" y2="1">
@@ -148,7 +143,7 @@ export function DownloadBlob({ fraction, paused = false, onShown }: {
             <g className="mark-motion" transform="translate(120 120)">
                 <g className="crisp-mark" transform="scale(0.3898305084745763) translate(-128 -128)">
                     <g transform="translate(52.10208070530504 52.10208070530504) scale(1.5179583858938992)"
-                        fill={markFill} filter={`url(#${id}-shadow)`}>
+                        fill={INK} filter={`url(#${id}-shadow)`}>
                         <path d={MARK} transform={MARK_FIT} fillRule="evenodd" />
                     </g>
                 </g>

@@ -66,6 +66,9 @@ it('places the layer in a body portal with the app popup z-index and a fixed, co
   expect(positioner.type).toBe(Popover.Positioner)
   expect(positioner.props).toMatchObject({ anchor, side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 12, positionMethod: 'fixed' })
   expect(positioner.props.className).toContain('z-[80]')
+  // from a dialog it is on the dialogs' own layer, so a dialog that opens later covers it (styles.css, .app-modal)
+  const inside = PopupLayer({ anchor: { current: { closest: () => ({}) } as never }, children: 'Menu' }).props.children.props.children.props.children
+  expect(inside.props.className).toContain('z-[101]')
 })
 
 it.each([
@@ -74,7 +77,7 @@ it.each([
   ['spoken languages', () => draw(() => SpokenPicker({ state: ['en', vi.fn()] }), ['keyboard', true, 0, false]), ['spoken-menu']],
   ['More', () => draw(() => NoteMenu(note), ['keyboard', false]), ['note-menu']],
   ['regenerate', () => draw(() => NoteMenu({ ...note, rewriteOpen: true }), [false, false]), ['note-regenerate']],
-  ['Share and feedback', () => draw(() => ShareMenu({ hasNotes: true, hasTranscript: true, trashed: false, id: 'note', shown: 'mine', status: 'done', hasEnhanced: true, beforeUse: async () => true }), [false, true, { text: 'Copied', kind: 'copied' }]), ['share-menu', 'share-said']],
+  ['Share and feedback', () => draw(() => ShareMenu({ hasNotes: true, hasTranscript: true, id: 'note', shown: 'mine', status: 'done', hasEnhanced: true, beforeUse: async () => true }), [true, { text: 'Copied', kind: 'copied' }]), ['share-menu', 'share-said']],
 ] as const)('%s cannot render its popup inside workspace-content', (_name, render, ids) => {
   const tree = render()
   for (const id of ids) {

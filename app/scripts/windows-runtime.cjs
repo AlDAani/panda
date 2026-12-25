@@ -1,7 +1,7 @@
-// electron-builder afterPack: on Windows, the notes engine's prebuilt files (node-llama-cpp) need Microsoft's Visual
+// For after-pack.cjs, on Windows: the notes engine's prebuilt files (node-llama-cpp) need Microsoft's Visual
 // C++ runtime, and a fresh Windows does not have it. Without it the engine did not load ("The specified module could
 // not be found") and no notes were written. The runtime's files go beside each build of the engine, where Windows
-// looks first; Yogurt's own helpers already carry theirs inside (whisper-build.mjs, the native-* workflows).
+// looks first; Panda's own helpers already carry theirs inside (whisper-build.mjs, each crate's .cargo/config.toml).
 const { copyFileSync, existsSync, readdirSync } = require('node:fs')
 const { join } = require('node:path')
 
@@ -22,6 +22,4 @@ function addWindowsRuntime(appOutDir, from = join(process.env.SystemRoot ?? 'C:\
   return dirs
 }
 
-module.exports = async (context) => { if (context.electronPlatformName === 'win32') addWindowsRuntime(context.appOutDir) }
-module.exports.addWindowsRuntime = addWindowsRuntime
-module.exports.RUNTIME_FILES = RUNTIME_FILES
+module.exports = { addWindowsRuntime, RUNTIME_FILES }

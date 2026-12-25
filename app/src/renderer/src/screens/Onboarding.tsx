@@ -1,3 +1,6 @@
+import { nextText } from '../../../shared/visibilityText'
+import { firstKeys } from '../../../shared/dictation'
+import { useVisibility } from '../useVisibility'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Check, ChevronLeft, ExternalLink, LoaderCircle } from '../components/Icons'
@@ -53,7 +56,7 @@ export function Onboarding({ state, plan, onDone }: { state: SetupState; plan: O
   const root = useRef<HTMLElement>(null)
   // what the permissions page has learned so far, so coming Back to it shows the rows as they are now
   const answered = useRef<Answered>({ access: {} })
-  useEffect(() => { if (pages.includes('dictation')) void window.yogurt.dictation.settings().then(setDictation, () => {}) }, [pages])
+  useEffect(() => { if (pages.includes('dictation')) void window.panda.dictation.settings().then(setDictation, () => {}) }, [pages])
   // Enter answers the page: its main button, unless the keyboard is on a control of its own
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -68,19 +71,19 @@ export function Onboarding({ state, plan, onDone }: { state: SetupState; plan: O
   const at = page ? pages.indexOf(page) : -1
   const show = (to: OnboardingPage | undefined, kind: 'next' | 'back') => { if (to) change(() => setPage(to), kind) }
   const next = () => {
-    if (page === 'welcome') void window.yogurt.onboarding.introSeen()
+    if (page === 'welcome') void window.panda.onboarding.introSeen()
     show(pages[at + 1], 'next')
   }
   const before = page && pageBefore(pages, page)
   const back = before ? () => show(before, 'back') : undefined
-  const finish = (openAtLogin: boolean) => { void window.yogurt.onboarding.done({ openAtLogin }).finally(onDone) }
+  const finish = (openAtLogin: boolean) => { void window.panda.onboarding.done({ openAtLogin }).finally(onDone) }
   return (
     <div data-testid="onboarding" data-phase={state.phase} data-stage={page ?? 'progress'} className="setup-screen">
       <section ref={root} data-step={page ?? 'ready'} className="ob">
         <div className="ob-brand"><Wordmark height={22} /></div>
         {page === 'welcome' ? <Welcome key={page} onNext={next} />
           : page === 'permissions' ? <Permissions key={page} steps={plan.steps} answered={answered.current} back={back} change={change} onNext={next} />
-            : page === 'import' ? <Import key={page} back={back} onNext={() => { void window.yogurt.granola.dismiss().finally(next) }} />
+            : page === 'import' ? <Import key={page} back={back} onNext={() => { void window.panda.granola.dismiss().finally(next) }} />
               : page === 'dictation' ? <Dictation key={page} s={dictation} onChange={setDictation} back={back} onNext={next} />
                 : <Ready key="ready" state={state} back={back} finish={page ? finish : undefined} />}
         <div className="ob-foot">
@@ -142,7 +145,7 @@ function Steps({ n, total }: { n: number; total: number }) {
   )
 }
 
-/** What Yogurt is, in the website's words */
+/** What Panda is, in the website's words */
 function Welcome({ onNext }: { onNext(): void }) {
   const c = screenCopy('welcome')
   return <Page testId="intro-page" brand title={c.title} text={c.text} art={<WelcomeArt />}
@@ -156,7 +159,7 @@ type Report = (kind: PermissionKind, state: RowState, words?: string) => void
 /** allowed, or asked for and not refused (notifications): the row is done either way */
 const isOn = (access?: Access) => access === 'granted' || access === 'asked'
 /** Windows and Linux: the calendar is a pasted calendar address, not a permission */
-const linksCalendar = (kind: PermissionKind) => kind === 'calendar' && window.yogurt.capabilities.calendarLink
+const linksCalendar = (kind: PermissionKind) => kind === 'calendar' && window.panda.capabilities.calendarLink
 /** A row is called what the Mac calls it in System Settings, so the name matches where it is turned on */
 const rowTitle = (kind: PermissionKind) => (onMac() ? permissionCopy(kind).pane : permissionCopy(kind).name)
 
@@ -189,12 +192,12 @@ function Permissions({ steps, answered, back, change, onNext }: { steps: Onboard
   const away = guide && states[guide] === 'away' ? guide : steps.find((s) => states[s.kind] === 'away')?.kind
   useEffect(() => {
     if (!onMac() || away !== 'accessibility') return
-    window.yogurt.permissions.accessibilityPanel(true)
-    return () => window.yogurt.permissions.accessibilityPanel(false)
+    window.panda.permissions.accessibilityPanel(true)
+    return () => window.panda.permissions.accessibilityPanel(false)
   }, [away])
   const reopen = (kind: PermissionKind) => {
-    void window.yogurt.permissions.open(kind)
-    if (onMac() && kind === 'accessibility' && away === kind) window.yogurt.permissions.accessibilityPanel(true)
+    void window.panda.permissions.open(kind)
+    if (onMac() && kind === 'accessibility' && away === kind) window.panda.permissions.accessibilityPanel(true)
   }
   const [shown, setShown] = useState(away)
   useEffect(() => { if (away !== shown) change(() => setShown(away), 'art') }, [away, shown, change])
@@ -216,7 +219,7 @@ function Permissions({ steps, answered, back, change, onNext }: { steps: Onboard
       art={shown
         ? <SettingsGuide kind={shown} canRelaunch waiting={t('Access is checked automatically.')} onOpenAgain={() => reopen(shown)} />
         : calendarOnly ? <ScreenArt kind="calendar" /> : <RecordArt active={heard} />}
-      artLabel={shown ? t('Turn on Yogurt in System Settings') : undefined}
+      artLabel={shown ? t('Turn on Panda in System Settings') : undefined}
       actions={gated || on.length === steps.length
         ? <>
           {need.length > 0 && <button data-testid="step-later" onClick={onNext} className="workspace-button no-drag">{t('Set up later')}</button>}
@@ -318,8 +321,8 @@ function Dictation({ s, onChange, back, onNext }: { s?: DictationSettings; onCha
     } catch { setFailed(true) }
     setBusy(false)
   }
-  const changeShortcut = useCallback((shortcut: string) => window.yogurt.dictation.set({ shortcut }).then((next) => { onChange(next); return next }), [onChange])
-  const refresh = useCallback(() => { void window.yogurt.dictation.settings().then(onChange, () => {}) }, [onChange])
+  const changeShortcut = useCallback((shortcut: string) => window.panda.dictation.set({ shortcut }).then((next) => { onChange(next); return next }), [onChange])
+  const refresh = useCallback(() => { void window.panda.dictation.settings().then(onChange, () => {}) }, [onChange])
   const shortcut = s?.shortcut ?? DEFAULT_SHORTCUT
   return (
     <Page testId="onboarding-dictation" title={t('Type with your voice')} back={back}
@@ -329,8 +332,8 @@ function Dictation({ s, onChange, back, onNext }: { s?: DictationSettings; onCha
         <button data-testid="dictation-continue" data-primary onClick={onNext} className="ob-button primary no-drag">{t('Continue')}</button>
         <span data-testid="dictation-on" className="ob-row-state"><Check size={14} aria-hidden="true" />{t('On')}</span>
       </> : <>
-        <button data-testid="dictation-later" disabled={busy} onClick={() => void act(() => window.yogurt.dictation.dismiss())} className="workspace-button no-drag">{t('Not now')}</button>
-        <button data-testid="dictation-turn-on" data-primary disabled={!s || busy} onClick={() => void act(() => window.yogurt.dictation.set({ on: true }))} className="ob-button primary no-drag">{t('Turn on')}</button>
+        <button data-testid="dictation-later" disabled={busy} onClick={() => void act(() => window.panda.dictation.dismiss())} className="workspace-button no-drag">{t('Not now')}</button>
+        <button data-testid="dictation-turn-on" data-primary disabled={!s || busy} onClick={() => void act(() => window.panda.dictation.set({ on: true }))} className="ob-button primary no-drag">{t('Turn on')}</button>
       </>}
       note={failed && <p role="alert" className="ob-note ob-note-error">{t("Couldn't save your changes")}</p>}
     >
@@ -355,7 +358,7 @@ function Import({ back, onNext }: { back?: () => void; onNext(): void }) {
   const selectingKey = picking && method === 'key' && !status?.hasKey
   const background = t("You can continue setup and track progress in Settings.")
   let title = t('Bring your notes from Granola')
-  let text = t("Sign in to Granola and Yogurt brings in your meetings.")
+  let text = t("Sign in to Granola and Panda brings in your meetings.")
   if (method === 'csv') text = t("Works on any Granola plan. In Granola, open Settings → Profile → Generate CSV, then choose the file Granola emails you.")
   if (method === 'key') text = t("For Granola Business and Enterprise. In Granola, open Settings → Connectors → API keys and create a key.")
   if (found && !result) text = t('{count} meetings', { count: found })
@@ -366,7 +369,7 @@ function Import({ back, onNext }: { back?: () => void; onNext(): void }) {
   else if (phase === 'importing') { title = t('Importing…'); text = background }
   else if (problem) { title = t("Couldn't import notes"); text = problem }
   else if (matching && status.stopped) { title = t('Import cancelled.'); text = background }
-  else if (matching && status.cancelled) { title = t('Sign-in cancelled.'); text = t("Sign in to Granola and Yogurt brings in your meetings.") }
+  else if (matching && status.cancelled) { title = t('Sign-in cancelled.'); text = t("Sign in to Granola and Panda brings in your meetings.") }
   else if (done) {
     title = result?.total ? (result.failures.length ? t("Couldn't import notes") : t('All set')) : t('No meetings')
     text = result?.total ? t('Open Meetings to read your notes.') : t('No meetings found in Granola.')
@@ -382,11 +385,11 @@ function Import({ back, onNext }: { back?: () => void; onNext(): void }) {
   const label = phase === 'connecting' ? t('Cancel') : next ? t('Continue') : problem ? t('Try again') : methodLabels[method]
   const mainAction = () => {
     if (!status) retryStatus()
-    else if (phase === 'connecting') void window.yogurt.granola.cancelConnect()
+    else if (phase === 'connecting') void window.panda.granola.cancelConnect()
     else if (next) onNext()
     else if (method === 'csv') choose()
-    else if (method === 'key') { if (found) void act(() => window.yogurt.granola.importApi()); else void find() }
-    else void act(() => status?.connected ? window.yogurt.granola.importConnected() : window.yogurt.granola.connect(true))
+    else if (method === 'key') { if (found) void act(() => window.panda.granola.importApi()); else void find() }
+    else void act(() => status?.connected ? window.panda.granola.importConnected() : window.panda.granola.connect(true))
   }
   const disabled = !status ? !error : !next && phase !== 'connecting' && (busy || (selectingKey && !key.trim()))
   return <Page testId="granola-onboarding" title={title} text={text} art={<GranolaArt status={status} />} artLabel={t('Your meetings')}
@@ -423,6 +426,9 @@ function Ready({ state, back, finish }: { state: SetupState; back?: () => void; 
   const [shown, setShown] = useState(0)
   const [login, setLogin] = useState(true)
   const [leaving, setLeaving] = useState(false)
+  // a shortcut that another app has taken is not promised
+  const { state: seen } = useVisibility()
+  const openKeys = seen ? seen.open : firstKeys(window.panda.os).open
   const pct = Math.floor(shown * 100 + 1e-8)
   const error = state.phase === 'error'
   const ready = state.phase === 'ready'
@@ -437,20 +443,20 @@ function Ready({ state, back, finish }: { state: SetupState; back?: () => void; 
       </p>
     </div>
   )
-  const retry = <button data-testid="setup-retry" data-primary className="ob-button primary no-drag" onClick={() => void window.yogurt.setup.retry()}>{t('Try again')}</button>
+  const retry = <button data-testid="setup-retry" data-primary className="ob-button primary no-drag" onClick={() => void window.panda.setup.retry()}>{t('Try again')}</button>
   const art = <ReadyArt fraction={state.fraction} paused={error} onShown={setShown} />
   if (error) return <Page testId="setup-ready" back={back} title={t("Couldn't finish setting up")} text={state.message ?? ''} textTestId="setup-error" art={art} actions={retry} />
   if (!finish) return <Page testId="setup-ready" title={c.title} text={c.text} art={art} actions={progress} />
   return (
     <Page testId="setup-ready" back={back} art={art} title={ready ? t('All set') : c.title}
-      text={t('Join your next call and Yogurt will offer to take notes.')} textTestId="setup-next"
+      text={nextText(window.panda.os, openKeys)} textTestId="setup-next"
       actions={<button data-testid="setup-open" data-primary aria-describedby="setup-percent" disabled={!ready || leaving} className="ob-button primary no-drag"
         onClick={() => { setLeaving(true); finish(login) }}>{t('Get started')}</button>}
     >
       {progress}
       <div className="finish-setup-item ob-row ob-login settings-group">
         <div className="finish-setup-copy"><p id="setup-login-label">{t('Open at login')}</p>
-          <p id="setup-login-detail" className="finish-setup-detail">{t('Yogurt is ready when your calls start.')}</p>
+          <p id="setup-login-detail" className="finish-setup-detail">{t('Panda is ready when your calls start.')}</p>
         </div>
         <button type="button" data-testid="setup-login" role="switch" aria-checked={login} aria-labelledby="setup-login-label" aria-describedby="setup-login-detail" onClick={() => setLogin((v) => !v)} className="settings-toggle no-drag">
           <span className="settings-toggle-knob" />

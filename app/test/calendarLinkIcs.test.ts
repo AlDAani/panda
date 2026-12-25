@@ -1,7 +1,7 @@
 import ICAL from 'ical.js'
 import { matchesEvent, parseEvents } from '../src/main/calendar'
 import { describe, expect, it, vi } from 'vitest'
-import { icsEvents, icsFeed, icsName } from '../src/main/calendarLink/ics'
+import { icsFeed, type LinkRef } from '../src/main/calendarLink/ics'
 import { bigCalendar } from './helpers/bigCalendar'
 
 // A made-up feed in the shape Google's "Secret address in iCal format" gives: its own time zone, attendees, a Meet link
@@ -71,6 +71,7 @@ END:VEVENT`
 
 const at = (iso: string) => Date.parse(iso)
 const link = { id: 'link-1', name: 'Work' }
+const icsEvents = (text: string, fromMs: number, toMs: number, link: LinkRef) => icsFeed(text, link).events(fromMs, toMs)
 
 it('identifies an organizer-only event even when a calendar link does not identify its owner', () => {
   const text = (guest: string) => `BEGIN:VCALENDAR
@@ -92,7 +93,9 @@ END:VCALENDAR`
 
 describe('a calendar link: events from an iCal feed, in the shape the Mac helper gives', () => {
   it('names the calendar after the feed, and knows the address it belongs to', () => {
-    expect(icsName(feed(sync))).toEqual({ name: 'alex@example.com', me: 'alex@example.com' })
+    const read = icsFeed(feed(sync), link)
+    expect(read.name).toBe('alex@example.com')
+    expect(read.events(at('2026-11-02T00:00:00Z'), at('2026-11-03T00:00:00Z'))[0].me).toBe('alex@example.com')
   })
 
   it('expands a weekly meeting in its own time zone, skips an excluded week, and uses a moved one', () => {
@@ -144,7 +147,7 @@ describe('a calendar link: events from an iCal feed, in the shape the Mac helper
     expect(() => icsEvents('<html>Sign in</html>', 0, 1, link)).toThrow()
   })
 
-  // #79: a work calendar with years of recurring meetings froze the app, every read walking each series from its start
+  // a work calendar with years of recurring meetings froze the app, every read walking each series from its start
   const years = `BEGIN:VEVENT
 UID:standup@example.com
 SUMMARY:Standup
@@ -201,7 +204,7 @@ END:VEVENT`
     parse.mockRestore()
   })
 
-  // #146: a work calendar with years of history: thousands of meetings, hundreds of series, long invites
+  // a work calendar with years of history: thousands of meetings, hundreds of series, long invites
   describe('a feed with years of history', () => {
     const text = bigCalendar()
     const day = [at('2026-11-23T00:00:00Z'), at('2026-11-24T00:00:00Z')] as const

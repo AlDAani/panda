@@ -12,14 +12,14 @@ export function agentStepText(step: AgentStep): string {
   if (step.call?.status === 'cancelled') return t('Stopped')
   if (step.kind === 'move') {
     if (step.folderChoiceFor || step.call?.status === 'dismissed' || step.call?.status === 'done' && !step.action) return t('Meeting not moved.')
-    if (step.call?.status === 'error') return t("Yogurt couldn't make that change.")
+    if (step.call?.status === 'error') return t("Panda couldn't make that change.")
     if (step.action?.kind !== 'move') return t('Add to folder')
     // The activity line keeps what Ask did; only the card says it was undone.
     const folder = step.action.folderName
     return step.call?.status === 'done' ? t('Moved to {folder}.', { folder }) : t('Move to {folder}?', { folder })
   }
   if (step.kind === 'rename') {
-    if (step.call?.status === 'error') return t("Yogurt couldn't make that change.")
+    if (step.call?.status === 'error') return t("Panda couldn't make that change.")
     return step.call?.status === 'running' ? t('Renaming meeting…') : t('Renamed meeting.')
   }
   if (step.call?.status === 'error') return t('That search could not finish.')

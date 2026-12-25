@@ -1,4 +1,4 @@
-// Kept free of imports: the speech engine loads this in plain Node (scripts/whisper-smoke.mjs),
+// Kept free of imports: the speech engine loads this in plain Node,
 // where the app's translations (import.meta.glob, a bundler feature) can't load.
 
 /** writing with no spaces between words (Japanese, Chinese, Thai…), and its punctuation */

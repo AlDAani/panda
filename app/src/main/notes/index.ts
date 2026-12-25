@@ -121,7 +121,7 @@ export function hookNotes(p: {
     if (previous !== rowStatus(id)) p.changed(id)
   }
 
-  const saveEdit = (id: string, side: NoteSide, md: string, revision?: number, extra?: Pick<NoteView, 'mineFrom'>): NoteSaveResult => {
+  const saveEdit = (id: string, side: NoteSide, md: string, revision?: number): NoteSaveResult => {
     const sides = edits.get(id) ?? {}, previous = sides[side]
     const rev = revision ?? (previous?.revision ?? 0) + 1
     // A delayed request/acknowledgement cannot replace a newer edit.
@@ -139,7 +139,7 @@ export function hookNotes(p: {
         edit.status = 'saved'; delete edit.text
       }
     } catch (e) { console.error('note edit was not saved; kept for retry', id, side, e) }
-    try { p.send({ ...view(id), ...(edit.status === 'saved' ? extra : {}) }) } catch (e) { console.error('could not refresh the note after saving', id, e) }
+    try { p.send(view(id)) } catch (e) { console.error('could not refresh the note after saving', id, e) }
     return { revision: rev, status: edit.status, ...(edit.status === 'failed' ? { retained: true, ...(edit.reason ? { reason: edit.reason } : {}) } : {}) }
   }
   const retryDrafts = (onlyId?: string): boolean => {
@@ -279,8 +279,8 @@ export function hookNotes(p: {
     if (pending) return pending
     const meeting = p.store.meeting(id)
     if (meeting?.transcriptionPending && (meeting.transcriptionDeferred || meeting.transcriptionState || meeting.source==='audio-file') && !allowPartial) {
-      // the saved recording finishes this transcript and asks for the notes then (#436): Stop's Transcribing placeholder
-      // goes now, or "Write again" takes it for a summary under way and the note waits until Yogurt is next started
+      // the saved recording finishes this transcript and asks for the notes then: Stop's Transcribing placeholder
+      // goes now, or "Write again" takes it for a summary under way and the note waits until Panda is next started
       const last = live.get(id)
       if (last?.status === 'waiting' && last.step === 'transcribing') { live.delete(id); p.send(view(id)); p.changed(id) }
       return Promise.resolve()
@@ -456,8 +456,6 @@ export function hookNotes(p: {
       return 'saved'
     },
     setMine: (id: string, md: string, revision?: number) => saveEdit(id, 'mine', md, revision),
-    /** My notes from the iPhone: a new revision, and an open editor hears what they replaced so it can take them */
-    phoneMine: (id: string, md: string) => saveEdit(id, 'mine', md, undefined, { mineFrom: currentNotes(id).mine }),
     setEnhanced: (id: string, md: string, revision?: number) => saveEdit(id, 'enhanced', md, revision),
     retryDrafts,
     pendingDraftId: () => [...edits].find(([, sides]) => Object.values(sides).some((v) => v.text !== undefined))?.[0],

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 
-/** The first run has a dictation page only where dictation works: not on Linux (as YOGURT_FAKE_PLATFORM pretends, when a test sets it) */
+/** The first run has a dictation page only where dictation works: not on Linux (as PANDA_FAKE_PLATFORM pretends, when a test sets it) */
 export const asksDictation = (platform: string = process.platform) => platform !== 'linux'
 
 /** One row of the first run's permissions page */

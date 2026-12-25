@@ -28,12 +28,12 @@ it('shows queued and active summaries before transcription attention states', ()
   }
 })
 
-it.each([['manual', 'Not transcribed'], ['stopped', 'Stopped'], ['error', "Couldn't transcribe"]] as const)('shows %s before a failed summary', (transcriptionState, label) => {
+it.each([['manual', 'Not transcribed'], ['stopped', 'Stopped'], ['error', "Couldn’t transcribe"]] as const)('shows %s before a failed summary', (transcriptionState, label) => {
   for (const summaryStatus of [undefined, 'failed'] as const) expect(status({ transcriptionState, summaryStatus })).toEqual({ kind: 'needs-you', label })
 })
 
 it('shows a failed summary only when no higher-priority status applies', () => {
-  expect(status({ summaryStatus: 'failed' })).toEqual({ kind: 'needs-you', label: "Couldn't summarize" })
+  expect(status({ summaryStatus: 'failed' })).toEqual({ kind: 'needs-you', label: "Couldn’t summarize" })
 })
 
 it('shows post-recording transcription until the notes pipeline is ready to summarize', () => {

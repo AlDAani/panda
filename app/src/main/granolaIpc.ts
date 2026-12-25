@@ -34,7 +34,7 @@ export function hookGranola(d: {
   handle('dismiss', () => { hide(); changed() })
   handle('status', () => state)
 
-  const keyFailure = () => new Refusal(t("Yogurt couldn't open secure storage."))
+  const keyFailure = () => new Refusal(t("Panda couldn't open secure storage."))
   const secure = () => {
     if (isPreview() || !safeStorage.isEncryptionAvailable() || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) throw keyFailure()
   }

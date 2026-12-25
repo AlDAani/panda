@@ -76,7 +76,7 @@ it('shows download progress or retry controls in place of the loading line and t
   expect(error).toContain('Offline')
   expect(error).toContain('Retry download')
   const download = render({ step: 'loading' }, { ...ready, notesDownloading: true, notesFraction: .4 })
-  expect(download).toContain('role="status">Waiting for Yogurt AI to download</span>')
+  expect(download).toContain('role="status">Waiting for Panda AI to download</span>')
   expect(download).toContain('40%')
   for (const html of [error, download]) {
     expect(html).not.toMatch(/Previous summary|note-enhanced-waiting/)

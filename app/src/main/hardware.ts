@@ -1,5 +1,5 @@
 import os from 'node:os'
-import type { Hardware, OS } from '@yogurt/picker'
+import type { Hardware, OS } from '@panda/picker'
 import { realDeps } from './downloader'
 
 export type SysInfo = { platform: string; arch: string; cpuModel: string; totalRamBytes: number; freeDiskGB: number; cores?: number }
@@ -26,9 +26,9 @@ export const integratedGpu = (name: string): boolean =>
 export function toHardware(sys: SysInfo, probe?: GpuProbe | null): Hardware {
   const mac = sys.platform === 'darwin'
   // A card next to graphics built into the processor: node-llama-cpp adds the card's memory to the shared memory, but
-  // llama.cpp runs on the card, so it's a card with what's left once the shared part is taken out (#37)
+  // llama.cpp runs on the card, so it's a card with what's left once the shared part is taken out
   const ownGB = probe ? probe.vramTotalGB - probe.unifiedGB : 0
-  // names that are all built-in graphics are never called a card, whatever the memory says (#165)
+  // names that are all built-in graphics are never called a card, whatever the memory says
   const builtIn = !!probe?.gpuNames.length && probe.gpuNames.every(integratedGpu)
   const kind = mac ? 'unified' : !probe?.gpuType ? 'none' : builtIn || (probe.unifiedGB > 0 && ownGB < 2) ? 'unified' : 'discrete'
   return {
@@ -38,7 +38,7 @@ export function toHardware(sys: SysInfo, probe?: GpuProbe | null): Hardware {
     totalRamGB: Math.round((sys.totalRamBytes / 1e9) * 10) / 10,
     freeDiskGB: Math.round(sys.freeDiskGB * 10) / 10,
     gpu: mac ? { kind, name: sys.cpuModel, vramGB: 0 }
-      // the card by name, never the built-in graphics next to it, whichever comes first (#165)
+      // the card by name, never the built-in graphics next to it, whichever comes first
       : { kind, name: kind === 'none' ? '' : (kind === 'discrete' && probe?.gpuNames.find((n) => !integratedGpu(n))) || (probe?.gpuNames[0] ?? ''), vramGB: kind === 'none' ? 0 : Math.round((kind === 'discrete' ? ownGB : probe?.vramTotalGB ?? 0) * 10) / 10 },
     ...(!mac && sys.cores ? { cores: sys.cores } : {}),
   }

@@ -4,7 +4,7 @@ import { feedRecording } from '../src/main/asr/backfill'
 async function* from(...parts: number[][]): AsyncGenerator<Float32Array> { for (const p of parts) yield Float32Array.from(p) }
 const ones = (n: number) => new Array(n).fill(1)
 
-describe('a recording transcribed after the meeting (#30)', () => {
+describe('a recording transcribed after the meeting', () => {
   it('feeds both tracks in 100 ms pieces on meeting time, side by side so echo detection lines them up', async () => {
     const pushed: Array<[string, number, number]> = []
     const ms = await feedRecording({

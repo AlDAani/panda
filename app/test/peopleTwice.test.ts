@@ -15,7 +15,7 @@ const invite = [
 const heard = { name: 'Marina Costa de Souza', email: null }
 const dirs: string[] = []
 afterEach(() => dirs.splice(0).forEach(dir => rmSync(dir, { recursive: true, force: true })))
-const file = () => { const dir = mkdtempSync(join(tmpdir(), 'yogurt-people-')); dirs.push(dir); return join(dir, 'yogurt.db') }
+const file = () => { const dir = mkdtempSync(join(tmpdir(), 'panda-people-')); dirs.push(dir); return join(dir, 'panda.db') }
 const linked = (s: ReturnType<typeof openStore>) => s.createMeeting({ title: 'Intro', startedAt: 1, endedAt: 2, eventId: 'fixture-event', ownEmail: 'owner@studio.example', app: null, attendees: invite, state: 'done' })
 
 it('a name heard in the call becomes the invitee it matches: one row, the name, the address', () => {

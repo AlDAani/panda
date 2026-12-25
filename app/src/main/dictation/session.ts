@@ -259,7 +259,7 @@ export function createDictation(d: {
       run.length += samples.length
       // a tap that's never finished ends by itself, as a hold does: the mic doesn't stay open for good
       if (run.length > MAX_SAMPLES) { void finish(run); return }
-      // Yogurt's own start sound reaches the mic: the meter shouldn't jump for it as if the person spoke. The read
+      // Panda's own start sound reaches the mic: the meter shouldn't jump for it as if the person spoke. The read
       // removes it from the audio; the meter just stays flat for as long as it plays.
       const cue = run.cueAt
       const end = startedAt + samples.length / 16

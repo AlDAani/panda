@@ -43,6 +43,7 @@ import { People } from '../components/People'
 import { NoteDate } from '../components/NoteDate'
 import { StartRecording } from '../components/StartRecording'
 import { SpokenMenu } from '../components/SpokenMenu'
+import { uploadSpoken } from '../../../shared/fileLanguage'
 import type { Spoken } from '../../../shared/spoken'
 import { RecordingHint } from '../components/RecordingHint'
 import { FolderChip, FolderPicker, type FolderSuggestion } from '../components/FolderPicker'
@@ -52,8 +53,8 @@ import { FolderName } from '../components/FolderDialogs'
 function useAutosave(id: string, side: NoteSide, text: string, saved?: NoteSaveResult) {
   const [, redraw] = useState(0)
   const saver = useMemo(() => new NoteAutosave(
-    (edit) => side === 'mine' ? window.yogurt.notes.setMine(id, edit.text, edit.revision) : window.yogurt.notes.setEnhanced(id, edit.text, edit.revision),
-    (edit) => window.yogurt.notes.flushSync(id, side, edit.text, edit.revision),
+    (edit) => side === 'mine' ? window.panda.notes.setMine(id, edit.text, edit.revision) : window.panda.notes.setEnhanced(id, edit.text, edit.revision),
+    (edit) => window.panda.notes.flushSync(id, side, edit.text, edit.revision),
   ), [id, side])
   saver.seed(text, saved)
   useEffect(() => { saver.changed = () => redraw((n) => n + 1); return registerAutosave(saver) }, [saver])
@@ -114,20 +115,20 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
     setHasTranscript(false)
     const load = () => {
       const request = ++revision
-      void window.yogurt.transcript.get(id, { last: 1 }).then(lines => {
+      void window.panda.transcript.get(id, { last: 1 }).then(lines => {
         if (active && request === revision) setHasTranscript(lines.some(line => !!line.text.trim()))
       })
     }
-    const off = window.yogurt.transcript.onSegment(line => { if (line.meetingId === id && line.text.trim()) { revision++; setHasTranscript(true) } })
-    const changed = window.yogurt.transcript.onSpeakers(meetingId => { if (meetingId === id) load() })
-    const replaced=window.yogurt.transcript.onReplaced?.(meetingId=>{if(meetingId===id)load()})
+    const off = window.panda.transcript.onSegment(line => { if (line.meetingId === id && line.text.trim()) { revision++; setHasTranscript(true) } })
+    const changed = window.panda.transcript.onSpeakers(meetingId => { if (meetingId === id) load() })
+    const replaced=window.panda.transcript.onReplaced?.(meetingId=>{if(meetingId===id)load()})
     load()
     return () => { active = false; off(); changed();replaced?.() }
   }, [id])
   useEffect(() => {
     let active = true, received = false
-    const off = window.yogurt.setup.onState(state => { received = true; setSetup(state) })
-    void window.yogurt.setup.state().then(state => { if (active && !received) setSetup(state) })
+    const off = window.panda.setup.onState(state => { received = true; setSetup(state) })
+    void window.panda.setup.state().then(state => { if (active && !received) setSetup(state) })
     return () => { active = false; off() }
   }, [])
   const [viewState, setView] = useState<'mine' | 'enhanced'>(() => readingViews.get(id)?.view ?? 'mine')
@@ -218,14 +219,14 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
     let version = 0
     const load = () => {
       const request = ++version
-      void window.yogurt.meetings.get(id).then(value => {
+      void window.panda.meetings.get(id).then(value => {
         if (request !== version) return
         setMeetingReadFailed(!value)
         if (value) setM(value)
       }, () => { if (request === version) setMeetingReadFailed(true) })
     }
     setMeetingReadFailed(false); retryMeeting.current = load; load()
-    const off = window.yogurt.meetings.onChange(load)
+    const off = window.panda.meetings.onChange(load)
     return () => { version++; off() }
   }, [id])
 
@@ -236,12 +237,10 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
       const first = !current.current
       if (v.replaced) pageUndo.invalidate(v.replaced.side)
       // what they typed here is newer than any copy from the app; notes written again for new people replace it unless edited (noteMerge.ts)
-      const { view, keptEdits, resaveMine } = mergeNoteView(current.current, v)
-      if (keptEdits) window.yogurt.notes.keptEdits(id)
+      const { view, keptEdits } = mergeNoteView(current.current, v)
+      if (keptEdits) window.panda.notes.keptEdits(id)
       current.current = view
       setNotes(view)
-      // typed here while the phone changed My notes: both texts, saved as a new edit
-      if (resaveMine) changeMine.current(view.mine)
       // A reopened failed draft is the useful place to resume, including Settings' Open note action.
       const failedSide = v.saves?.mine?.status === 'failed' ? 'mine' : v.saves?.enhanced?.status === 'failed' ? 'enhanced' : undefined
       if (first && failedSide) { picked.current = true; setView(failedSide); setPrimary('notes') }
@@ -249,10 +248,10 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
       if (v.status !== 'idle' && !picked.current && !typing.current) setView('enhanced')
     }
     let version = 0
-    const off = window.yogurt.notes.onChange(v => { if (v.meetingId === id) { version++; setNotesReadFailed(false); show(v) } })
+    const off = window.panda.notes.onChange(v => { if (v.meetingId === id) { version++; setNotesReadFailed(false); show(v) } })
     const load = () => {
       const request = ++version
-      void window.yogurt.notes.get(id).then(v => { if (request === version) { setNotesReadFailed(false); show(v) } },
+      void window.panda.notes.get(id).then(v => { if (request === version) { setNotesReadFailed(false); show(v) } },
         () => { if (request === version) setNotesReadFailed(true) })
     }
     setNotesReadFailed(false); retryNotes.current = load; load()
@@ -315,7 +314,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
       setResumeQueued(false); setStarting(false); setResumeFailed(true); return
     }
     resuming.current = true
-    void window.yogurt.meetings.resume(id).then(result => {
+    void window.panda.meetings.resume(id).then(result => {
       if (!mounted.current) return
       if ('error' in result) setResumeFailed(true)
       else { requestFinish(false); setEditedHere(false) }
@@ -326,7 +325,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
   }, [id, resumeQueued, m])
 
   const [hasAudio,setHasAudio]=useState(false)
-  useEffect(()=>{let active=true;const load=()=>void window.yogurt.audio.tracks(id).then(tracks=>{if(active)setHasAudio(!!tracks.length)});load();const off=window.yogurt.meetings.onChange(load);return()=>{active=false;off()}},[id])
+  useEffect(()=>{let active=true;const load=()=>void window.panda.audio.tracks(id).then(tracks=>{if(active)setHasAudio(!!tracks.length)});load();const off=window.panda.meetings.onChange(load);return()=>{active=false;off()}},[id])
   const openedTranscription=useRef<string | undefined>(undefined)
   useLayoutEffect(() => {
     if (m?.id !== id) return
@@ -403,7 +402,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
     setStarting(true); setStartFailed(false)
     try {
       if (!await saveAll()) return
-      const result = await window.yogurt.meetings.startPrepared(id)
+      const result = await window.panda.meetings.startPrepared(id)
       setStartFailed('error' in result)
       if (!('error' in result)) { setPrimary('notes'); setView('mine') }
     } catch { setStartFailed(true) }
@@ -423,17 +422,17 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
   const writeAgain = async (note?: string) => {
     if (!await saveAll()) return
     setEditedHere(false)
-    void window.yogurt.notes.writeAgain(id, note)
+    void window.panda.notes.writeAgain(id, note)
   }
   const hasSummary = !!notes.enhanced?.trim()
   const runTranscript=async(again=false,spoken?:Spoken)=>{
     if(!await saveAll())return false
     try {
-      const started=await window.yogurt.transcript.run(id,again,spoken)
+      const started=await window.panda.transcript.run(id,again,spoken)
       if(started)setPrimary('transcript')
-      else if(spoken!==undefined)toasts.add({ type: 'error',title:t("Yogurt couldn't transcribe this file.")})
+      else if(spoken!==undefined)toasts.add({ type: 'error',title:t("Panda couldn't transcribe this file.")})
       return started
-    } catch {toasts.add({ type: 'error',title:t("Yogurt couldn't transcribe this file.")});return false}
+    } catch {toasts.add({ type: 'error',title:t("Panda couldn't transcribe this file.")});return false}
   }
   const transcriptReason = recording || m.stopSavePending ? t('Available after recording')
     : summaryLabel ?? (finishing ? t('Transcribing…') : !hasAudio ? t('Audio is unavailable.') : undefined)
@@ -465,8 +464,8 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
           state={displayedProcessing === 'summarizing' ? undefined : displayedProcessing}
           summary={displayedSummary?.label} waiting={displayedSummary?.hold ?? hold}
           arriving={statusArrived.current && !reducedMotion} leaving={!processing}
-          onStop={() => void (transcribing ? window.yogurt.transcript.stop(id) : window.yogurt.notes.stop(id)).catch(() => toasts.add({ type: 'error', title: t("Yogurt couldn't make that change. Try again.") }))} />}
-        <ShareMenu id={id} shown={shown} status={notes.status} summaryLabel={summaryLabel} hasEnhanced={hasSummary} hasNotes={!!notes.mine.trim()} hasTranscript={hasTranscript} trashed={trashed} beforeUse={saveAll} />
+          onStop={() => void (transcribing ? window.panda.transcript.stop(id) : window.panda.notes.stop(id)).catch(() => toasts.add({ type: 'error', title: t("Panda couldn't make that change. Try again.") }))} />}
+        <ShareMenu id={id} shown={shown} status={notes.status} summaryLabel={summaryLabel} hasEnhanced={hasSummary} hasNotes={!!notes.mine.trim()} hasTranscript={hasTranscript} beforeUse={saveAll} />
           <NoteMenu key={id} recordingActions={recording && !stoppedHere && !session?.recording ? { paused: !!m.paused, busy: pausing, pause: () => { void togglePause() }, stop: stopRecording } : undefined}
             transcription={{reason:transcriptReason,run:()=>void runTranscript(true)}} generation={generation} hasSummary={hasSummary} edited={notes.edited || editedHere} rewriteOpen={rewriteOpen} setRewriteOpen={setRewriteOpen}
             onWriteAgain={(note) => { if (!generation || generation.reason) return; pickPrimary('notes'); pick('enhanced'); void writeAgain(note) }} recording={recording} savePending={m.stopSavePending} trashed={trashed} onRename={() => setRenaming(true)} onDelete={() => { void saveAll().then((saved) => { if (!saved) return; if (trashed) setDeleting(true); else void moveToTrash(id, `/note/${id}`) }) }}
@@ -475,7 +474,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
       {headerResume ? <StartRecording testId="note-resume" primaryBusy={resumeBusy} primaryLabel={t('Resume recording')}
         primaryTitle={t('Resume recording in this note')} onPrimary={() => { void resumeRecording() }} />
         : m.state === 'prepared' && !trashed ? <PreparedRecording state={preCall} starting={starting} onStart={() => { void startPrepared() }}
-        onCancel={() => { void window.yogurt.preCall.cancel(id).then(() => toasts.add({ type: 'info', title: t('Recording won’t start automatically.'), data: { testId: 'pre-call-cancelled' } })).catch(() => toasts.add({ type: 'error', title: t("Yogurt couldn't make that change. Try again.") })) }} />
+        onCancel={() => { void window.panda.preCall.cancel(id).then(() => toasts.add({ type: 'info', title: t('Recording won’t start automatically.'), data: { testId: 'pre-call-cancelled' } })).catch(() => toasts.add({ type: 'error', title: t("Panda couldn't make that change. Try again.") })) }} />
         : <StartRecording newNote primaryBusy={starting} onResume={resumable && !m.stopSavePending ? () => void resumeRecording() : undefined} />}
       <div data-testid="note-state" data-state={m.state} data-paused={!!m.paused} className="note-layout relative flex min-w-0 flex-1 flex-col" data-tab-pointer={tabPointer}>
         <div ref={readingArea} className="note-reading-area">
@@ -492,7 +491,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
               <div data-testid="note-trashed" role="status" className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-card px-4 py-3 text-[13px] leading-relaxed">
                 <Trash2 size={16} aria-hidden="true" className="shrink-0 text-muted" />
                 <p className="min-w-48 flex-1">{t('This note is in the Trash.')}</p>
-                <button data-testid="note-restore" onClick={() => void window.yogurt.meetings.restore(id)} className="workspace-button"><RotateCcw size={13} aria-hidden="true" />{t('Restore')}</button>
+                <button data-testid="note-restore" onClick={() => void window.panda.meetings.restore(id)} className="workspace-button"><RotateCcw size={13} aria-hidden="true" />{t('Restore')}</button>
               </div>
             )}
 
@@ -519,7 +518,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
             </div>
             {transcriptWorking && <span id="note-transcript-phase" hidden>{hold ?? t('Transcribing…')}</span>}
             {hasEnhanced && (displayedProcessing || modelWaiting) && <span id="note-summary-phase" hidden>{displayedSummary?.description ?? summaryLabel ?? t('Transcribing…')}</span>}
-            {primary === 'transcript' && <div className="note-primary-tools">{!trashed && <SpokenMenu id={id} recording={recording} transcribe={spoken => runTranscript(true,spoken)} />}<div ref={setTranscriptToolbar} className="note-transcript-tools" /></div>}
+            {primary === 'transcript' && <div className="note-primary-tools">{!trashed && <SpokenMenu file={uploadSpoken(m)} reading={transcribing} id={id} recording={recording} transcribe={spoken => runTranscript(true,spoken)} />}<div ref={setTranscriptToolbar} className="note-transcript-tools" /></div>}
             <span data-testid="note-tab-indicator" className="note-tab-indicator" aria-hidden="true" />
           </div>
         </div>
@@ -548,10 +547,10 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
         <footer ref={setFloating} className="note-footer">
             {m.stopSavePending && (
               <InlineError testId="note-stop-unsaved" className="mt-5">
-                <span>{t("Recording stopped. Yogurt couldn't save when it ended. Keep Yogurt open.")}</span>
+                <span>{t("Recording stopped. Panda couldn't save when it ended. Keep Panda open.")}</span>
                 <button data-testid="note-stop-retry" disabled={retryingStop} className="workspace-button" onClick={() => {
                   setRetryingStop(true)
-                  void window.yogurt.meetings.retryStopSave(id).then((saved) => {
+                  void window.panda.meetings.retryStopSave(id).then((saved) => {
                     if (saved) transcriptButton.current?.focus({ preventScroll: true })
                   }).catch(() => {}).finally(() => setRetryingStop(false))
                 }}>{retryingStop ? t('Saving…') : t('Try again')}</button>
@@ -564,8 +563,8 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
                 <button data-testid="note-people-write-again" onClick={requestRewrite} className="workspace-button primary">{t('Regenerate summary')}</button>
               </div>
               <ActionTooltip><button type="button" className="ghost-btn workspace-icon shrink-0" aria-label={t('Close')} onClick={() => {
-                void window.yogurt.notes.dismissPeopleChange(id, attendeeMembership(m.attendees)).catch(() => {
-                  toasts.add({ type: 'error', title: t("Yogurt couldn't make that change. Try again.") })
+                void window.panda.notes.dismissPeopleChange(id, attendeeMembership(m.attendees)).catch(() => {
+                  toasts.add({ type: 'error', title: t("Panda couldn't make that change. Try again.") })
                 })
               }}><X size={14} aria-hidden="true" /></button></ActionTooltip>
             </div>
@@ -579,7 +578,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
           {saveStatus !== 'failed' && <p data-testid="note-save-status" data-state={saveStatus} role="status" className="sr-only">
             {saveStatus === 'saving' ? t('Saving…') : osWords({ mac: t('Saved on this Mac'), other: t('Saved on this computer') })}
           </p>}
-          {startFailed && <p role="alert" className="pointer-events-auto mx-auto mt-3 w-fit text-[13px] text-danger">{t("Yogurt couldn't start the notes.")}</p>}
+          {startFailed && <p role="alert" className="pointer-events-auto mx-auto mt-3 w-fit text-[13px] text-danger">{t("Panda couldn't start the notes.")}</p>}
           {resumeFailed && <p data-testid="note-resume-failed" role="alert" className="pointer-events-auto mx-auto mt-3 w-fit max-w-[calc(100%-32px)] text-[13px] text-danger">{t("Couldn't resume recording. Your existing note and audio are kept.")}</p>}
           {pauseFailed && recording && <p role="alert" className="pointer-events-auto mx-auto mt-3 w-fit text-[13px] text-danger">{pauseFailed === 'pause' ? t("Couldn't pause the recording.") : t("Couldn't resume the recording.")}</p>}
           {recording && recorder?.meetingId === id && <MicFeedback state={recorder.micState} paused={!!m.paused} />}
@@ -589,7 +588,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
         </footer>
       </div>
       {deleting && <DeleteNote id={id} title={m.title} onDone={() => setDeleting(false)} />}
-      {namingFolder && <FolderName onDone={(made) => { setNamingFolder(false); if (made) void window.yogurt.folders.add(made.id, id) }} />}
+      {namingFolder && <FolderName onDone={(made) => { setNamingFolder(false); if (made) void window.panda.folders.add(made.id, id) }} />}
     </div></LoadingContent>
   )
 }
@@ -615,10 +614,10 @@ export function Title({ meeting, editing, onEdit, pageUndo }: { meeting: Pick<Me
     saved.current = title
     writes.current.add(saved.current)
     const revision = ++request.current
-    void window.yogurt.meetings.rename(id, value).catch(() => {
+    void window.panda.meetings.rename(id, value).catch(() => {
       if (request.current !== revision) return
       writes.current.clear(); saved.current = acknowledged.current
-      toasts.add({ type: 'error', title: t("Yogurt couldn't make that change. Try again.") })
+      toasts.add({ type: 'error', title: t("Panda couldn't make that change. Try again.") })
     })
   }
   useEffect(() => pageUndo.register('title', {
@@ -687,7 +686,7 @@ export function Enhanced({ notes, presentation, setup, activity = summaryActivit
   if (presentation === 'failed') {
     return (
       <InlineError testId="note-enhanced-failed">
-        <span>{t("Yogurt couldn't generate this summary.")}{notes.error && <> {notes.error}</>}</span>
+        <span>{t("Panda couldn't generate this summary.")}{notes.error && <> {notes.error}</>}</span>
         <button onClick={onRetry} className="workspace-button">{t('Try again')}</button>
       </InlineError>
     )
@@ -703,7 +702,7 @@ export function Enhanced({ notes, presentation, setup, activity = summaryActivit
     {step && !started.current ? <SummaryWaiting step={step} /> :
       <div ref={surface} data-testid="note-enhanced" data-status={status} className={writing ? 'streaming' : ''}>
         {status === 'failed' && <InlineError testId="note-enhanced-rewrite-failed" className="mb-6">
-          <span>{t("Yogurt couldn't regenerate the summary, so your previous version is still shown.")}{notes.error && <> {notes.error}</>}</span>
+          <span>{t("Panda couldn't regenerate the summary, so your previous version is still shown.")}{notes.error && <> {notes.error}</>}</span>
           <button onClick={onRetry} className="workspace-button">{t('Try again')}</button>
         </InlineError>}
         <Editor pageUndo={pageUndo} focus={focus} testId="note-enhanced-editor" label={t('Summary')} className="enhanced" markdown={writing ? draft : notes.enhanced ?? ''} streaming={writing} editable={!writing && !disabled} onChange={onChange} onBlur={onBlur} />

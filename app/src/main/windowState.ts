@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { renameNow } from './heldFile'
 
 /**
  * The main window opens the size and place it was left at, so it never has to be resized on every start. A place no
@@ -25,7 +26,7 @@ export function saveWindowState(file: string, s: WindowState) {
     mkdirSync(dirname(file), { recursive: true })
     // written whole and swapped in, so a crash mid-write never leaves half a file
     writeFileSync(`${file}.tmp`, JSON.stringify(s))
-    renameSync(`${file}.tmp`, file)
+    renameNow(`${file}.tmp`, file)
   } catch (e) { console.warn('could not save the window size', e) }
 }
 

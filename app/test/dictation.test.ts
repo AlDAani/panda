@@ -13,7 +13,7 @@ import { logLine } from '../src/main/log'
 
 describe('custom words in a dictation', () => {
   it('spells a word as the person typed it, whatever case the model heard', () => {
-    expect(spellWords('send it to frigade and yogurt', ['Frigade'])).toBe('send it to Frigade and yogurt')
+    expect(spellWords('send it to falcony and panda', ['Falcony'])).toBe('send it to Falcony and panda')
   })
   it('joins a word the model heard as two', () => {
     expect(spellWords('ask the post hog team', ['PostHog'])).toBe('ask the PostHog team')
@@ -24,10 +24,10 @@ describe('custom words in a dictation', () => {
     expect(spellWords('an ai tool', ['AI'])).toBe('an AI tool')
   })
   it('takes a word heard one letter off as the person\'s own (long words only)', () => {
-    expect(spellWords('the post hoc dashboard, with frigate.', ['PostHog', 'Frigade'])).toBe('the PostHog dashboard, with Frigade.')
+    expect(spellWords('the post hoc dashboard, with falcone.', ['PostHog', 'Falcony'])).toBe('the PostHog dashboard, with Falcony.')
     // short words need every letter: "Sam" never becomes "Sal"
     expect(spellWords('ask sal', ['Sam'])).toBe('ask sal')
-    expect(spellWords('a big brigade', ['Frigade'])).toBe('a big brigade')
+    expect(spellWords('a big balcony', ['Falcony'])).toBe('a big balcony')
   })
   it('keeps the text when there are no words', () => {
     expect(spellWords('hello there', [])).toBe('hello there')
@@ -65,8 +65,8 @@ describe('a dictation', () => {
     views = []
     const d = {
       hasSpeech: vi.fn(o.hasSpeech ?? (async () => true)),
-      read: vi.fn(o.read ?? (async (s: Float32Array) => `heard ${Math.round(s.length / 16000)} s of frigade`)),
-      words: () => ['Frigade'],
+      read: vi.fn(o.read ?? (async (s: Float32Array) => `heard ${Math.round(s.length / 16000)} s of falcony`)),
+      words: () => ['Falcony'],
       type: vi.fn(async (_text: string, _signal: AbortSignal, beforePaste: () => void) => {
         beforePaste()
         return o.paste ? o.paste() : 'pasted' as const
@@ -132,8 +132,8 @@ describe('a dictation', () => {
     s.press()
     await vi.runAllTimersAsync()
     expect(d.stopListening).toHaveBeenCalled()
-    expect(d.type).toHaveBeenCalledWith('heard 3 s of Frigade', expect.any(AbortSignal), expect.any(Function))
-    expect(d.save).toHaveBeenCalledWith('heard 3 s of Frigade', 3000)
+    expect(d.type).toHaveBeenCalledWith('heard 3 s of Falcony', expect.any(AbortSignal), expect.any(Function))
+    expect(d.save).toHaveBeenCalledWith('heard 3 s of Falcony', 3000)
     expect(d.hide).toHaveBeenCalled()
   })
 
@@ -143,7 +143,7 @@ describe('a dictation', () => {
     await vi.advanceTimersByTimeAsync(HOLD_MS + 100)
     s.release()
     await vi.runAllTimersAsync()
-    expect(d.type).toHaveBeenCalledWith('heard 2 s of Frigade', expect.any(AbortSignal), expect.any(Function))
+    expect(d.type).toHaveBeenCalledWith('heard 2 s of Falcony', expect.any(AbortSignal), expect.any(Function))
   })
 
   it('acknowledges release before speech detection, reading or paste and never sounds again on delivery', async () => {
@@ -241,7 +241,7 @@ describe('a dictation', () => {
     s.press(); await vi.runAllTimersAsync()
     expect(d.read).toHaveBeenCalledOnce()
     expect(d.read.mock.calls[0][0].length).toBe(26 * 16000)
-    expect(d.type).toHaveBeenCalledWith('heard 26 s of Frigade', expect.any(AbortSignal), expect.any(Function))
+    expect(d.type).toHaveBeenCalledWith('heard 26 s of Falcony', expect.any(AbortSignal), expect.any(Function))
   })
 
   it('dismisses processing as soon as a fast final read lands', async () => {
@@ -443,7 +443,7 @@ describe('a dictation', () => {
     expect(d.save).toHaveBeenCalledWith('Yeah.', 2000)
   })
 
-  // Yogurt's own start beep reached the mic and lifted the meter as if the person had spoken (Eric, 12-07)
+  // Panda's own start beep reached the mic and lifted the meter as if the person had spoken
   it('shows it is loading while the speech model starts, then listening; it records all along', async () => {
     const { d } = make()
     let ready!: () => void
@@ -473,7 +473,7 @@ describe('a dictation', () => {
   })
 
   // the pill shows its bars while the sound plays, also on Windows, where the read doesn't take the sound out (12-09)
-  it.each([true, false])('the meter stays flat for as long as Yogurt\'s own start sound plays, and moves again right after it (the read takes it out: %s)', async removable => {
+  it.each([true, false])('the meter stays flat for as long as Panda\'s own start sound plays, and moves again right after it (the read takes it out: %s)', async removable => {
     const length = vi.spyOn(startCue, 'startCueMs').mockReturnValue(250)
     const remove = vi.spyOn(startCue, 'removeStartCue')
     try {
@@ -585,7 +585,7 @@ describe('a dictation', () => {
     await vi.advanceTimersByTimeAsync(0)
     if (result === 'secure') expect(d.save).not.toHaveBeenCalled()
     else {
-      expect(d.save).toHaveBeenCalledExactlyOnceWith('heard 1 s of Frigade', 1000)
+      expect(d.save).toHaveBeenCalledExactlyOnceWith('heard 1 s of Falcony', 1000)
       expect(d.type).toHaveBeenCalledBefore(d.save)
     }
     expect(d.hide).toHaveBeenCalledOnce()

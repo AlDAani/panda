@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { speedKey, validateCatalog, type Catalog, type Hardware } from '@yogurt/picker'
+import { speedKey, validateCatalog, type Catalog, type Hardware } from '@panda/picker'
 import bundled from '../../catalog/catalog.json'
 import licenses from '../../catalog/licenses.json'
 import { SetupController, type ParakeetDeps, type SetupDeps, type SpeedDeps, type SpeedResult } from '../src/main/setup'
@@ -36,14 +36,14 @@ const parakeet = (over: Partial<ParakeetDeps> = {}): ParakeetDeps => ({ off: () 
 
 /** a profile that already transcribes with these whisper models, as every install before Parakeet does */
 function profileWith(...names: string[]) {
-  const root = mkdtempSync(join(tmpdir(), 'yogurt-setup-pk-'))
+  const root = mkdtempSync(join(tmpdir(), 'panda-setup-pk-'))
   mkdirSync(join(root, 'asr'), { recursive: true })
   for (const n of names) { writeFileSync(join(root, 'asr', n), 'fake'); writeFileSync(join(root, 'asr', n + '.ok'), 'FAKE') }
   return root
 }
 
 function setup(over: Partial<SetupDeps> = {}, rec = recorder()) {
-  const root = over.modelsDir ?? mkdtempSync(join(tmpdir(), 'yogurt-setup-pk-'))
+  const root = over.modelsDir ?? mkdtempSync(join(tmpdir(), 'panda-setup-pk-'))
   const c = new SetupController({ getHardware: async () => mac, getCatalog: async () => catalog, modelsDir: root, download: rec.deps, sha256Override: 'FAKE', retryDelaysMs: [0, 0], parakeet: parakeet(), ...over })
   return { c, root, rec }
 }
@@ -131,20 +131,20 @@ describe('a new install', () => {
 
 describe('the kill switch', () => {
   it('with Parakeet off nothing of it is downloaded: turbo as before', async () => {
-    const { c, rec } = setup({ parakeet: parakeet({ off: () => 'YOGURT_ASR=whisper' }) })
+    const { c, rec } = setup({ parakeet: parakeet({ off: () => 'PANDA_ASR=whisper' }) })
     const log = vi.spyOn(console, 'info').mockImplementation(() => {})
     try {
       await c.start(); await c.idle()
       expect(rec.asked[0]).toBe(TURBO)
       expect(rec.asked).not.toContain(PARAKEET)
       expect(c.installed()!.parakeet).toBeUndefined()
-      expect(log.mock.calls.map((a) => a.join(' ')).join('\n')).toMatch(/ASR Parakeet is not used.*YOGURT_ASR=whisper/)
+      expect(log.mock.calls.map((a) => a.join(' ')).join('\n')).toMatch(/ASR Parakeet is not used.*PANDA_ASR=whisper/)
     } finally { log.mockRestore() }
   })
   it('switched off on an install that has Parakeet: its files stay, and whisper reads everything', async () => {
     const first = setup()
     await first.c.start(); await first.c.idle()
-    const off = setup({ modelsDir: first.root, parakeet: parakeet({ off: () => 'YOGURT_ASR=whisper' }) })
+    const off = setup({ modelsDir: first.root, parakeet: parakeet({ off: () => 'PANDA_ASR=whisper' }) })
     await off.c.start(); await off.c.idle()
     expect(off.c.installed()!.parakeet).toBeUndefined()
     expect(off.c.installed()!.asr).toContain(TURBO)
@@ -224,6 +224,13 @@ describe('Windows and Linux: Parakeet in the speed check', () => {
     expect(s.timed).toEqual(['whisper-small-q5_1'])
     expect(existsSync(join(root, 'asr', PARAKEET))).toBe(false)
     expect(s.stored()).toMatchObject({ model: 'whisper-small-q5_1', parakeet: 0.62 })
+  })
+  it('its file that can’t be deleted right now stops nothing', async () => {
+    const s = speed({ 'whisper-small-q5_1': 0.88 })
+    // a folder in its place can't be deleted as a file either
+    const { c } = setup({ getHardware: async () => cpuPc, speed: s.deps, parakeet: parakeet({ measure: async (path) => { rmSync(path); mkdirSync(path); return 0.62 } }) })
+    await c.start(); await c.idle()
+    expect(c.state.phase).toBe('ready'); expect(c.installed()!.parakeet).toBeUndefined(); expect(c.installed()!.asr).toContain(SMALL)
   })
   it('out of time counts as too slow', async () => {
     const s = speed({ 'whisper-small-q5_1': 2, 'whisper-base-q5_1': 0.4 })

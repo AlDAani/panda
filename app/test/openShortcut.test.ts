@@ -40,7 +40,7 @@ it('has no keys until the person picks some', () => {
   expect(saved()).not.toHaveProperty('openShortcut')
 })
 
-it('brings Yogurt forward from any app each press, and clearing it frees the keys', () => {
+it('brings Panda forward from any app each press, and clearing it frees the keys', () => {
   const { d, call, service, saved } = fixture()
   expect(call('set', 'CommandOrControl+Alt+Y')).toEqual({ available: true, shortcut: 'CommandOrControl+Alt+Y', taken: false })
   expect(saved().openShortcut).toBe('CommandOrControl+Alt+Y')

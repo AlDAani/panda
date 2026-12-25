@@ -85,13 +85,3 @@ export function citationCardPassage(source: LibrarySource, answerSentence: strin
       return { ...line, index, color: color === undefined ? undefined : SPEAKER_COLORS[color] }
     }), matchedLine }
 }
-
-/** Drop the most distant whole lines first; the matched line is never removed. */
-export function citationLineWindow(heights: number[], match: number): { start: number; end: number } {
-  let start = 0, end = heights.length, count = heights.reduce((a, b) => a + b, 0)
-  while (count > 6 && end - start > 1) {
-    if (match - start > end - 1 - match) count -= heights[start++]
-    else count -= heights[--end]
-  }
-  return { start, end }
-}

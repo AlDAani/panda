@@ -20,7 +20,7 @@ import { cutTurn, languageName, partBudget, reusable, summaryHead, summaryPrompt
 /**
  * The model and whisper together during a meeting: only on a Mac with room to spare (24 GB keeps the old way). Off a
  * Mac they would share the graphics card's own memory, which the notes model mostly fills: a long call then ran the
- * card flat out and could freeze the computer (#37).
+ * card flat out and could freeze the computer.
  */
 export const readAheadAllowed = (totalBytes: number, platform: string = process.platform): boolean => platform === 'darwin' && totalBytes >= 32 * 2 ** 30
 

@@ -11,7 +11,7 @@ import { createTranscriber } from '../src/main/asr/transcribe'
  * slow (answers after 800 ms).
  */
 function fakeBinary(loadMs = 0, modes: string[] = ['ok']) {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-ws-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-ws-'))
   const js = join(dir, 'ws.js')
   writeFileSync(join(dir, 'modes'), modes.join('\n'))
   writeFileSync(js, `
@@ -107,7 +107,7 @@ describe.skipIf(process.platform === 'win32')('whisper server', () => {
   })
 
   it('fails when the program exits before it answers', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'yogurt-ws-'))
+    const dir = mkdtempSync(join(tmpdir(), 'panda-ws-'))
     const bin = join(dir, 'whisper-server')
     writeFileSync(bin, '#!/bin/sh\nexit 3\n'); chmodSync(bin, 0o755)
     await expect(make(bin).url()).rejects.toThrow(/exited/)
@@ -127,8 +127,8 @@ describe.skipIf(process.platform === 'win32')('whisper server', () => {
     expect(args()).toContain('-ng')
   })
 
-  // #127: quitting killed a whisper-server still loading; that kill was taken for a graphics driver crash
-  it('killed by Yogurt while loading (quitting) is not a graphics card failure', async () => {
+  // quitting killed a whisper-server still loading; that kill was taken for a graphics driver crash
+  it('killed by Panda while loading (quitting) is not a graphics card failure', async () => {
     const bin = fakeBinary(1500)
     const args = () => JSON.parse(readFileSync(join(bin, '../args'), 'utf8')) as string[]
     const off = vi.fn()
@@ -146,7 +146,7 @@ describe.skipIf(process.platform === 'win32')('whisper server', () => {
     expect(args()).not.toContain('-ng')
   })
 
-  // #76: a GTX 1050 Ti under Vulkan loaded fine but never answered; three relaunches on the card, then empty transcripts
+  // a GTX 1050 Ti under Vulkan loaded fine but never answered; three relaunches on the card, then empty transcripts
   it('off a Mac, a server that hangs on the graphics card twice starts again without it, with its relaunches back', async () => {
     const bin = fakeBinary(0, ['wedge', 'wedge', 'ok'])
     const args = () => JSON.parse(readFileSync(join(bin, '../args'), 'utf8')) as string[]
@@ -164,7 +164,7 @@ describe.skipIf(process.platform === 'win32')('whisper server', () => {
     const third = await s.url()
     await expect(s.wedged(third)).resolves.toMatch(/^http/)
   })
-  // #92 (Adreno), #76 (Radeon RX 9070 XT): whisper loaded on the graphics card and answered every request with no words
+  // Adreno, Radeon RX 9070 XT: whisper loaded on the graphics card and answered every request with no words
   it('off a Mac, a server whose graphics card hears no words in a known clip starts again without it, before any meeting uses it', async () => {
     const bin = fakeBinary()
     const args = () => JSON.parse(readFileSync(join(bin, '../args'), 'utf8')) as string[]
@@ -220,7 +220,7 @@ describe.skipIf(process.platform === 'win32')('whisper server', () => {
     } finally { info.mockRestore() }
   })
 
-  it('says in the log which speech model it runs, and where (#107: a report could not tell)', async () => {
+  it('says in the log which speech model it runs, and where (a report could not tell)', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     try {
       await make(fakeBinary()).url()
@@ -312,7 +312,7 @@ describe.skipIf(process.platform === 'win32')('restart budget', () => {
   })
 })
 
-// #156: large-v3-turbo on an i5-10400F took 1.7 times the audio; every timeout spent a relaunch until transcription stopped
+// large-v3-turbo on an i5-10400F took 1.7 times the audio; every timeout spent a relaunch until transcription stopped
 describe.skipIf(process.platform === 'win32')('slow on the processor', () => {
   it('a request on the processor that runs out of time while the server answers is slow, not stuck: no relaunch', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -446,11 +446,11 @@ describe('pid file', () => {
     const killed: number[] = []
     return { killed, deps: { name: (pid: number) => names[pid] ?? null, kill: (pid: number) => { killed.push(pid) } } }
   }
-  const pidFile = () => join(mkdtempSync(join(tmpdir(), 'yogurt-pid-')), 'whisper-server.pid')
+  const pidFile = () => join(mkdtempSync(join(tmpdir(), 'panda-pid-')), 'whisper-server.pid')
 
   it('kills a left-over whisper-server and removes the file', () => {
     const f = pidFile(); writeFileSync(f, '4242')
-    const r = rig({ 4242: '/Applications/Yogurt.app/Contents/Resources/bin/whisper-server' })
+    const r = rig({ 4242: '/Applications/Panda.app/Contents/Resources/bin/whisper-server' })
     killStale(f, r.deps)
     expect(r.killed).toEqual([4242])
     expect(existsSync(f)).toBe(false)

@@ -2,9 +2,12 @@ import { language, t } from '../shared/i18n'
 import { dayLabel } from '../shared/dates'
 import { formatElapsed } from '../shared/wave'
 import { matchesEvent } from '../shared/calendarIdentity'
+import { say } from '../shared/say'
+import { modeLabel, modeNames, modeText } from '../shared/visibilityText'
+import type { Mode } from '../shared/visibility'
 import type { CalEvent } from './calendar'
 
-export type TrayItem = { id: 'status' | 'warning' | 'open' | 'new' | 'stop' | 'pause' | 'ask' | 'day' | 'next' | 'detail' | 'record' | 'join' | 'join-only' | 'copy-link' | 'open-calendar' | 'settings' | 'quit' | 'sep'; label: string; enabled: boolean; eventId?: string; accelerator?: string; submenu?: TrayItem[]; color?: string; toolTip?: string }
+export type TrayItem = { id: 'status' | 'warning' | 'open' | 'new' | 'stop' | 'pause' | 'ask' | 'day' | 'next' | 'detail' | 'record' | 'join' | 'join-only' | 'copy-link' | 'open-calendar' | 'settings' | 'visibility' | `mode-${Mode}` | 'visibility-settings' | 'check-updates' | 'quit' | 'sep'; label: string; enabled: boolean; eventId?: string; accelerator?: string; submenu?: TrayItem[]; color?: string; toolTip?: string; /** one of several, of which one is chosen */ checked?: boolean }
 
 const guests = (event: CalEvent) => !event.solo && event.attendees.some(person => !event.ownEmail || person.email?.toLowerCase() !== event.ownEmail.toLowerCase())
 const realMeeting = (event: CalEvent) => !!event.url?.trim() || guests(event)
@@ -81,7 +84,7 @@ function joinLabel(url: string): string {
     const host = new URL(url).hostname.toLowerCase()
     const providers: Record<string, string> = { 'zoom.us': 'Zoom', 'zoomgov.com': 'Zoom', 'meet.google.com': 'Google Meet',
       'teams.microsoft.com': 'Microsoft Teams', 'teams.live.com': 'Microsoft Teams', 'webex.com': 'Webex',
-      'whereby.com': 'Whereby', 'facetime.apple.com': 'FaceTime', 'discord.gg': 'Discord', 'around.co': 'Around', 'gotomeeting.com': 'GoTo Meeting' }
+      'whereby.com': 'Whereby', 'facetime.apple.com': 'FaceTime', 'discord.gg': 'Discord', 'around.co': 'Around', 'gotomeeting.com': 'GoTo Meeting', 'telemost.yandex.ru': 'Telemost', 'telemost.yandex.com': 'Telemost', 'telemost.360.yandex.ru': 'Telemost', 'ktalk.ru': 'Kontur Talk', 'jazz.sber.ru': 'SaluteJazz', 'salutejazz.ru': 'SaluteJazz', 'dion.vc': 'DION', 'mts-link.ru': 'MTS Link', 'meet.jit.si': 'Jitsi' }
     const domain = Object.keys(providers).find(domain => host === domain || host.endsWith('.' + domain))
     if (domain) return t('Join {provider} meeting', { provider: providers[domain] })
   } catch { /* Unknown links retain the generic join action. */ }
@@ -133,13 +136,26 @@ function eventDetails(event: CalEvent, recording: boolean, now: number, os: stri
   ]
 }
 
-/** Keep native and hidden-test menus identical; only the native icon is optional. */
-export function trayItems(active: { id?: string; eventId?: string | null; title: string; elapsedMs: number; paused?: boolean; fallingBehind?: boolean } | null, events: CalEvent[] | undefined = undefined, now = Date.now(), os = 'darwin', clock = formatTrayTime): TrayItem[] {
+/** The modes, least to most hidden, as in Settings. A Mac shows each one's text when the pointer rests on it. */
+function visibilityItem(mode: Mode, os: string): TrayItem {
+  const names = modeNames()
+  return { id: 'visibility', label: modeLabel(mode), enabled: true, submenu: [
+    ...(['off', 'soft', 'stealth'] as const).map((m): TrayItem => ({ id: `mode-${m}`, label: names[m], toolTip: modeText(m, os), enabled: true, checked: m === mode })),
+    { id: 'sep', label: '', enabled: true },
+    { id: 'visibility-settings', label: say('Visibility Settings…', 'Настройки видимости…'), enabled: true },
+  ] }
+}
+
+/**
+ * Keep native and hidden-test menus identical; only the native icon is optional.
+ * own: the mode, the keys that open Panda where they work, and whether updates are asked for here (off a Mac, which has them in its app menu)
+ */
+export function trayItems(active: { id?: string; eventId?: string | null; title: string; elapsedMs: number; paused?: boolean; fallingBehind?: boolean } | null, events: CalEvent[] | undefined = undefined, now = Date.now(), os = 'darwin', clock = formatTrayTime, own: { mode?: Mode; open?: string; updates?: boolean } = {}): TrayItem[] {
   const sep: TrayItem = { id: 'sep', label: '', enabled: true }
-  const open: TrayItem = { id: 'open', label: t('Open Yogurt'), enabled: true }
-  const ask: TrayItem = { id: 'ask', label: t('Ask Yogurt'), enabled: true }
+  const open: TrayItem = { id: 'open', label: t('Open Panda'), enabled: true, ...(own.open ? { accelerator: own.open } : {}) }
+  const ask: TrayItem = { id: 'ask', label: t('Ask Panda'), enabled: true }
   const settings: TrayItem = { id: 'settings', label: t('Settings…'), accelerator: os === 'darwin' ? 'Command+,' : 'Ctrl+,', enabled: true }
-  const quit: TrayItem = { id: 'quit', label: t('Quit Yogurt'), enabled: true }
+  const quit: TrayItem = { id: 'quit', label: t('Quit Panda'), enabled: true }
   const meeting: TrayItem[] = []
   const end = trayWindowEnd(now)
   const available = (events ?? []).filter(event => !event.allDay && !event.declined && event.end > now && event.start < end)
@@ -179,18 +195,19 @@ export function trayItems(active: { id?: string; eventId?: string | null; title:
   }
   const recording: TrayItem[] = active ? [
     { id: 'status', label: t('{title} · {time}', { title: active.paused ? t('Paused · {title}', { title: active.title }) : t('Recording · {title}', { title: active.title }), time: formatElapsed(active.elapsedMs) }), enabled: false },
-    ...(active.fallingBehind ? [{ id: 'warning' as const, label: t('Yogurt is falling behind. Some lines may be missing.'), enabled: false }] : []),
+    ...(active.fallingBehind ? [{ id: 'warning' as const, label: t('Panda is falling behind. Some lines may be missing.'), enabled: false }] : []),
     { id: 'pause', label: active.paused ? t('Resume recording') : t('Pause recording'), enabled: true },
     { id: 'stop', label: t('Stop recording'), enabled: true },
     sep,
   ] : []
   return [...recording, ...meeting, ...(!active ? [{ id: 'new' as const, label: t('New recording'), enabled: true }] : []),
-    ask, sep, open, settings, sep, quit]
+    ask, sep, open, ...(own.mode ? [visibilityItem(own.mode, os)] : []), settings,
+    ...(own.updates && os !== 'darwin' ? [{ id: 'check-updates' as const, label: say('Check for updates…', 'Проверить обновления…'), enabled: true }] : []), sep, quit]
 }
 
 /** macOS keeps elapsed recording time in the tooltip; the title shows the current calendar event's time left or Paused. */
 export function trayLook(os: string, active: { paused: boolean; eventId?: string | null } | null, elapsedMs: number, next?: CalEvent, now = Date.now(), clock = formatTrayTime, named = true): { icon: 'tray' | 'tray-titled' | 'tray-color' | 'tray-recording'; template: boolean; title: string | null; tooltip: string } {
-  const tooltip = active?.paused ? t('Recording paused') : active ? t('Yogurt is recording') : 'Yogurt'
+  const tooltip = active?.paused ? t('Recording paused') : active ? t('Panda is recording') : 'Panda'
   const title = trayTitle(active, next, now, clock, named)
   if (os === 'darwin') {
     // The titled template adds 1 pt between the mark and the native title.
@@ -198,7 +215,7 @@ export function trayLook(os: string, active: { paused: boolean; eventId?: string
   }
   const recording = active && !active.paused
   // Linux: a tooltip that changes every second makes Electron send the whole menu again each time, and GNOME redraws an
-  // open menu, so it blinked once a second while recording (#265). The recording icon already says it's recording.
+  // open menu, so it blinked once a second while recording. The recording icon already says it's recording.
   if (recording && os === 'linux') return { icon: 'tray-recording', template: false, title: null, tooltip }
   return { icon: recording ? 'tray-recording' : 'tray-color', template: false, title: null, tooltip: recording ? `● ${formatElapsed(elapsedMs)}` : title || tooltip }
 }

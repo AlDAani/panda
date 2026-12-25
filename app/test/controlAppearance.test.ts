@@ -4,7 +4,7 @@ import { expect, it } from 'vitest'
 const read = (file: string) => readFileSync(new URL(`../src/renderer/src/${file}`, import.meta.url), 'utf8')
 const css = read('styles.css'), workspace = read('workspace.css')
 
-it.each(['hover', 'active'])('keeps legacy neutral %s styles out of every purple recorder segment', state => {
+it.each(['hover', 'active'])('keeps legacy neutral %s styles out of every green recorder segment', state => {
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)].filter(([, selector, body]) => selector.includes('.note-recording-group[data-recording=true] .note-record-action:' + state) && /background:var\(--control-/.test(body))
   expect(rules).toHaveLength(1)
   expect(rules[0][1]).toContain(':not(:where(.workspace-recorder *))')
@@ -14,7 +14,7 @@ it.each(['hover', 'active'])('keeps legacy neutral %s styles out of every purple
 })
 
 it('shares the corner menu surface and rows across recorder and title-bar menus', () => {
-  for (const file of ['CornerMenu', 'StartRecording', 'MicMenu', 'SpokenMenu', 'NoteMenu', 'ShareMenu', 'ShareDialog']) {
+  for (const file of ['CornerMenu', 'StartRecording', 'MicMenu', 'SpokenMenu', 'NoteMenu', 'ShareMenu']) {
     expect(read(`components/${file}.tsx`), file).toContain('menu-entry workspace-menu')
   }
   expect(css).toMatch(/\.menu-entry:is\(\[role="menu"\],\.workspace-menu\) \{[^}]*border-radius:9px;padding:5px;[^}]*box-shadow:var\(--shadow\)/)

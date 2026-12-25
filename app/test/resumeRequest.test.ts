@@ -35,7 +35,7 @@ const motionMode = vi.hoisted(() => ({ reduced: true }))
 vi.mock('../src/renderer/src/motion', async original => ({ ...await original<typeof import('../src/renderer/src/motion')>(), useReducedMotion: () => motionMode.reduced }))
 let meeting: MeetingView, notes: NoteView
 const session = { view: null as WidgetView | null, recording: false, stopped: undefined as { id: string; pointer: boolean } | undefined,
-  stop: (id: string, pointer: boolean) => { window.yogurt.meetings.stop(id); session.stopped = { id, pointer }; session.recording = false; return true } }
+  stop: (id: string, pointer: boolean) => { window.panda.meetings.stop(id); session.stopped = { id, pointer }; session.recording = false; return true } }
 let meetingChanged: () => void, notesChanged: (notes: NoteView) => void
 const setPaused = vi.fn()
 const resume = vi.fn(), consumed = vi.fn(), title = vi.fn(), source = vi.fn()
@@ -81,7 +81,7 @@ beforeEach(() => {
     meeting = { ...meeting, paused: paused || undefined }; meetingChanged(); return true
   })
   stopSummary.mockResolvedValue(undefined); stopTranscription.mockResolvedValue(undefined)
-  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), matchMedia: () => ({ matches: true }), yogurt: {
+  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), matchMedia: () => ({ matches: true }), panda: {
     pageUndo: { setActive: vi.fn(), onCommand: () => vi.fn(), native: vi.fn() },
     meetings: { get: async () => meeting, onChange: (cb: typeof meetingChanged) => { meetingListeners.add(cb); return ()=>meetingListeners.delete(cb) }, resume, setPaused, stop: vi.fn() },
     notes: { stop: stopSummary, setMine: async (_id: string, _text: string, revision: number) => ({ revision, status: 'saved' }), get: async () => notes, onChange: (cb: typeof notesChanged) => { notesChanged = cb; return vi.fn() } },
@@ -98,7 +98,7 @@ it('confirms only an explicit successful automatic-recording cancellation with t
   meeting.state = 'prepared'; notes.status = 'idle'
   const toast = vi.spyOn(toasts, 'add').mockReturnValue('cancelled')
   let done!: () => void
-  vi.mocked(window.yogurt.preCall.cancel).mockImplementation(() => new Promise(resolve => { done = resolve }))
+  vi.mocked(window.panda.preCall.cancel).mockImplementation(() => new Promise(resolve => { done = resolve }))
   await render(); await render()
   ;(find(tree, 'PreparedRecording')!.props.onCancel as () => void)()
   expect(toast).not.toHaveBeenCalled()
@@ -110,7 +110,7 @@ it('confirms only an explicit successful automatic-recording cancellation with t
 it.each(['cancelled', 'changed', 'failed'] as const)('does not replay a toast or a details paragraph when opening a %s note', async phase => {
   meeting.state = 'prepared'; notes.status = 'idle'
   const toast = vi.spyOn(toasts, 'add').mockReturnValue('notice')
-  window.yogurt.preCall.state = async () => ({ meetingId: meeting.id, start: Date.now(), earlyStart: true, phase })
+  window.panda.preCall.state = async () => ({ meetingId: meeting.id, start: Date.now(), earlyStart: true, phase })
   await render(); await render()
   expect(toast).not.toHaveBeenCalled()
   expect(find(tree, 'PreCallStatus')).toBeUndefined()
@@ -120,11 +120,11 @@ it.each(['cancelled', 'changed', 'failed'] as const)('does not replay a toast or
 it('reports a rejected cancellation as a failed action without claiming recording was cancelled', async () => {
   meeting.state = 'prepared'; notes.status = 'idle'
   const toast = vi.spyOn(toasts, 'add').mockReturnValue('error')
-  vi.mocked(window.yogurt.preCall.cancel).mockRejectedValue(new Error('IPC unavailable'))
+  vi.mocked(window.panda.preCall.cancel).mockRejectedValue(new Error('IPC unavailable'))
   await render(); await render()
   ;(find(tree, 'PreparedRecording')!.props.onCancel as () => void)()
   await render(); await render()
-  expect(toast).toHaveBeenCalledExactlyOnceWith({ type: 'error', title: "Yogurt couldn't make that change. Try again." })
+  expect(toast).toHaveBeenCalledExactlyOnceWith({ type: 'error', title: "Panda couldn’t make that change. Try again." })
 })
 
 it('waits for the recording note to be visible before mounting the Ask dialog into it', async () => {
@@ -155,7 +155,7 @@ it('leaves the recorder in Workspace and has no page-local recording controls', 
 it.each([null, 'fixture-event'])('keeps prepared-note start in the toolbar and removes the inline mic (event=%s)', async eventId => {
   meeting = { ...meeting, state: 'prepared', eventId, endedAt: null }; notes.status = 'idle'
   const startPrepared = vi.fn(async () => ({ id: meeting.id }))
-  Object.assign(window.yogurt.meetings, { startPrepared })
+  Object.assign(window.panda.meetings, { startPrepared })
   await render(); await render()
   expect(find(tree, 'MicMenu')).toBeUndefined()
   const prepared = find(tree, 'PreparedRecording')!
@@ -239,7 +239,7 @@ it.each(['recording', 'paused', 'transcribing', 'summarizing', 'done'] as const)
   const live = phase === 'recording' || phase === 'paused'
   meeting = { ...meeting, state: live ? 'recording' : phase === 'done' ? 'done' : 'stopped', paused: phase === 'paused' || undefined }
   notes = { ...notes, status: live ? 'idle' : phase === 'done' ? 'done' : 'waiting', step: phase === 'transcribing' ? 'transcribing' : undefined, enhanced: phase === 'done' ? 'Summary.' : null }
-  window.yogurt.audio.tracks = async () => ['me']
+  window.panda.audio.tracks = async () => ['me']
   await render(); await render()
   ;(find(tree, 'note-transcript-toggle')!.props.onClick as (event: { detail: number }) => void)({ detail: 0 })
   await render()
@@ -595,11 +595,11 @@ it('waits for the first notes model but allows generation during an optional upg
   notes = { ...notes, status: 'done', enhanced: '## Plan' }; requested = undefined
   await render(); await render()
   setupChanged({ phase: 'ready', fraction: 1, notesDownloading: true }); await render()
-  expect(find(tree, NoteMenu)?.props.generation).toMatchObject({ reason: 'Waiting for Yogurt AI to download' })
+  expect(find(tree, NoteMenu)?.props.generation).toMatchObject({ reason: 'Waiting for Panda AI to download' })
   setupChanged({ phase: 'ready', fraction: 1, notesUpgradeDownloading: true }); await render()
   expect(find(tree, NoteMenu)?.props.generation).toMatchObject({ reason: undefined })
   setupChanged({ phase: 'ready', fraction: 1, notesError: 'Download failed' }); await render()
-  expect(find(tree, NoteMenu)?.props.generation).toMatchObject({ reason: 'Waiting for Yogurt AI to download' })
+  expect(find(tree, NoteMenu)?.props.generation).toMatchObject({ reason: 'Waiting for Panda AI to download' })
 })
 
 
@@ -728,7 +728,7 @@ it.each([
   meeting = { ...meeting, ...saved }
   notes = { ...notes, status, mine: 'Keep this decision.' }
   const writeAgain = vi.fn()
-  window.yogurt.notes.writeAgain = writeAgain
+  window.panda.notes.writeAgain = writeAgain
   await render(); await render()
   expect(find(tree, 'note-summary-tab')).toBeDefined()
   expect(find(tree, TranscriptionControl)).toBeUndefined()
@@ -783,7 +783,7 @@ it('disables Generate summary while the model is unavailable after Stop', async 
   meeting = { ...meeting, state: 'done' }
   notes = { ...notes, status: 'stopped', mine: 'Keep this decision.' }
   const writeAgain = vi.fn()
-  window.yogurt.notes.writeAgain = writeAgain
+  window.panda.notes.writeAgain = writeAgain
   await render(); await render()
   setupChanged({ phase: 'ready', fraction: 1, notesDownloading: true }); await render()
   const empty = find(tree, ManualSummary)!
@@ -808,7 +808,7 @@ it.each([false, true])('the note overflow offers recording controls only without
   expect((find(tree, NoteMenu)!.props.recordingActions as { paused: boolean }).paused).toBe(!paused)
   expect(resume).not.toHaveBeenCalled()
   actions.stop(false); await render()
-  expect(window.yogurt.meetings.stop).toHaveBeenCalledExactlyOnceWith(meeting.id)
+  expect(window.panda.meetings.stop).toHaveBeenCalledExactlyOnceWith(meeting.id)
   expect(find(tree, TranscriptionControl)).toBeDefined()
   expect(find(tree, 'note-resume')).toBeDefined()
   expect(find(tree, NoteMenu)!.props.recordingActions).toBeUndefined()
@@ -818,9 +818,9 @@ it('a meeting stopped while it was finished off shows no status, Continue transc
   meeting = { ...meeting, state: 'done', transcriptionPending: true, transcriptionState: 'stopped', summaryManual: true }
   notes = { ...notes, status: 'stopped', enhanced: null }; requested = undefined
   transcriptGet.mockResolvedValue([{ id: 1, meetingId: meeting.id, track: 'them', startMs: 0, endMs: 900, text: 'We ship Tuesday.', speaker: null }])
-  window.yogurt.audio.tracks = async () => ['me', 'them']
+  window.panda.audio.tracks = async () => ['me', 'them']
   const run = vi.fn(async () => true), writeAgain = vi.fn()
-  Object.assign(window.yogurt.transcript, { run }); window.yogurt.notes.writeAgain = writeAgain
+  Object.assign(window.panda.transcript, { run }); window.panda.notes.writeAgain = writeAgain
   await render(); await render()
   expect(find(tree, TranscriptionControl)).toBeUndefined()
   ;(find(tree, 'note-transcript-toggle')!.props.onClick as (event: { detail: number }) => void)({ detail: 0 })
@@ -858,7 +858,7 @@ it('a stopped note keeps active-session controls out of its overflow', async () 
 })
 
 it.each([
-  [{ notesDownloading: true, notesFraction: .4 }, 'model-download', 'Waiting for Yogurt AI to download'],
+  [{ notesDownloading: true, notesFraction: .4 }, 'model-download', 'Waiting for Panda AI to download'],
   [{ notesError: 'Offline' }, 'model-error', 'AI download stopped'],
 ] as const)('keeps summary status consistent while the model is unavailable (%j)', async (setup, activity, label) => {
   notes = { ...notes, status: 'waiting', step: 'loading', enhanced: 'Previous version' }

@@ -1,28 +1,28 @@
 import { ipcRenderer } from 'electron'
-import type { YogurtApi } from '../../shared/types'
+import type { PandaApi } from '../../shared/types'
 import type { AudioUploadStatus } from '../../shared/audioUpload'
 import { inspectAudioUpload } from './inspect'
 import { decodeAudioUpload } from './decode'
 import { AudioFileError } from './read'
 const inspections=new Map<string,{abort:AbortController;promise:Promise<number>}>()
 const decoding=new Map<string,AbortController>()
-export const audioUpload:YogurtApi['audioUpload']={
+export const audioUpload:PandaApi['audioUpload']={
   pick:()=>ipcRenderer.invoke('audio-upload:pick'),
   inspect(token){
     let task=inspections.get(token)
     if(!task){
       const abort=new AbortController()
-      const promise=ipcRenderer.invoke('audio-upload:info',token).then(file=>inspectAudioUpload({size:file.size,read:async(offset,length)=>new Uint8Array(await ipcRenderer.invoke('audio-upload:read',token,offset,length))},abort.signal))
+      const promise=ipcRenderer.invoke('audio-upload:info',token).then(file=>file.durationMs??inspectAudioUpload({size:file.size,read:async(offset,length)=>new Uint8Array(await ipcRenderer.invoke('audio-upload:read',token,offset,length))},abort.signal))
       task={abort,promise};inspections.set(token,task)
       void promise.catch(()=>{if(inspections.get(token)===task)inspections.delete(token)})
     }
     return task.promise
   },
-  async start(token,title,at){
+  async start(token,title,at,spoken){
     if(decoding.has(token))return
     const abort=new AbortController();decoding.set(token,abort)
     try{
-      const start=await ipcRenderer.invoke('audio-upload:start',token,title,at)
+      const start=await ipcRenderer.invoke('audio-upload:start',token,title,at,spoken)
       if(!start.decode)return
       await decodeAudioUpload({size:start.size,read:async(offset,length)=>new Uint8Array(await ipcRenderer.invoke('audio-upload:read',token,offset,length))},async(samples,fraction)=>{
         abort.signal.throwIfAborted()

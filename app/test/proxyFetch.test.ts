@@ -9,8 +9,8 @@ import { proxyAwareFetch, proxySwitches, usesProxy } from '../src/main/proxyFetc
 import { friendly } from '../src/main/setup'
 
 // Node's own fetch never looks at the system proxy, so behind Clash or v2rayN in "system proxy" mode the model
-// downloads went straight out and were cut (#199). Behind a proxy they go through the system's network instead.
-const dir = () => mkdtempSync(join(tmpdir(), 'yogurt-proxy-'))
+// downloads went straight out and were cut. Behind a proxy they go through the system's network instead.
+const dir = () => mkdtempSync(join(tmpdir(), 'panda-proxy-'))
 const ok = () => new Response('x')
 
 describe('usesProxy', () => {
@@ -184,7 +184,7 @@ describe('friendly', () => {
     expect(friendly(new Error('net::ERR_CONNECTION_RESET'))).toContain('Download interrupted')
   })
 
-  it('says the network is blocking it when the server refuses us, since trying again never helps (#233)', () => {
+  it('says the network is blocking it when the server refuses us, since trying again never helps', () => {
     for (const status of [401, 403, 407]) expect(friendly(new Error(`Download failed: HTTP ${status}`))).toContain('Your network is blocking the download')
     expect(friendly(new Error('Download failed: HTTP 503'))).toContain('Download interrupted')
   })

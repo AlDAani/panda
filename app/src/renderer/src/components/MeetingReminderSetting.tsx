@@ -1,10 +1,13 @@
+import { callStartsText } from '../../../shared/visibilityText'
+import type { Mode } from '../../../shared/visibility'
 import { useId } from 'react'
 import { t } from '../../../shared/i18n'
 import type { MeetingReminders } from '../../../shared/preCall'
 import type { CalendarStatus } from '../../../shared/types'
 import { SettingsInfo, SettingsLabel, SettingsSelect } from './SettingsKit'
 
-export function MeetingReminderSetting({ value, disabled, calendar, onChange, onConnect }: {
+export function MeetingReminderSetting({ value, disabled, calendar, onChange, onConnect, mode = 'off' }: {
+  mode?: Mode
   value: MeetingReminders
   disabled?: boolean
   calendar?: CalendarStatus
@@ -17,7 +20,7 @@ export function MeetingReminderSetting({ value, disabled, calendar, onChange, on
     <div className="settings-row-copy">
       <SettingsLabel htmlFor={id} className="settings-label">{t('Meeting reminders')}</SettingsLabel>
       {before ? <SettingsInfo id={`${id}-description`}>{t('Reminds you 3 minutes before, joins with one click and records automatically when the call starts.')}</SettingsInfo>
-        : <p id={`${id}-description`} className="settings-description">{value === 'off' ? t('Start and finish recordings yourself.') : t('Asks you to record when a call starts.')}</p>}
+        : <p id={`${id}-description`} className="settings-description">{value === 'off' ? t('Start and finish recordings yourself.') : callStartsText(mode)}</p>}
     </div>
     <SettingsSelect id={id} data-testid="detect-meetings" aria-describedby={`${id}-description`} value={value} disabled={disabled}
       onValueChange={value => onChange(value as MeetingReminders)} items={[

@@ -12,9 +12,9 @@ import { createHash } from 'node:crypto'
 const dirs: string[] = []
 const stores: Store[] = []
 function fresh() {
-  const d = mkdtempSync(join(tmpdir(), 'yogurt-library-'))
+  const d = mkdtempSync(join(tmpdir(), 'panda-library-'))
   dirs.push(d)
-  const s = openStore(join(d, 'yogurt.db'))
+  const s = openStore(join(d, 'panda.db'))
   stores.push(s)
   return { s, lib: new Library(s.db) }
 }
@@ -142,7 +142,6 @@ describe('what makes a meeting due for chunks again, looked at one meeting at a 
     ['a line is added', (r) => r.s.addSegments([line(r.a.id, 2000, 'Then fifteen')])],
     ['a line is deleted', (r) => r.s.deleteSegments([r.lines(r.a.id)[1].id])],
     ['an echo line is hidden', (r) => r.s.hideSegments([r.lines(r.a.id)[0].id])],
-    ['a hidden line is shown again', (r) => r.s.showSegments(r.a.id), (r) => r.s.hideSegments([r.lines(r.a.id)[0].id])],
     ['a line is reworded', (r) => { r.s.db.prepare('UPDATE segments SET text = ? WHERE id = ?').run('The price is thirty', r.lines(r.a.id)[0].id) }],
     ['a line gets its speaker', (r) => r.s.setSegmentSpeakers([{ id: r.lines(r.a.id)[1].id, speaker: 'Bo Park-Lindqvist' }])],
     ['a line loses its speaker', (r) => r.s.setSegmentSpeakers([{ id: r.lines(r.a.id)[1].id, speaker: null }])],

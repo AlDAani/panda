@@ -5,10 +5,9 @@ import type { AskStep } from './types'
 export const STEP_EVERY_MS = 7000
 
 export const THINKING_WORDS = [
-  msg('Stirring…'), msg('Swirling…'), msg('Culturing…'), msg('Churning…'),
-  msg('Whisking…'), msg('Folding in…'), msg('Blending…'), msg('Straining…'),
-  msg('Thickening…'), msg('Setting…'), msg('Chilling…'), msg('Spooning…'),
-  msg('Layering…'), msg('Topping…'), msg('Smoothing…'), msg('Fermenting…'),
+  msg('Stirring…'), msg('Swirling…'), msg('Churning…'), msg('Whisking…'),
+  msg('Folding in…'), msg('Blending…'), msg('Thickening…'), msg('Setting…'),
+  msg('Chilling…'), msg('Layering…'), msg('Topping…'), msg('Smoothing…'),
 ] as const
 
 /** Each bag uses every word once; its first word cannot repeat the previous bag's last. */

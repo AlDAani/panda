@@ -45,7 +45,7 @@ describe('meeting lifecycle', () => {
     expect(resumeMeeting(first.id, { part: 2, startMs: 2000 })?.transcriptionDeferred).toBe(false)
   })
 
-  // #127: a recording ended a second after it started, and nothing in main.log said what ended it
+  // a recording ended a second after it started, and nothing in main.log said what ended it
   it('restores just the removed attendee at their old position and ignores a repeated Undo', () => {
     const { id } = startMeeting({ title: '', event, app: null })
     const ann = event.attendees[0], bo = { name: 'Bo', email: null }
@@ -422,7 +422,7 @@ describe('meeting lifecycle', () => {
     renameMeeting(m.id, 'Therapy')
     const title = { title: 'Therapy', titleSource: 'user' }
     expect(linkEvent(m.id, event)).toMatchObject({ ...title, eventTitle: event.title, eventId: event.id })
-    expect(linkEvent(m.id, { ...event, id: 'busy', title: 'Eric Busy' })).toMatchObject({ ...title, eventTitle: 'Eric Busy', eventId: 'busy' })
+    expect(linkEvent(m.id, { ...event, id: 'busy', title: 'Owen Busy' })).toMatchObject({ ...title, eventTitle: 'Owen Busy', eventId: 'busy' })
     expect(unlinkEvent(m.id)).toMatchObject({ ...title, eventId: null })
     expect(store.meeting(m.id)).not.toHaveProperty('eventTitle')
   })
@@ -575,7 +575,7 @@ describe('a calendar event that moved', () => {
     refreshEventSnapshots([tue, nextWed, movedWed])
     expect(store.meeting(prepared.id)).toMatchObject({ eventId: wed.id, eventStartedAt: movedWed.start, eventEndedAt: movedWed.end })
     expect([tue, nextWed].some(e => matchesEvent(e, prepared.eventId))).toBe(false)
-    // a note linked by an earlier Yogurt after the move, by the moved occurrence's start
+    // a note linked by an earlier Panda after the move, by the moved occurrence's start
     expect(matchesEvent(movedWed, 'S1:2026-12-10T21:00:00Z')).toBe(true)
     const next = startMeeting({ title: nextWed.title, event: nextWed, app: null })
     expect(next.id).not.toBe(prepared.id)

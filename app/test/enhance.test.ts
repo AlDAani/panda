@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { existsSync } from 'node:fs'
-import { cleanTitle, enhance as enhanceWithPass, FOLLOW_UP_HEAD, withoutNextSteps, enhancePrompt, guessLanguage, languageName, noYouIn, peopleRule, peopleRuleFor, summaryPrompt, titlePrompt, transcriptHead, type Llm, markMine, splitForContext, tidyNotes, transcriptText } from '../src/main/notes/enhance'
+import { cleanTitle, enhance as enhanceWithPass, FOLLOW_UP_HEAD, withoutNextSteps, enhancePrompt, languageName, noYouIn, peopleRule, peopleRuleFor, summaryPrompt, titlePrompt, transcriptHead, type Llm, markMine, splitForContext, tidyNotes, transcriptText } from '../src/main/notes/enhance'
 import type { Segment } from '../src/main/store'
 import type { SummaryReading } from '../src/shared/types'
 import { REWRITE_NOTE_MAX } from '../src/shared/rewriteNote'
@@ -127,7 +127,7 @@ describe('enhancePrompt: notes that read like a good note-taker wrote them', () 
       expect(p).toMatch(/fewer sections/)
     }
   })
-  it('says what to call "Them" only when the transcript has lines from "Them" (#36: all lines named, yet "The other person" in the next steps)', () => {
+  it('says what to call "Them" only when the transcript has lines from "Them" (all lines named, yet "The other person" in the next steps)', () => {
     const named = enhancePrompt({ ...base, transcript: 'You: Hi Dana.\nDana Smith: Hello. I will send the sketch.' })
     expect(named).not.toContain('the other person')
     expect(named).not.toContain('"Them" is not a name')
@@ -147,7 +147,7 @@ describe('enhancePrompt: notes that read like a good note-taker wrote them', () 
     const voices = enhancePrompt({ ...base, transcript: 'Speaker 1: We ship Tuesday.\nSpeaker 2: Fine by me.' })
     expect(voices).toContain(rule)
     expect(voices).toContain('never guess which invited person it is')
-    // every line has a voice's label, none says Them: that sentence stays out (#36)
+    // every line has a voice's label, none says Them: that sentence stays out
     expect(voices).not.toContain('"Them" is not a name')
     expect(voices).toContain(peopleRuleFor(false, true))
     // both kinds of line, and notes written from parts or a count with no transcript yet
@@ -200,7 +200,7 @@ describe('meeting titles from the notes', () => {
     expect(p).toMatch(/70/)
   })
   it('cleanTitle: the first line, no quotes, label, heading marks or closing period; too long is cut at a word', () => {
-    expect(cleanTitle('"Testing Yogurt transcription accuracy with Dana."')).toBe('Testing Yogurt transcription accuracy with Dana')
+    expect(cleanTitle('"Testing Panda transcription accuracy with Dana."')).toBe('Testing Panda transcription accuracy with Dana')
     expect(cleanTitle('Title: **Pricing for schools**\nmore')).toBe('Pricing for schools')
     expect(cleanTitle('## Q3 roadmap review')).toBe('Q3 roadmap review')
     expect(cleanTitle('«Revisión de precios»')).toBe('Revisión de precios')
@@ -730,13 +730,6 @@ describe('fix round 1', () => {
   })
   it('markMine reads a typed line the same with its marker escaped', () => {
     expect(markMine('## Q\n- Which product do you use for ordering today', '2\\. "Which product do you use for ordering today?"')).toBe('## Q\n- <mine>Which product do you use for ordering today</mine>')
-  })
-  it('guessLanguage: the script, or the commonest little words', () => {
-    expect(guessLanguage('来週の予定はどうなっていますか', 'English')).toBe('Japanese')
-    expect(guessLanguage('¿Qué se decidió sobre el precio de la versión?', 'English')).toBe('Spanish')
-    expect(guessLanguage('Was wurde über den Preis und die Version entschieden?', 'English')).toBe('German')
-    expect(guessLanguage('What was decided about pricing?', 'Spanish')).toBe('English')
-    expect(guessLanguage('ok', 'French')).toBe('French')
   })
 })
 

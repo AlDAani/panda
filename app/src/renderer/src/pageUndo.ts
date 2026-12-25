@@ -70,7 +70,7 @@ export const editableFocus = () => !!document.activeElement?.closest('input, tex
 
 export function connectPageUndo(history: PageUndo) {
   let active = true
-  const publish = () => { if (active) window.yogurt.pageUndo.setActive(!editableFocus()) }
+  const publish = () => { if (active) window.panda.pageUndo.setActive(!editableFocus()) }
   const blur = () => queueMicrotask(publish)
   const key = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || event.altKey || !command(event) || editableFocus()) return
@@ -80,9 +80,9 @@ export function connectPageUndo(history: PageUndo) {
     event.preventDefault()
     history.run(direction)
   }
-  const off = window.yogurt.pageUndo.onCommand(direction => {
+  const off = window.panda.pageUndo.onCommand(direction => {
     // Focus can change while the menu's IPC message is in flight.
-    if (editableFocus()) window.yogurt.pageUndo.native(direction)
+    if (editableFocus()) window.panda.pageUndo.native(direction)
     else history.run(direction)
   })
   window.addEventListener('keydown', key)
@@ -90,7 +90,7 @@ export function connectPageUndo(history: PageUndo) {
   window.addEventListener('focusout', blur)
   publish()
   return () => {
-    active = false; off(); history.clear(); window.yogurt.pageUndo.setActive(false)
+    active = false; off(); history.clear(); window.panda.pageUndo.setActive(false)
     window.removeEventListener('keydown', key)
     window.removeEventListener('focusin', publish)
     window.removeEventListener('focusout', blur)

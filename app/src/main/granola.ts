@@ -79,7 +79,7 @@ type Note = {
   transcript?: Line[] | null
 }
 type Page = { hasMore: boolean; cursor: string | null }
-const invalid = () => new Refusal(t("Yogurt couldn't read Granola's response."))
+const invalid = () => new Refusal(t("Panda couldn't read Granola's response."))
 
 function fromNote(note: Note): Args {
   const start = note.calendar_event?.scheduled_start_time || note.created_at
@@ -168,7 +168,7 @@ export function granolaApi(key: string, request = fetch, wait: (ms: number) => P
   }, folders }
 
   /**
-   * Which folders each note is filed in, keyed by note id, as folder names. Yogurt's folders are flat, so a nested
+   * Which folders each note is filed in, keyed by note id, as folder names. Panda's folders are flat, so a nested
    * Granola folder becomes "Parent / Child". Listing a folder's notes includes its child folders' notes, so a note
    * counts as filed only in the deepest folders that hold it.
    */

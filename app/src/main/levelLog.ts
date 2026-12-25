@@ -1,6 +1,6 @@
 /**
  * Once a minute while recording, how loud each side got (levels are 0..1 over -60..0 dB), for main.log. A report of
- * "the call isn't recorded" (#35) then shows whether the call side heard anything at all, and nothing of what was said.
+ * "the call isn't recorded" then shows whether the call side heard anything at all, and nothing of what was said.
  */
 export function createLevelLog(everyMs = 60_000) {
   let since: number | undefined

@@ -1,12 +1,13 @@
 import { meterHeights } from './meterGeometry'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 test('one title-bar recorder and window-corner Ask stay usable at minimum size, with no footer bar', async () => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_BACKGROUND: '1', YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-header-')),
+    ...process.env, PANDA_BACKGROUND: '1', PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-header-')),
   } })
   try {
     const page = await app.firstWindow()
@@ -21,7 +22,7 @@ test('one title-bar recorder and window-corner Ask stay usable at minimum size, 
     await reminder.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(page.locator('.note-footer-bar')).toHaveCount(0)
     await expect(page.getByTestId('note-save-status')).toHaveAttribute('role', 'status')
-    await expect(page.locator('.note-footer').getByRole('status').filter({ hasText: 'Mic on in Yogurt' })).toHaveText('Mic on in Yogurt')
+    await expect(page.locator('.note-footer').getByRole('status').filter({ hasText: 'Mic on in Panda' })).toHaveText('Mic on in Panda')
     await expect(page.getByTestId('note-notes-tab')).toHaveAttribute('aria-selected', 'true')
     await page.getByTestId('note-transcript-toggle').click()
     const header = page.locator('.note-header'), recorder = page.getByTestId('rec-bar')
@@ -120,14 +121,14 @@ test('one title-bar recorder and window-corner Ask stay usable at minimum size, 
 
 test('Stop cannot double-click through either portal to Resume or a new recording', async () => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_BACKGROUND: '1', YOGURT_FAKE: '1', YOGURT_FAKE_LLM_MS: '120', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-recorder-swap-')),
+    ...process.env, PANDA_BACKGROUND: '1', PANDA_FAKE: '1', PANDA_FAKE_LLM_MS: '120', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-recorder-swap-')),
   } })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible()
     await page.getByTestId('new-note').click()
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
-    const id = (await page.evaluate(() => window.yogurt.nav.current())).slice('/note/'.length)
+    const id = (await page.evaluate(() => window.panda.nav.current())).slice('/note/'.length)
     // Only control the clock read by the swap guard; advancing all renderer timers also pumps
     // background polling and animation frames, which can exhaust the test's wall-clock budget.
     await page.evaluate(() => {
@@ -139,7 +140,7 @@ test('Stop cannot double-click through either portal to Resume or a new recordin
       await test.step(`Stop to ${target}`, async () => {
         // Going home starts the guard afresh. Stop must come after the page has changed: a page change that lands
         // after Stop would clear the guard the test is about to check.
-        if (target === 'new-note') { await page.evaluate(() => window.yogurt.nav.go('')); await expect(page.getByTestId('home')).toBeVisible() }
+        if (target === 'new-note') { await page.evaluate(() => window.panda.nav.go('')); await expect(page.getByTestId('home')).toBeVisible() }
         await expect(page.getByTestId('note-stop')).toBeVisible()
         await page.getByTestId('note-stop').dispatchEvent('click', { detail: 1 })
         await expect(page.getByTestId(target)).toBeVisible()
@@ -150,8 +151,8 @@ test('Stop cannot double-click through either portal to Resume or a new recordin
           expect(blocked).toBe(true)
           await expect(page.getByTestId('rec-bar')).toHaveCount(0)
         }
-        expect((await page.evaluate(id => window.yogurt.meetings.get(id), id))!.state).not.toBe('recording')
-        expect(await page.evaluate(() => window.yogurt.meetings.cards({ limit: 10 }))).toHaveLength(1)
+        expect((await page.evaluate(id => window.panda.meetings.get(id), id))!.state).not.toBe('recording')
+        expect(await page.evaluate(() => window.panda.meetings.cards({ limit: 10 }))).toHaveLength(1)
         await page.evaluate(() => { (window as unknown as { recorderClock: number }).recorderClock += 40 })
         if (target === 'note-resume') {
           await page.getByTestId(target).dispatchEvent('click', { detail: 1 })

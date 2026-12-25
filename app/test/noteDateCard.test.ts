@@ -27,7 +27,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); setLanguage('en') }
 const at = +new Date(2026, 10, 10, 12, 24)
 const meeting = { id: 'note', title: 'Planning', startedAt: at, durationMs: 420_000, eventId: null, attendees: [], state: 'done' } as unknown as Meeting
 function render(status?: CalendarStatus, { picking = false, linked = false, calendar = true, day = at, linking = false, loading = false, compact = false, keyboard = false, fitted = null as string | null, snapshot = {} as Partial<Meeting>, event = null as CalEvent | null, events = [] as CalEvent[], colors = {} as Record<string, string> } = {}) {
-  vi.stubGlobal('window', { yogurt: { capabilities: { calendar } }, matchMedia: () => ({ matches: false }) })
+  vi.stubGlobal('window', { panda: { capabilities: { calendar } }, matchMedia: () => ({ matches: false }) })
   state.index = 0; state.keyboard = keyboard; state.focusEffect = undefined
   const result = status ? { status, events: event ? [event, ...events.filter(e => e.id !== event.id)] : events } : undefined
   state.details = linked && result ? { result, colors } : undefined
@@ -38,7 +38,7 @@ function render(status?: CalendarStatus, { picking = false, linked = false, cale
 it.each([
   ['notDetermined', 'Calendar access is off', 'Connect calendar'],
   ['denied', 'Calendar access is off', 'Open System Settings'],
-  ['error', "Yogurt couldn't read your calendar", 'Try again'],
+  ['error', "Panda couldn’t read your calendar", 'Try again'],
 ] as const)('keeps date and duration with a normal recovery action for %s', (status, message, action) => {
   for (const picking of [false, true]) {
     const html = render(status, { picking })
@@ -55,7 +55,7 @@ it.each([
 it.each([null, 'event'])('shows the linked event date or the unlinked creation date in the sole picker trigger (event %s)', eventId => {
   state.values = []
   state.index = 0
-  vi.stubGlobal('window', { yogurt: { capabilities: { calendar: true } } })
+  vi.stubGlobal('window', { panda: { capabilities: { calendar: true } } })
   const nextDay = +new Date(2026, 10, 11, 12)
   state.details = undefined
   const m = { ...meeting, eventId, eventTitle: 'Launch planning', eventStartedAt: eventId ? nextDay : null }
@@ -118,7 +118,7 @@ it.each([1, 3])('shows title, time and calendar without guests for %i choices', 
   expect(html).not.toMatch(/Avery|avery@example.com/)
 })
 it('shows a choice on a one-event day and only the event details once linked', () => {
-  const event = { id: 'event', title: 'Eric Busy', start: at, end: at + 3_600_000, attendees: [], url: null }
+  const event = { id: 'event', title: 'Owen Busy', start: at, end: at + 3_600_000, attendees: [], url: null }
   const choose = render('granted', { events: [event] })
   expect(choose).not.toContain('No event linked')
   expect(choose).toContain('Select calendar event')
@@ -127,7 +127,7 @@ it('shows a choice on a one-event day and only the event details once linked', (
   for (const html of [choose, render('granted')]) expect(html).not.toContain('Only calendars enabled in Settings appear here.')
   const linked = render('granted', { linked: true, event, picking: true, snapshot: { title: 'Therapy' } })
   expect(linked).not.toMatch(/Linked event|data-icon="Check"/)
-  expect(linked).toContain('Eric Busy')
+  expect(linked).toContain('Owen Busy')
   expect(linked).toContain('Unlink calendar event')
   expect(linked).not.toContain('No event linked')
 })
@@ -148,7 +148,7 @@ it('uses existing short translations for every recovery and empty state in all 3
   expect(LOCALES).toHaveLength(32)
   for (const { id } of LOCALES) {
     setLanguage(id)
-    for (const key of ['Calendar access is off', "Yogurt couldn't read your calendar", 'Connect calendar', 'Open System Settings', 'Try again', 'No events', 'Select calendar event', 'Previous day', 'Next day']) {
+    for (const key of ['Calendar access is off', "Panda couldn't read your calendar", 'Connect calendar', 'Open System Settings', 'Try again', 'No events', 'Select calendar event', 'Previous day', 'Next day']) {
       expect(t(key)).toBeTruthy()
       expect(t(key)).not.toMatch(/[:：—\n]/)
       if (id !== 'en') expect(t(key)).not.toBe(key)
@@ -172,10 +172,10 @@ it('shows the selected date once with day buttons and no close button', () => {
 })
 it('heads the linked card with the event day and keeps navigation in the unlinked picker', () => {
   const start = +new Date(2026, 10, 11, 12)
-  const snapshot = { eventStartedAt: start, eventTitle: 'Eric Busy', eventCalendarName: 'Work' }
+  const snapshot = { eventStartedAt: start, eventTitle: 'Owen Busy', eventCalendarName: 'Work' }
   const html = render('granted', { linked: true, snapshot })
-  expect(html).toContain(`aria-label="Eric Busy, Wed, Nov 11, ${eventTimeRange(start, null)}"`)
-  expect(html).toMatch(/>Wednesday, November 11<\/h3>.*>Eric Busy<\/strong>.*>Work</)
+  expect(html).toContain(`aria-label="Owen Busy, Wed, Nov 11, ${eventTimeRange(start, null)}"`)
+  expect(html).toMatch(/>Wednesday, November 11<\/h3>.*>Owen Busy<\/strong>.*>Work</)
   expect(html).not.toContain('note-date-next')
   expect(html).not.toContain('note-date-previous')
   expect(html).toContain('note-date-events-toggle')

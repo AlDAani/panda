@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -18,7 +18,7 @@ const hook = (file: string, setDockVisible: (...args: any[]) => any, setTrayVisi
 }
 
 it('defaults to both and persists each choice as the existing two booleans', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-dock-pref-')); dirs.push(dir)
+  const dir = mkdtempSync(join(tmpdir(), 'panda-dock-pref-')); dirs.push(dir)
   const file = join(dir, 'settings.json')
   hook(file, vi.fn(), vi.fn())
   const get = () => handlers.get('settings:get')!()
@@ -40,6 +40,19 @@ it('defaults to both and persists each choice as the existing two booleans', () 
   expect(get().appVisibility).toBe('both')
 })
 
+it('a choice that can’t be saved is said to have failed, and the icons are as the saved one has them', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'panda-dock-pref-')); dirs.push(dir)
+  const file = join(dir, 'settings.json'), dock = vi.fn(), tray = vi.fn()
+  updateSettings(file, { showInDock: false }); hook(file, dock, tray)
+  // the file it writes first is a folder: as good as a full disk
+  mkdirSync(`${file}.tmp`)
+  expect(() => handlers.get('settings:visibility')!(null, 'dock')).toThrow()
+  expect(loadSettings(file)).toEqual({ showInDock: false }); expect(dock).toHaveBeenLastCalledWith(false); expect(tray).toHaveBeenLastCalledWith(true)
+  // nor does an icon move while the file can't be read: which mode is on is not known then
+  writeFileSync(file, '{'); dock.mockClear(); tray.mockClear()
+  expect(() => handlers.get('settings:visibility')!(null, 'both')).toThrow(/not saved/); expect(dock).not.toHaveBeenCalled(); expect(tray).not.toHaveBeenCalled()
+})
+
 it('allows Off with Dock only and Neither and preserves it across all Mac visibility choices', () => {
   const dir = mkdtempSync(join(tmpdir(), 'recording-dock-off-')); dirs.push(dir)
   const file = join(dir, 'settings.json')
@@ -59,7 +72,7 @@ it('allows Off with Dock only and Neither and preserves it across all Mac visibi
 })
 
 it('rejects invalid choices without persisting or touching either icon', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-dock-invalid-')); dirs.push(dir)
+  const dir = mkdtempSync(join(tmpdir(), 'panda-dock-invalid-')); dirs.push(dir)
   const file = join(dir, 'settings.json')
   updateSettings(file, { showInDock: false })
   const dock = vi.fn(), tray = vi.fn()
@@ -71,7 +84,7 @@ it('rejects invalid choices without persisting or touching either icon', () => {
 })
 
 it('shows the kept icon before hiding the other in all sixteen choice transitions', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-dock-transitions-')); dirs.push(dir)
+  const dir = mkdtempSync(join(tmpdir(), 'panda-dock-transitions-')); dirs.push(dir)
   const file = join(dir, 'settings.json')
   for (const initial of [[true, true], [true, false], [false, true], [false, false]]) {
     for (const [choice, expected, calls] of [
@@ -100,7 +113,7 @@ it('shows the kept icon before hiding the other in all sixteen choice transition
 })
 
 it('keeps the existing entry point and saved choice if showing its replacement fails', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-dock-failure-')); dirs.push(dir)
+  const dir = mkdtempSync(join(tmpdir(), 'panda-dock-failure-')); dirs.push(dir)
   const file = join(dir, 'settings.json')
   updateSettings(file, { showInMenuBar: false })
   const dock = vi.fn()
@@ -111,23 +124,24 @@ it('keeps the existing entry point and saved choice if showing its replacement f
 })
 
 it('keeps platform-specific IPCs separate, so the tray setter cannot bypass the Mac choice', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-dock-platform-')); dirs.push(dir)
+  const dir = mkdtempSync(join(tmpdir(), 'panda-dock-platform-')); dirs.push(dir)
   const file = join(dir, 'settings.json')
   updateSettings(file, { showInDock: false })
   const dock = vi.fn(), tray = vi.fn()
   hook(file, dock, tray)
   handlers.get('settings:menu-bar')!(null, false)
-  for (const os of ['win32', 'linux']) {
-    hook(file, dock, tray, os)
-    handlers.get('settings:visibility')!(null, 'dock')
-  }
+  hook(file, dock, tray, 'linux')
+  handlers.get('settings:visibility')!(null, 'dock')
+  // Windows has the Mac's choice, not Linux's switch
+  hook(file, dock, tray, 'win32')
+  handlers.get('settings:menu-bar')!(null, false)
   expect(loadSettings(file)).toEqual({ showInDock: false })
   expect(dock).not.toHaveBeenCalled()
   expect(tray).not.toHaveBeenCalled()
 })
 
 it('reads the saved booleans as they are: both off is Neither, kept through a restart', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-dock-legacy-')); dirs.push(dir)
+  const dir = mkdtempSync(join(tmpdir(), 'panda-dock-legacy-')); dirs.push(dir)
   const file = join(dir, 'settings.json')
   hook(file, vi.fn(), vi.fn())
   for (const [menuBar, dock, choice] of [
@@ -145,7 +159,7 @@ it('reads the saved booleans as they are: both off is Neither, kept through a re
 })
 
 it('Neither preserves Off and a chosen notch without restoring the pill', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-dock-neither-')); dirs.push(dir)
+  const dir = mkdtempSync(join(tmpdir(), 'panda-dock-neither-')); dirs.push(dir)
   const file = join(dir, 'settings.json')
   const changes: string[] = []
   const deps = hook(file, on => changes.push(`dock:${on}`), on => changes.push(`tray:${on}`))
@@ -261,4 +275,45 @@ it.each(['win32', 'linux'])('allows Off without a tray and falls back to Pill fo
   handlers.get('settings:recording-indicator')!(null, 'off')
   expect(prefs.read().recordingIndicator).toBe('off')
   expect(visibilityOf({ showInMenuBar: false, showRecordingPill: false }, 'darwin').recordingIndicator).toBe('off')
+})
+
+it.each(['darwin', 'win32'])('what the mode decides is not chosen here (%s): nothing in Full stealth, and in Soft hide only whether the other icon shows', os => {
+  const dir = mkdtempSync(join(tmpdir(), 'panda-dock-mode-')); dirs.push(dir)
+  const file = join(dir, 'settings.json'), dock = vi.fn(), tray = vi.fn(), told = vi.fn()
+  hookPreferences({ ...hook(file, dock, tray, os), visibilityChanged: told })
+  const get = () => handlers.get('settings:get')!(), set = (value: unknown) => handlers.get('settings:visibility')!(null, value)
+  // refused is not saved, and whoever asked hears so; what Windows never had is no choice at all
+  const refuse = (value: string) => { if (os === 'win32' && value === 'none') set(value); else expect(() => set(value), value).toThrow('not offered') }
+  // hiding without a mode is Soft hide, the default
+  for (const pandaVisibility of [undefined, 'soft'] as const) {
+    updateSettings(file, { welcomed: true, hideWhenSharing: true, showInDock: undefined, showInMenuBar: undefined, pandaVisibility } as object); dock.mockClear(); tray.mockClear(); told.mockClear()
+    const before = loadSettings(file)
+    for (const refused of ['dock', 'none']) { refuse(refused); expect(loadSettings(file)).toEqual(before) }
+    expect(dock).not.toHaveBeenCalled(); expect(tray).not.toHaveBeenCalled(); expect(told).not.toHaveBeenCalled()
+    set('menu-bar'); expect(loadSettings(file).showInDock).toBe(false); expect(dock).toHaveBeenLastCalledWith(false); expect(get()).toMatchObject({ appVisibility: 'menu-bar', mode: 'soft' }); expect(told).toHaveBeenCalledOnce()
+    set('both'); expect(loadSettings(file).showInDock).toBeUndefined(); expect(dock).toHaveBeenLastCalledWith(true); expect(get().appVisibility).toBe('both'); expect(told).toHaveBeenCalledTimes(2)
+  }
+  // the choice is kept through Full stealth, and counts again without a mode
+  set('menu-bar'); updateSettings(file, { pandaVisibility: 'stealth' } as object); dock.mockClear(); tray.mockClear(); told.mockClear()
+  const before = loadSettings(file)
+  for (const refused of ['both', 'menu-bar', 'dock', 'none']) { refuse(refused); expect(loadSettings(file)).toEqual(before) }
+  expect(dock).not.toHaveBeenCalled(); expect(tray).not.toHaveBeenCalled(); expect(told).not.toHaveBeenCalled(); expect(get()).toMatchObject({ appVisibility: 'menu-bar', mode: 'stealth' })
+  updateSettings(file, { pandaVisibility: 'off', hideWhenSharing: undefined } as object); expect(get()).toMatchObject({ appVisibility: 'menu-bar', mode: 'off' })
+  set('dock'); expect(get().appVisibility).toBe('dock')
+})
+
+it('Windows chooses between the taskbar and the notification area, and one of them stays', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'panda-taskbar-')); dirs.push(dir)
+  const file = join(dir, 'settings.json'), taskbar = vi.fn(), tray = vi.fn()
+  hook(file, taskbar, tray, 'win32')
+  const get = () => handlers.get('settings:get')!().appVisibility, set = (value: unknown) => handlers.get('settings:visibility')!(null, value)
+  expect(get()).toBe('both')
+  set('menu-bar'); expect(get()).toBe('menu-bar'); expect(taskbar).toHaveBeenLastCalledWith(false)
+  set('dock'); expect(get()).toBe('dock'); expect(taskbar).toHaveBeenLastCalledWith(true); expect(tray).toHaveBeenLastCalledWith(false)
+  // nothing would bring Panda back there
+  set('none'); expect(get()).toBe('dock')
+  // saved all the same (a profile from a Mac): the icon stays
+  updateSettings(file, { showInDock: false, showInMenuBar: false })
+  expect(visibilityOf(loadSettings(file), 'win32')).toMatchObject({ showInDock: false, showInMenuBar: true }); expect(get()).toBe('menu-bar')
+  expect(visibilityOf(loadSettings(file), 'darwin')).toMatchObject({ showInDock: false, showInMenuBar: false })
 })

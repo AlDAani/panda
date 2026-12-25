@@ -1,5 +1,7 @@
 import type { CalEvent } from './calendar'
 import { matchesEvent } from '../shared/calendarIdentity'
+import { discreet, hiddenWhenSharing } from './windows'
+import { CALL_OVER_MS } from './rules'
 import { callAppName, decide, type Prompt } from './detect'
 import type { Reading } from './detectSignals'
 import type { PreCallState } from '../shared/preCall'
@@ -151,8 +153,8 @@ export function createPreCall(d: {
       if (notice && (!reading.events.some(e => same(e, notice!.event)) || now >= Math.min(notice.event.end, notice.event.start + PRE_CALL_LATE_MS))) closeNotice()
       if (notice && call) closeNotice(call)
       // A joined call keeps today's offer; it does not get a second, pre-call reminder.
-      if (call || notice) return
-      const candidates = reading.events.filter(e => preCallEligible(e) && d.available(e) && now >= e.start - PRE_CALL_MS && now < e.start)
+      if (call || notice || hiddenWhenSharing()) return
+      const candidates = reading.events.filter(e => preCallEligible(e) && d.available(e) && now >= e.start - PRE_CALL_MS && now < Math.min(e.end, e.start + (discreet() ? CALL_OVER_MS : 0)))
         .sort((a, b) => a.start - b.start || a.id.localeCompare(b.id))
       if (!candidates.length) return
       const event = candidates[0]

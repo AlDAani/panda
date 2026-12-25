@@ -30,7 +30,7 @@ function rig(make: () => Canceller | null, maxWaitMs?: number, offsetMs?: () => 
 }
 
 describe('echo cancel: lining the tracks up', () => {
-  it('#181: with the mic track a steady 830 ms behind theirs, the reference is held back to just ahead of it', () => {
+  it('with the mic track a steady 830 ms behind theirs, the reference is held back to just ahead of it', () => {
     const f = fakeCanceller()
     let offset: number | undefined
     const r = rig(() => f.c, undefined, () => offset)
@@ -44,7 +44,7 @@ describe('echo cancel: lining the tracks up', () => {
     expect(after.length).toBe(200)
     expect(after.every((x) => x.mic - x.ref === 730)).toBe(true)
   })
-  it('#181: a room lag the canceller finds itself (under 300 ms) leaves the reference where it is', () => {
+  it('a room lag the canceller finds itself (under 300 ms) leaves the reference where it is', () => {
     const f = fakeCanceller()
     const r = rig(() => f.c, undefined, () => undefined)
     for (let ms = 0; ms < 2000; ms += 100) { r.aec.push('them', ms, timed(ms, 1600)); r.aec.push('me', ms, timed(ms, 1600)) }
@@ -183,7 +183,12 @@ function talk(sec: number, seed: number, gain: number) {
 const db = (x: Float32Array, from: number, to: number) => { let e = 0; for (let i = from * RATE; i < to * RATE; i++) e += x[i] * x[i]; return 10 * Math.log10(e / ((to - from) * RATE) + 1e-12) }
 
 describe('echo cancel: WebRTC AEC3', () => {
+  const faults = () => (['uncaughtException', 'unhandledRejection'] as const).map((name) => [...process.listeners(name as 'uncaughtException')])
+  const before = faults()
   beforeAll(async () => { await loadAec3() })
+
+  // its start-up code has listeners that throw every error again, and with one of them a held file ends Panda and the recording with it
+  it('leaves the errors of the app to the app', () => { expect(faults()).toEqual(before) })
 
   it('loads', () => { expect(aec3()).not.toBeNull() })
 
@@ -205,7 +210,7 @@ describe('echo cancel: WebRTC AEC3', () => {
     }
     const got = new Float32Array(mic.length)
     let at = 0
-    const aec = createEchoCancel({ make: aec3, out: (track, ms, samples) => { if (track === 'me') { got.set(samples, at); at += samples.length } } })
+    const aec = createEchoCancel({ make: aec3, out: (track, _ms, samples) => { if (track === 'me') { got.set(samples, at); at += samples.length } } })
     for (let i = 0; i < mic.length; i += 1600) { aec.push('them', i / 16, ref.subarray(i, i + 1600)); aec.push('me', i / 16, mic.subarray(i, i + 1600)) }
     aec.flush(); aec.close()
     expect(at).toBe(mic.length)

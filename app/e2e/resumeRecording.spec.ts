@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,7 +7,7 @@ import { join } from 'node:path'
 const main = join(import.meta.dirname, '../out/main/index.js')
 
 async function launch(profile: string, env: Record<string, string> = {}) {
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: profile, YOGURT_FAKE_LLM_MS: '1', ...env } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: profile, PANDA_FAKE_LLM_MS: '1', ...env } })
   app.context().setDefaultTimeout(5000)
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
@@ -51,13 +52,13 @@ async function checkSummaryStop(page: Page) {
 }
 
 test('Stop summarizing preserves a saved rewrite and the header button stays still on hover and focus', async () => {
-  const { app, page } = await launch(mkdtempSync(join(tmpdir(), 'yogurt-summary-stop-')), { YOGURT_FAKE_LLM_MS: '120' })
+  const { app, page } = await launch(mkdtempSync(join(tmpdir(), 'panda-summary-stop-')), { PANDA_FAKE_LLM_MS: '120' })
   try {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     const id = await app.evaluate(async () => (await (globalThis as unknown as { __fake__: { chatMeetings(): Promise<string[]> } }).__fake__.chatMeetings())[0])
-    await page.evaluate(id => window.yogurt.nav.go(`/note/${id}`), id)
+    await page.evaluate(id => window.panda.nav.go(`/note/${id}`), id)
     await page.getByTestId('note-summary-tab').click()
-    const before = await page.evaluate(id => window.yogurt.notes.get(id), id)
+    const before = await page.evaluate(id => window.panda.notes.get(id), id)
     await expect(page.getByTestId('note-resume')).toBeHidden()
     const headerPositions = () => page.locator('[data-testid="note-metadata"] button, [data-testid="share-button"]').evaluateAll(buttons =>
       buttons.map(button => { const { x, y } = button.getBoundingClientRect(); return [x, y] }))
@@ -66,12 +67,12 @@ test('Stop summarizing preserves a saved rewrite and the header button stays sti
     await expect(page.getByTestId('note-topbar')).toHaveCSS('transform', 'none')
     await expect(page.locator('#workspace-actions')).not.toHaveAttribute('data-label-swap')
     const positions = await headerPositions()
-    await page.evaluate(id => window.yogurt.notes.writeAgain(id), id)
+    await page.evaluate(id => window.panda.notes.writeAgain(id), id)
     const button = await checkSummaryStop(page)
     expect(await headerPositions()).toEqual(positions)
     await button.press('Enter')
-    await expect.poll(async () => (await page.evaluate(id => window.yogurt.notes.get(id), id)).status).toBe('stopped')
-    const after = await page.evaluate(id => window.yogurt.notes.get(id), id)
+    await expect.poll(async () => (await page.evaluate(id => window.panda.notes.get(id), id)).status).toBe('stopped')
+    const after = await page.evaluate(id => window.panda.notes.get(id), id)
     expect(after.enhanced).toBe(before.enhanced)
     expect(after.edited).toBe(before.edited)
     expect(after.mine).toBe(before.mine)
@@ -93,18 +94,20 @@ test('Stop summarizing preserves a saved rewrite and the header button stays sti
 
 test('a finished note resumes after reopening, preserves original data, confirms edited Summary, and appends audio', async () => {
   test.setTimeout(90_000)
-  const profile = mkdtempSync(join(tmpdir(), 'yogurt-resume-'))
+  const profile = mkdtempSync(join(tmpdir(), 'panda-resume-'))
   let { app, page } = await launch(profile)
   try {
+    // with a meeting in the calendar the recording would belong to it, and Resume stays until that meeting is over
+    await app.evaluate(() => (globalThis as unknown as { __fake__: { calendarEvents(events: unknown[]): void } }).__fake__.calendarEvents([]))
     await page.locator('#workspace-actions').getByRole('button', { name: 'Record', exact: true }).click()
-    const id = (await page.evaluate(() => window.yogurt.nav.current())).slice('/note/'.length)
-    await page.evaluate((id) => window.yogurt.meetings.rename(id, 'Resume safety fixture'), id)
+    const id = (await page.evaluate(() => window.panda.nav.current())).slice('/note/'.length)
+    await page.evaluate((id) => window.panda.meetings.rename(id, 'Resume safety fixture'), id)
     await page.getByTestId('note-notes-tab').click()
     await page.getByRole('textbox', { name: 'My notes', exact: true }).fill('Keep this original decision.')
-    await expect.poll(async () => (await page.evaluate((id) => window.yogurt.transcript.get(id), id)).length, { timeout: 20_000 }).toBeGreaterThan(0)
+    await expect.poll(async () => (await page.evaluate((id) => window.panda.transcript.get(id), id)).length, { timeout: 20_000 }).toBeGreaterThan(0)
     await page.getByTestId('note-stop').click()
-    await expect.poll(async () => (await page.evaluate((id) => window.yogurt.notes.get(id), id)).status).toBe('done')
-    const prior = await page.evaluate(async (id) => ({ meeting: await window.yogurt.meetings.get(id), notes: await window.yogurt.notes.get(id), transcript: await window.yogurt.transcript.get(id) }), id)
+    await expect.poll(async () => (await page.evaluate((id) => window.panda.notes.get(id), id)).status).toBe('done')
+    const prior = await page.evaluate(async (id) => ({ meeting: await window.panda.meetings.get(id), notes: await window.panda.notes.get(id), transcript: await window.panda.transcript.get(id) }), id)
     const dir = join(profile, 'meetings', id), originalAudio = readFileSync(join(dir, 'me.wav'))
     await app.close()
     ;({ app, page } = await launch(profile))
@@ -127,7 +130,7 @@ test('a finished note resumes after reopening, preserves original data, confirms
     await page.keyboard.press('Escape')
     await expect(choices).toBeFocused()
 
-    await expect.poll(() => page.evaluate(id => window.yogurt.notes.get(id).then(view => view.edited), id)).toBe(true)
+    await expect.poll(() => page.evaluate(id => window.panda.notes.get(id).then(view => view.edited), id)).toBe(true)
     await app.evaluate(() => (globalThis as unknown as { __fake__: { calendarEvents(events: unknown[]): void } }).__fake__.calendarEvents([]))
     await page.clock.setFixedTime(prior.meeting!.endedAt! + 10 * 60_000)
     await page.reload()
@@ -161,16 +164,16 @@ test('a finished note resumes after reopening, preserves original data, confirms
     writeFileSync(join(dir, 'me.1.wav'), 'unreadable fixture')
     await resumeFromMenu()
     await expect(page.getByTestId('note-resume-failed')).toBeVisible()
-    expect((await page.evaluate((id) => window.yogurt.meetings.get(id), id))?.state).toBe('done')
+    expect((await page.evaluate((id) => window.panda.meetings.get(id), id))?.state).toBe('done')
     expect(readFileSync(join(dir, 'me.wav'))).toEqual(originalAudio)
     unlinkSync(join(dir, 'part.1.json')); unlinkSync(join(dir, 'me.1.wav'))
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes('#'))!.setSize(720, 520))
     await resumeFromMenu()
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
     await expect(page.getByTestId('note-transcript-toggle')).toHaveAttribute('aria-selected', 'true')
-    expect(await page.evaluate((id) => window.yogurt.meetings.get(id), id)).toMatchObject({ id, startedAt: prior.meeting!.startedAt, title: prior.meeting!.title })
-    expect((await page.evaluate((id) => window.yogurt.notes.get(id), id)).mine).toBe(prior.notes.mine)
-    expect(await page.evaluate((id) => window.yogurt.transcript.get(id), id)).toEqual(prior.transcript)
+    expect(await page.evaluate((id) => window.panda.meetings.get(id), id)).toMatchObject({ id, startedAt: prior.meeting!.startedAt, title: prior.meeting!.title })
+    expect((await page.evaluate((id) => window.panda.notes.get(id), id)).mine).toBe(prior.notes.mine)
+    expect(await page.evaluate((id) => window.panda.transcript.get(id), id)).toEqual(prior.transcript)
     expect(readFileSync(join(dir, 'me.wav'))).toEqual(originalAudio)
     await page.getByTestId('note-notes-tab').click()
     await page.getByRole('textbox', { name: 'My notes', exact: true }).fill('Keep this original decision.\nAdd this resumed decision.')
@@ -179,8 +182,8 @@ test('a finished note resumes after reopening, preserves original data, confirms
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-paused', 'true')
     await page.getByTestId('note-pause').click()
     await page.getByTestId('note-stop').click()
-    await expect.poll(async () => (await page.evaluate((id) => window.yogurt.notes.get(id), id)).status, { timeout: 20_000 }).toBe('done')
-    const next = await page.evaluate(async (id) => ({ meeting: await window.yogurt.meetings.get(id), notes: await window.yogurt.notes.get(id), transcript: await window.yogurt.transcript.get(id) }), id)
+    await expect.poll(async () => (await page.evaluate((id) => window.panda.notes.get(id), id)).status, { timeout: 20_000 }).toBe('done')
+    const next = await page.evaluate(async (id) => ({ meeting: await window.panda.meetings.get(id), notes: await window.panda.notes.get(id), transcript: await window.panda.transcript.get(id) }), id)
     expect(next.meeting).toMatchObject({ id, startedAt: prior.meeting!.startedAt, title: prior.meeting!.title })
     expect(next.meeting!.durationMs).toBeGreaterThan(0)
     expect(next.notes.mine).toContain('Add this resumed decision.')
@@ -189,27 +192,27 @@ test('a finished note resumes after reopening, preserves original data, confirms
     const combined = readFileSync(join(dir, 'me.wav'))
     expect(combined.length).toBeGreaterThan(originalAudio.length)
     expect(combined.subarray(44, originalAudio.length)).toEqual(originalAudio.subarray(44))
-    expect(await page.evaluate(() => window.yogurt.meetings.cards({ limit: 10 }))).toHaveLength(1)
+    expect(await page.evaluate(() => window.panda.meetings.cards({ limit: 10 }))).toHaveLength(1)
   } finally { await app.close() }
 })
 
 test('the meeting status stops a summary and Resume cancels writing without losing the note', async () => {
-  const profile = mkdtempSync(join(tmpdir(), 'yogurt-resume-writing-'))
-  const { app, page } = await launch(profile, { YOGURT_FAKE_LLM_MS: '120' })
+  const profile = mkdtempSync(join(tmpdir(), 'panda-resume-writing-'))
+  const { app, page } = await launch(profile, { PANDA_FAKE_LLM_MS: '120' })
   try {
     await page.locator('#workspace-actions').getByRole('button', { name: 'Record', exact: true }).click()
-    const id = (await page.evaluate(() => window.yogurt.nav.current())).slice('/note/'.length)
+    const id = (await page.evaluate(() => window.panda.nav.current())).slice('/note/'.length)
     await page.getByTestId('note-notes-tab').click()
     await page.getByRole('textbox', { name: 'My notes', exact: true }).fill('First session manual note.')
     await page.waitForTimeout(800)
     await page.getByTestId('note-stop').click()
-    await expect.poll(async () => (await page.evaluate((id) => window.yogurt.notes.get(id), id)).status).toBe('writing')
+    await expect.poll(async () => (await page.evaluate((id) => window.panda.notes.get(id), id)).status).toBe('writing')
     await expect(page.getByTestId('note-resume')).toBeEnabled()
     await expect(page.getByTestId('note-resume')).toHaveAccessibleName('Resume recording')
     await page.mouse.move(0, 0)
     await expect(page.getByTestId('summary-stop').getByText('Summarizing', { exact: true })).toBeVisible()
     await page.getByTestId('nav-chat').click()
-    await page.evaluate((id) => window.yogurt.nav.go(`/note/${id}`), id)
+    await page.evaluate((id) => window.panda.nav.go(`/note/${id}`), id)
     await expect(page.getByTestId('note-resume')).toBeEnabled()
     const stop = await checkSummaryStop(page)
     await stop.click()
@@ -217,7 +220,7 @@ test('the meeting status stops a summary and Resume cancels writing without losi
     await page.getByTestId('note-summary-tab').click()
     const empty = page.getByTestId('summary-manual')
     await expect(empty.getByText('You can generate a summary when you are ready.', { exact: true })).toBeVisible()
-    expect((await page.evaluate(id => window.yogurt.notes.get(id), id)).enhanced).toBeNull()
+    expect((await page.evaluate(id => window.panda.notes.get(id), id)).enhanced).toBeNull()
     await empty.getByRole('button', { name: 'Generate summary', exact: true }).click()
     await expect(page.getByTestId('note-resume')).toHaveAccessibleName('Resume recording')
     await expect(page.getByTestId('summary-stop')).toHaveAccessibleName('Stop summarizing')
@@ -226,23 +229,23 @@ test('the meeting status stops a summary and Resume cancels writing without losi
     await expect(page.getByTestId('note-transcript-toggle')).toHaveAttribute('aria-selected', 'true')
     await page.getByTestId('note-notes-tab').click()
     await page.getByRole('textbox', { name: 'My notes', exact: true }).fill('Second session decision, with the first session retained.')
-    await app.evaluate(() => { process.env.YOGURT_FAKE_LLM_MS = '1' })
+    await app.evaluate(() => { process.env.PANDA_FAKE_LLM_MS = '1' })
     await page.waitForTimeout(800)
     await page.getByTestId('note-stop').click()
-    await expect.poll(async () => (await page.evaluate((id) => window.yogurt.notes.get(id), id)).status, { timeout: 20_000 }).toBe('done')
-    expect((await page.evaluate((id) => window.yogurt.notes.get(id), id)).enhanced).toContain('Second session decision')
-    expect(await page.evaluate(() => window.yogurt.meetings.cards({ limit: 10 }))).toHaveLength(1)
+    await expect.poll(async () => (await page.evaluate((id) => window.panda.notes.get(id), id)).status, { timeout: 20_000 }).toBe('done')
+    expect((await page.evaluate((id) => window.panda.notes.get(id), id)).enhanced).toContain('Second session decision')
+    expect(await page.evaluate(() => window.panda.meetings.cards({ limit: 10 }))).toHaveLength(1)
   } finally { await app.close() }
 })
 
 
 test('Resume stays separate from queued or writing summary status', async () => {
-  const { app, page } = await launch(mkdtempSync(join(tmpdir(), 'yogurt-summary-states-')))
+  const { app, page } = await launch(mkdtempSync(join(tmpdir(), 'panda-summary-states-')))
   try {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const id = await app.evaluate(() => (globalThis as unknown as { __fake__: { bigMeeting(n: number): string } }).__fake__.bigMeeting(10))
-    await page.evaluate((id) => window.yogurt.nav.go(`/note/${id}`), id)
-    const notes = await page.evaluate((id) => window.yogurt.notes.get(id), id)
+    await page.evaluate((id) => window.panda.nav.go(`/note/${id}`), id)
+    const notes = await page.evaluate((id) => window.panda.notes.get(id), id)
     for (const status of ['waiting', 'failed', 'writing', 'empty', 'stopped', 'done'] as const) {
       await app.evaluate(({ BrowserWindow }, view) => {
         BrowserWindow.getAllWindows().find((win) => !win.webContents.getURL().includes('#'))!.webContents.send('notes:changed', view)

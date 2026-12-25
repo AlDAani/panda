@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { acceleratorOf, DICTATION_SHORTCUTS, sameShortcut, shortcutLabel, soloShortcutFrom, systemShortcut, type DictationSettings } from '../../../shared/dictation'
+import { acceleratorOf, altGr, DICTATION_SHORTCUTS, sameShortcut, shortcutLabel, soloShortcutFrom, systemShortcut, type DictationSettings } from '../../../shared/dictation'
 import { t } from '../../../shared/i18n'
 import { Popover } from '@base-ui/react/popover'
 import { tx } from '../i18n'
@@ -7,15 +7,16 @@ import { toasts } from './TrashToast'
 import { Info } from './Icons'
 import { ShortcutKeys } from './ShortcutKeys'
 import { SettingsInfo, SettingsSelect, SettingsStatus } from './SettingsKit'
+import { settingsWords } from '../settingsWords'
 
-const mac = () => window.yogurt.platform === 'darwin'
+const mac = () => window.panda.os === 'darwin'
 type ShortcutState = Pick<DictationSettings, 'shortcut' | 'taken'> & Partial<Pick<DictationSettings, 'on' | 'canPaste' | 'fnStatus'>>
 
 function suspendShortcuts(on: boolean) {
-  window.yogurt.dictation.pick(on)
-  window.yogurt.micShortcut.pick(on)
-  window.yogurt.recordingShortcut.pick(on)
-  window.yogurt.openShortcut.pick(on)
+  window.panda.dictation.pick(on)
+  window.panda.micShortcut.pick(on)
+  window.panda.recordingShortcut.pick(on)
+  window.panda.openShortcut.pick(on)
 }
 
 export function ShortcutSetting({ kind, s, onChange, onRefresh, onboarding = false }: {
@@ -74,7 +75,7 @@ export function ShortcutSetting({ kind, s, onChange, onRefresh, onboarding = fal
   }, [cancel, onChange])
   useEffect(() => {
     if (!recording) return
-    const api = window.yogurt.dictation
+    const api = window.panda.dictation
     const off = dictation ? api.onFnPicked(valid => {
       if (!picking.current || saving.current) return
       if (valid) { draft.current = 'Fn'; setLiveKeys('Fn'); setInvalid(false) }
@@ -92,7 +93,7 @@ export function ShortcutSetting({ kind, s, onChange, onRefresh, onboarding = fal
     const check = () => {
       // Settings already refreshes permissions on focus. First run also needs to notice a grant.
       if (onboarding) onRefresh?.()
-      void window.yogurt.dictation.fnSystemAction().then(value => { if (current) setFnAction(value) })
+      void window.panda.dictation.fnSystemAction().then(value => { if (current) setFnAction(value) })
     }
     check()
     window.addEventListener('focus', check)
@@ -119,6 +120,7 @@ export function ShortcutSetting({ kind, s, onChange, onRefresh, onboarding = fal
     setLiveKeys(shortcutLabel(accel || mods.join('+') || (e.key === 'Fn' ? 'Fn' : e.key.toUpperCase()), mac()))
     setInvalid(false)
     if (accel && (kind === 'recording' || kind === 'open') && systemShortcut(accel, mac())) setInvalid(mods.length < 2 && !/^F\d+$/.test(e.code) ? 'modifier' : 'key')
+    else if (accel && altGr(accel, mac())) setInvalid('key')
     else if (accel) draft.current = accel
     else if (!['Control', 'Alt', 'Shift', 'Meta'].includes(e.key) && !(dictation && mac() && e.key === 'Fn')) setInvalid(/^(Key[A-Z]|Digit\d|Space)$/.test(e.code) ? 'modifier' : 'key')
   }
@@ -132,13 +134,13 @@ export function ShortcutSetting({ kind, s, onChange, onRefresh, onboarding = fal
   }
 
   const keys = shortcutLabel(s.shortcut, mac())
-  const presets = dictation ? DICTATION_SHORTCUTS[window.yogurt.platform] ?? [] : []
+  const presets = dictation ? DICTATION_SHORTCUTS[window.panda.os] ?? [] : []
   const preset = presets.find(value => sameShortcut(value, s.shortcut, mac()))
   const custom = !!s.shortcut && !preset
   const presetName = (value: string) => value === 'Fn' ? 'Fn' : value === 'RightOption' ? t('Right {key}', { key: 'Option' }) : value === 'RightCommand' ? t('Right {key}', { key: 'Command' }) : t('Default')
-  const label = dictation ? t('Shortcut') : kind === 'recording' ? t('Start or stop recording') : kind === 'open' ? t('Open Yogurt') : t('Mute microphone')
+  const label = dictation ? t('Shortcut') : kind === 'recording' ? t('Start or stop recording') : kind === 'open' ? t('Open Panda') : t('Mute microphone')
   const descriptions = {
-    normal: dictation ? t('Hold to talk, or tap to start and stop.') : kind === 'recording' ? t('A keyboard shortcut that works in any app.') : kind === 'open' ? t('Opens Yogurt’s window from any app.') : t('Works while recording, from any app.'),
+    normal: dictation ? t('Hold to talk, or tap to start and stop.') : kind === 'recording' ? t('A keyboard shortcut that works in any app.') : kind === 'open' ? t('Opens Panda’s window from any app.') : t('Works while recording, from any app.'),
     taken: t('This shortcut is already in use. Pick a different one.'),
     modifier: mac() ? t('Add one more modifier, like ⇧ or ⌥.') : t('Add one more modifier, like Shift or Alt.'),
     key: t('That key can’t be used. Try another shortcut.'),
@@ -153,8 +155,8 @@ export function ShortcutSetting({ kind, s, onChange, onRefresh, onboarding = fal
   const row = (
     <div className="settings-row">
       <div className="settings-row-copy">
-        <span id={`${prefix}-shortcut-label`} className="settings-label" data-settings-keywords={t('Keyboard shortcuts')}>{label}</span>
-        {kind === 'mic' && <SettingsInfo>{t('Works while recording, from any app. Choose keys your call app doesn’t use for mute; Yogurt receives them instead.')}</SettingsInfo>}
+        <span id={`${prefix}-shortcut-label`} className="settings-label" data-settings-keywords={`${settingsWords.shortcuts} ${t('Keyboard shortcuts')}`}>{label}</span>
+        {kind === 'mic' && <SettingsInfo>{t('Works while recording, from any app. Choose keys your call app doesn’t use for mute; Panda receives them instead.')}</SettingsInfo>}
         <div className="settings-shortcut-description">
           <p className="settings-description" id={`${prefix}-shortcut-hint`} data-testid={`${prefix}-shortcut-hint`} aria-hidden={taken}>{descriptions.normal}</p>
           <p className="settings-shortcut-error" id={`${prefix}-shortcut-error`} data-testid={`${prefix}-shortcut-error`} role="status" aria-live="polite" aria-atomic="true" aria-hidden={!taken}>{descriptions.taken}</p>
@@ -208,15 +210,15 @@ export function ShortcutSetting({ kind, s, onChange, onRefresh, onboarding = fal
         <div>
           {s.fnStatus === 'unavailable' && <p>{t('Fn is unavailable.')}</p>}
           {needsAccess && <p id="fn-accessibility-hint">
-            {tx('In {accessibility}, turn on Yogurt so it can detect Fn.', {
+            {tx('In {accessibility}, turn on Panda so it can detect Fn.', {
               accessibility: <button type="button" role="link" className="text-action no-drag" data-testid="dictation-accessibility-settings"
-                onClick={() => void window.yogurt.permissions.open('accessibility').then(onRefresh).catch(linkError)}>{t('Accessibility')}</button>,
+                onClick={() => void window.panda.permissions.open('accessibility').then(onRefresh).catch(linkError)}>{t('Accessibility')}</button>,
             })}
           </p>}
           {explainGlobe && <p id="globe-hint">
             {tx('In {settings}, set the Globe key to “Do Nothing”.', {
               settings: <button type="button" role="link" className="text-action no-drag" data-testid="dictation-keyboard-settings"
-                onClick={() => void window.yogurt.dictation.openKeyboardSettings().catch(linkError)}>{t('Keyboard settings')}</button>,
+                onClick={() => void window.panda.dictation.openKeyboardSettings().catch(linkError)}>{t('Keyboard settings')}</button>,
             })}
           </p>}
         </div>

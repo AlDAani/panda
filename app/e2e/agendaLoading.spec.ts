@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,17 +7,15 @@ import { seedAgendaAtNoon, selectUpcomingAgendaDay } from './agendaDate'
 
 test('agenda keeps cached days immediate, deduplicates pending reads and shows two quiet skeletons only for uncached days', async () => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-agenda-loading-')),
+    ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-agenda-loading-')),
   } })
   try {
     const page = await app.firstWindow()
     await seedAgendaAtNoon(app, page)
     await expect(page.getByTestId('event').filter({ hasText: 'Team standup' })).toBeVisible()
     await app.evaluate(({ ipcMain }) => {
-      const reads = { calls: [] as number[], comingUp: 0, pending: new Map<number, (value: unknown) => void>() }
+      const reads = { calls: [] as number[], pending: new Map<number, (value: unknown) => void>() }
       ;(globalThis as unknown as { agendaReads: typeof reads }).agendaReads = reads
-      ipcMain.removeHandler('calendar:coming-up')
-      ipcMain.handle('calendar:coming-up', () => { reads.comingUp++; return { status: 'granted', events: [] } })
       ipcMain.removeHandler('calendar:day')
       ipcMain.handle('calendar:day', (_e, at: number) => {
         reads.calls.push(at)
@@ -29,7 +28,6 @@ test('agenda keeps cached days immediate, deduplicates pending reads and shows t
     await expect(page.getByTestId('agenda-skeleton')).toHaveCount(2)
     await expect(page.getByTestId('event')).toHaveCount(0)
     expect(await page.getByTestId('agenda-skeleton').first().evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
-    expect(await app.evaluate(() => (globalThis as unknown as { agendaReads: { comingUp: number } }).agendaReads.comingUp)).toBe(0)
     await today.click()
     await expect(page.getByTestId('event').filter({ hasText: 'Team standup' })).toBeVisible()
     await expect(page.getByTestId('agenda-skeleton')).toHaveCount(0)
@@ -57,7 +55,7 @@ test('agenda keeps cached days immediate, deduplicates pending reads and shows t
 
 test('a granted response started before access was revoked cannot refill the calendar cache', async () => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-agenda-revoked-')),
+    ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-agenda-revoked-')),
   } })
   try {
     const page = await app.firstWindow()
@@ -91,7 +89,7 @@ test('a granted response started before access was revoked cannot refill the cal
 
 test('agenda uses each date once while preserving Today and Tomorrow labels', async () => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-agenda-date-')),
+    ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-agenda-date-')),
   } })
   try {
     const page = await app.firstWindow()
@@ -113,7 +111,7 @@ test('agenda uses each date once while preserving Today and Tomorrow labels', as
 
 test('the compact calendar distinguishes current and selected dates for keyboard and pointer in both themes', async () => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-agenda-states-')),
+    ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-agenda-states-')),
   } })
   try {
     const page = await app.firstWindow()
@@ -195,7 +193,7 @@ test('the compact calendar distinguishes current and selected dates for keyboard
 })
 
 test('a short agenda can scroll the header and the last event into view', async () => {
-  const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-agenda-width-')) } })
+  const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-agenda-width-')) } })
   try {
     const page = await app.firstWindow()
     await seedAgendaAtNoon(app, page)

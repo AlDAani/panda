@@ -3,17 +3,28 @@ import { FRAME, type Canceller } from './aec'
 
 /**
  * WebRTC's echo canceller (AEC3, the one Chrome, PulseAudio and PipeWire use), built for WebAssembly
- * (@ennuicastr/webrtcaec3.js, BSD; pinned in package.json, checked by the lockfile's hash). It runs inside Yogurt the
+ * (@ennuicastr/webrtcaec3.js, BSD; pinned in package.json, checked by the lockfile's hash). It runs inside Panda the
  * same way on Mac, Windows and Linux, on the 16 kHz audio going to whisper: about 2% of one core.
  * Loaded once (a few tens of ms); until then, or if it can't load, the mic goes to whisper as it is.
  */
 let mod: WebRtcAec3.WebRtcAec3 | null = null
 let loading: Promise<void> | undefined
 
-export function loadAec3(): Promise<void> {
-  loading ??= WebRtcAec3().then((m) => { mod = m }, (e) => { console.error('ASR the echo canceller could not load: the mic is transcribed as it is', e) })
-  return loading
+/**
+ * The library's start-up code listens for the errors of the whole program and throws them once more, and with that a
+ * single one ends Panda, in the middle of a recording too. index.ts only logs them: its listeners stay, those go.
+ */
+const FAULTS = ['uncaughtException', 'unhandledRejection'] as const
+function keepFaultListeners() {
+  const own = FAULTS.map((name) => new Set<unknown>(process.listeners(name as 'uncaughtException')))
+  return () => FAULTS.forEach((name, i) => { for (const l of process.listeners(name as 'uncaughtException')) if (!own[i].has(l)) process.off(name, l) })
 }
+
+async function load() {
+  const restore = keepFaultListeners()
+  await WebRtcAec3().then((m) => { mod = m }, (e) => { console.error('ASR the echo canceller could not load: the mic is transcribed as it is', e) }).finally(restore)
+}
+export const loadAec3 = (): Promise<void> => (loading ??= load())
 
 /** a canceller for one meeting, or null before it has loaded */
 export function aec3(): Canceller | null {

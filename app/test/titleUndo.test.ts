@@ -45,7 +45,7 @@ beforeEach(() => {
   page = new PageUndo(); title = 'Planning'; editing = false; nativeValues = [title]; nativeIndex = 0
   meeting = { id: 'fictional-note', title }
   node.select.mockImplementation(() => { node.selectionStart = 0; node.selectionEnd = node.value.length })
-  vi.stubGlobal('window', { yogurt: { meetings: { rename } } })
+  vi.stubGlobal('window', { panda: { meetings: { rename } } })
   // Native editing is a platform boundary; this fixture exercises the real title handlers around it.
   vi.stubGlobal('document', { execCommand: vi.fn((direction: 'undo' | 'redo') => {
     const next = nativeIndex + (direction === 'undo' ? -1 : 1)

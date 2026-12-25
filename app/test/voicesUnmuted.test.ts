@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { namesByUnmuted, unmutedPoints, type UnmutedPoint } from '../src/main/voices/unmuted'
 
-// #230: Zoom 7.2.5 never marks who is talking. In a big call several people stay unmuted, so no single moment names
+// Zoom 7.2.5 never marks who is talking. In a big call several people stay unmuted, so no single moment names
 // anyone, but over a whole meeting each voice speaks while its own person is unmuted, and that person unmutes far
 // more then than they usually are.
 const S = 1000
@@ -51,7 +51,7 @@ it('needs enough of a voice to go on, and ignores time the app could not be read
   expect(unread.size).toBe(0)
 })
 
-it('keeps only the moments who is unmuted changes, without the person using Yogurt', () => {
+it('keeps only the moments who is unmuted changes, without the person using Panda', () => {
   const samples = [
     { ms: 0, unmuted: ['Me', 'Ana'], me: 'Me' }, { ms: 400, unmuted: ['Ana', 'Me'], me: 'Me' },
     { ms: 800, unmuted: [], me: 'Me' }, { ms: 1200, ok: false, unmuted: [], me: null },

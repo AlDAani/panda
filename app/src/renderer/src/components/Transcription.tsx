@@ -39,7 +39,7 @@ export type TranscriptNotice =
 export function transcriptionNotice(state: TranscriptionState | null | undefined, run: () => void, disabled: boolean): TranscriptNotice | undefined {
   if (state === 'waiting-model' || state === 'waiting-recording') return { kind: 'waiting', state }
   // only where the person has to act: with no job state the live transcript is still being finished, or a cut-off one
-  // is picked up again at launch, so Yogurt is on it
+  // is picked up again at launch, so Panda is on it
   if (state === 'manual' || state === 'stopped' || state === 'error') return { kind: 'transcribe', state, run, disabled }
 }
 
@@ -53,10 +53,10 @@ export function noteTranscriptNotice(m: { transcriptionState?: TranscriptionStat
 }
 
 export function TranscriptionNotice({ notice, centered, hasLines }: { notice: TranscriptNotice; centered: boolean; hasLines: boolean }) {
-  if (notice.kind === 'manual-call' || notice.kind === 'after-call' || notice.kind === 'waiting') return <p role="status" className={centered ? undefined : 'transcription-notice text-xs text-muted'}>{notice.kind === 'manual-call' ? t('You can transcribe this call when you are ready.') : notice.kind === 'after-call' ? t('Yogurt will transcribe this call after you stop recording.') : transcriptionLabel(notice.state)}</p>
+  if (notice.kind === 'manual-call' || notice.kind === 'after-call' || notice.kind === 'waiting') return <p role="status" className={centered ? undefined : 'transcription-notice text-xs text-muted'}>{notice.kind === 'manual-call' ? t('You can transcribe this call when you are ready.') : notice.kind === 'after-call' ? t('Panda will transcribe this call after you stop recording.') : transcriptionLabel(notice.state)}</p>
 
   const upload = notice.kind === 'upload'
-  const message = upload ? t("Yogurt couldn't read this audio file.") : transcriptionLabel(notice.state)
+  const message = upload ? t("Panda couldn't read this audio file.") : transcriptionLabel(notice.state)
   const label = upload ? t('Upload a file') : notice.state === 'error' ? t('Try again') : notice.state === 'stopped' && hasLines ? t('Continue transcription') : t('Transcribe')
   return <div data-testid={upload ? 'upload-preparation-failed' : 'transcription-notice'} data-state={upload ? 'failed' : undefined} role={upload ? 'alert' : undefined}
     className="inline-error transcription-notice">

@@ -26,9 +26,9 @@ const meaning = (t: string) => /pric|cost|dollar|money|cheap|expensive/i.test(t.
   : /launch|live|release|ship/i.test(t.replace(/^.*\| (?:query|text): /, '')) ? [0, 1, 0] : [0, 0, 1]
 
 async function rig(o: { embeds?: boolean } = {}) {
-  const d = mkdtempSync(join(tmpdir(), 'yogurt-retrieve-'))
+  const d = mkdtempSync(join(tmpdir(), 'panda-retrieve-'))
   dirs.push(d)
-  const store = openStore(join(d, 'yogurt.db'))
+  const store = openStore(join(d, 'panda.db'))
   stores.push(store)
   const library = new Library(store.db)
   const embedder = createEmbedder({ engine: { embed: async (_p, texts) => texts.map(meaning), unloadEmbed: async () => {} }, modelPath: () => (o.embeds === false ? undefined : '/m/e.gguf'), id: 'test', dims: 3 })
@@ -163,9 +163,9 @@ describe('gathering across meetings', () => {
 
 describe('speed', () => {
   it('a library of a thousand meeting hours is searched in under 200 ms', async () => {
-    const d = mkdtempSync(join(tmpdir(), 'yogurt-retrieve-'))
+    const d = mkdtempSync(join(tmpdir(), 'panda-retrieve-'))
     dirs.push(d)
-    const store = openStore(join(d, 'yogurt.db'))
+    const store = openStore(join(d, 'panda.db'))
     stores.push(store)
     // seeding commits ~3000 times; a sync per commit takes over a minute on GitHub's Windows runners
     store.db.exec('PRAGMA synchronous = OFF')
@@ -190,9 +190,8 @@ describe('speed', () => {
     // the best of seven: other test files share the CPU, and a busy runner took 218 ms on all of three tries
     let best = Infinity, got = await ask()
     for (let i = 0; i < 7; i++) { const t0 = performance.now(); got = await ask(); best = Math.min(best, performance.now() - t0) }
-    // GitHub's Windows runners are about twice as slow as a Mac or Linux runner at this, and noisier.
-    // Any shared CI runner gets the wider limit: a busy Mac one took 204 ms and stopped a release build.
-    expect(best).toBeLessThan(process.platform === 'win32' || process.env.CI ? 400 : 200)
+    // Windows was about twice as slow at this, and noisier
+    expect(best).toBeLessThan(process.platform === 'win32' ? 400 : 200)
     expect(got.items).toHaveLength(12)
   }, 60_000)
 })

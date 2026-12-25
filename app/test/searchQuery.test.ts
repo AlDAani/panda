@@ -161,3 +161,11 @@ describe('light typo tolerance', () => {
     expect(oneEdit('stnadup', 'standup')).toBe(false)
   })
 })
+
+it('"now" is a moment and no day, in every language that says it', () => {
+  for (const [language, query, text] of [['en', 'check now', 'check now'], ['en', 'right now', 'right now'], ['ru', 'проверить сейчас', 'проверить сейчас'], ['de', 'jetzt prüfen', 'jetzt prüfen'], ['es', 'ahora', 'ahora']]) {
+    expect(parseSearchQuery(query, { now, locale: 'en-US', language }), query).toMatchObject({ text, date: undefined, jumpAt: undefined })
+  }
+  // a day beside it is still one
+  expect(parseSearchQuery('now or yesterday', { now, locale: 'en-US', language: 'en' }).date).toEqual({ start: new Date(2026, 10, 11).getTime(), end: new Date(2026, 10, 12).getTime() })
+})

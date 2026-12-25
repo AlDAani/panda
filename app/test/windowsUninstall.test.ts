@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-// #126: an update runs the old version's uninstaller first. When it crashed (0xC0000374), electron-builder's installer
+// An update runs the old version's uninstaller first. When it crashed (0xC0000374), electron-builder's installer
 // stopped with "Failed to uninstall old application files" and the person had to download the installer by hand.
 // The new installer writes every file it needs over the old ones, so it notes the failure and carries on.
 const builder = readFileSync(join(__dirname, '../electron-builder.yml'), 'utf8').replaceAll('\r\n', '\n')
-const nsis = builder.slice(builder.indexOf('\nnsis:'), builder.indexOf('\nlinux:'))
+const nsis = builder.slice(builder.indexOf('\nnsis:'))
 const script = () => readFileSync(join(__dirname, '../build/installer.nsh'), 'utf8')
 
-describe('a Windows update whose old uninstaller fails (#126)', () => {
-  it('includes Yogurt\'s installer script', () => {
+describe('a Windows update whose old uninstaller fails', () => {
+  it('includes Panda\'s installer script', () => {
     expect(nsis).toMatch(/\n  include: build\/installer\.nsh\n/)
   })
   it('handles the old uninstaller\'s result itself, for per-user installs too, and never quits over it', () => {

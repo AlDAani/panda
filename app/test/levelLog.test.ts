@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { createLevelLog } from '../src/main/levelLog'
 
-// #35: "no call audio" reports need to show whether the call was heard at all, without anything from the meeting
+// "no call audio" reports need to show whether the call was heard at all, without anything from the meeting
 it('once a minute, logs how loud each side got, and says when the call side heard nothing', () => {
   const log = createLevelLog(60_000)
   expect(log({ me: 0.4, them: 0.6 }, 0)).toBeUndefined()

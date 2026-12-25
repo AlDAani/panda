@@ -50,7 +50,7 @@ export const dirOf = (id: string): 'rtl' | 'ltr' => (LOCALES.find((l) => l.id ==
 const ALIASES: Record<string, string> = { no: 'nb', nn: 'nb', tl: 'fil', iw: 'he', in: 'id', pt: 'pt-BR', zh: 'zh-CN' }
 const TRADITIONAL = /^zh-(hant|tw|hk|mo)\b/
 
-/** The first of the computer's languages that Yogurt has; English when none */
+/** The first of the computer's languages that Panda has; English when none */
 export function matchLocale(preferred: readonly string[]): string {
   for (const raw of preferred) {
     const tag = raw.replace(/_/g, '-').toLowerCase()
@@ -72,13 +72,18 @@ const tables: Record<string, Table> = Object.fromEntries(
   Object.entries(found).map(([path, table]) => [path.replace(/^.*\/|\.json$/g, ''), table]),
 )
 
+/** The keys are typed with a straight apostrophe, and English is what its keys say: on screen it has the typographic one, as Panda's own texts (say.ts) do */
+const typographic = (english: string) => english.replace(/(?<=\p{L})'(?=\p{L}|\s)|(?<=\})'(?=\p{L})/gu, '’')
+
 /** One lookup: the language's entry, else English; a plural picked by count; blanks filled */
 export function translate(source: Record<string, Table>, lang: string, text: string, vars?: Vars): string {
-  let entry = source[lang]?.[text] ?? source.en?.[text] ?? text
+  const own = lang === 'en' ? undefined : source[lang]?.[text]
+  let entry = own ?? source.en?.[text] ?? text
   if (typeof entry !== 'string') {
     const n = typeof vars?.count === 'number' ? vars.count : 0
     entry = entry[new Intl.PluralRules(lang).select(n)] ?? entry.other ?? text
   }
+  if (own === undefined) entry = typographic(entry)
   if (!vars) return entry
   return entry.replace(/\{(\w+)\}/g, (all, k: string) => {
     const v = vars[k]

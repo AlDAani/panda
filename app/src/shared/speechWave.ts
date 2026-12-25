@@ -62,8 +62,3 @@ export function speechBars({ drive, phase }: ReturnType<typeof speechAt>, reduce
   })
   return { heights, energy, alpha: heights.map(() => restOpacity + (1 - restOpacity) * energy) }
 }
-
-/** Latest possible rest time, for static, reduced-motion renderers if the input stream stops. */
-export function speechRestAt(anchor: SpeechAnchor) {
-  return anchor.at + (anchor.speaking ? SPEECH_PACKET_TIMEOUT + FALL : anchor.drive * FALL)
-}

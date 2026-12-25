@@ -8,7 +8,7 @@ import { nextTrayEvent, trayItems, trayTitle } from '../src/main/trayMenu'
 
 it.skipIf(process.platform !== 'darwin')('keeps an unanswered organizer-only invitation ahead of a future call, including a solo block', () => {
   // Execute the native extraction with synthetic participants; never create an EventKit store.
-  const source = readFileSync(join(import.meta.dirname, '../native/yogurt-mac/main.swift'), 'utf8')
+  const source = readFileSync(join(import.meta.dirname, '../native/panda-mac/main.swift'), 'utf8')
   const start = source.indexOf('    // the person using this Mac')
   const end = source.indexOf('    return o', start)
   const filter = source.slice(source.indexOf('case "events":')).match(/\.filter (\{[^\n]+\})/)![1]

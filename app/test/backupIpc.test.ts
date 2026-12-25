@@ -74,6 +74,24 @@ describe('backup IPC results', () => {
     changed.mockImplementationOnce(() => { throw new Error('window closed') })
     expect(await call('backup:import')).toEqual({ ok: true, added: 2, skipped: 0 })
   })
+  it.each([['import', importBackup, { ok: true, added: 2, skipped: 0 }], ['export', exportBackup, { ok: true, meetings: 2 }]] as const)(
+    'a second press joins the %s that is running, and a page opened meanwhile finds it', async (what, work, answer) => {
+      let end!: () => void
+      vi.mocked(work as typeof importBackup).mockImplementationOnce(() => new Promise(r => { end = () => r((what === 'import' ? answer : { meetings: 2 }) as never) }))
+      const first = call(`backup:${what}`)
+      await vi.waitFor(() => expect(work).toHaveBeenCalledOnce())
+      expect(await call('backup:status')).toEqual({ recording: false, busy: what })
+      const second = call(`backup:${what}`), page = call('backup:running')
+      end()
+      expect(await Promise.all([first, second, page])).toEqual([answer, answer, { what, result: answer }])
+      expect(work).toHaveBeenCalledOnce()
+      expect(what === 'import' ? dialog.showOpenDialog : dialog.showSaveDialog).toHaveBeenCalledOnce()
+      // it is over: the next press begins a new one
+      expect(await call('backup:status')).toEqual({ recording: false, busy: null })
+      expect(await call('backup:running')).toBeNull()
+      await call(`backup:${what}`)
+      expect(work).toHaveBeenCalledTimes(2)
+    })
   it('checks again for recording after the file dialog closes', async () => {
     vi.mocked(dialog.showOpenDialog).mockImplementationOnce(async () => {
       recording = true

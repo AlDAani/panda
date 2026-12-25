@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { callAppId, callAppName } from '../src/main/detect'
+import { callAppId, callAppName, useCallApps } from '../src/main/detect'
 import { Watcher } from '../src/main/watch'
 import type { Reading } from '../src/main/detectSignals'
 import type { Meeting } from '../src/main/store'
@@ -147,11 +147,11 @@ describe('start cards', () => {
     await w.tick()
     expect(w.dismissed.has('app:us.zoom.xos')).toBe(true)
   })
-  it('finishing in Yogurt while the call app still holds the mic: no card for that call, and the next call still gets one', async () => {
+  it('finishing in Panda while the call app still holds the mic: no card for that call, and the next call still gets one', async () => {
     reading = { micApps: [zoom], events: [] }
     active = meeting()
     await w.tick(); await w.tick()
-    // Finish in Yogurt; Zoom keeps the mic a few seconds longer
+    // Finish in Panda; Zoom keeps the mic a few seconds longer
     active = null; w.cleared()
     await w.tick(); clock += 5000; await w.tick()
     expect(log.filter((l) => l.startsWith('offer'))).toEqual([])
@@ -284,7 +284,7 @@ describe('stops by itself when the call ends', () => {
     reading = { micApps: [], events: [] }; clock += 30_000; await w.tick()
     expect(log).toEqual(['stop'])
   })
-  // #100: Join and record is plainly a call. It starts with no call app (the browser or Zoom opens after), so it would
+  // Join and record is plainly a call. It starts with no call app (the browser or Zoom opens after), so it would
   // count as started by hand; once its call app has been on the mic and the call ends, it stops by itself like a card start.
   it('Join and record stops by itself once its call has ended, like a recording started from the card', async () => {
     active = meeting({ app: null })
@@ -385,7 +385,7 @@ describe('binding a call after any recording start', () => {
 })
 
 
-// macOS 26: the Phone app runs a FaceTime call answered from its banner and quits a few seconds after hang-up (#380)
+// macOS 26: the Phone app runs a FaceTime call answered from its banner and quits a few seconds after hang-up
 describe('FaceTime ends when the app running the call quits', () => {
   const ft = { bundleId: 'com.apple.avconferenced', name: 'avconferenced' }
   let asked: Array<string[] | undefined>
@@ -429,26 +429,6 @@ it('does not keep a FaceTime recording alive for the shared daemon after FaceTim
   reading.runningApps = []; clock += 10000; await w.tick()
   expect(log).toEqual(['auto:m1'])
 })
-
-describe('on a call', () => {
-  it('a call app on the mic is a call, even unrecorded or with its card closed; it ends when the app lets go', async () => {
-    expect(w.onCall()).toBe(false)
-    reading = { micApps: [zoom], events: [] }
-    await w.tick()
-    expect(w.onCall()).toBe(true)
-    w.dismiss('app:Zoom')
-    await w.tick()
-    expect(w.onCall()).toBe(true)
-    reading = { micApps: [], events: [] }
-    await w.tick()
-    expect(w.onCall()).toBe(false)
-  })
-  it('recording is a call too', () => {
-    active = meeting()
-    expect(w.onCall()).toBe(true)
-  })
-})
-
 
 describe('speech protects a call whose app released the mic', () => {
   it('continuous speech prevents cards even after multiple five-minute snoozes would have elapsed', async () => {
@@ -529,7 +509,7 @@ it('Close does not change automatic-stop rules when the setting is enabled later
   expect(log).toEqual(['stop', 'auto:m1'])
 })
 
-// Nov 23: Christian started a note by hand (CALL watch app=none), Zoom came on the mic 5 s later (CALL bind via=mic), and
+// Nov 23: a person started a note by hand (CALL watch app=none), Zoom came on the mic 5 s later (CALL bind via=mic), and
 // when the call ended nothing stopped: a hand start never stopped by itself, and the stop card needs a quiet minute. The
 // meeting window and its Leave button going away is a second sign the call ended, even while Zoom keeps the mic.
 describe('the call window going away ends the call', () => {
@@ -710,7 +690,7 @@ describe('the call window going away ends the call', () => {
       info.mockRestore()
     })
   })
-  // #138 11-25: a Teams popup hid the call for 10 s, the recording stopped as call-ended, and the call went on 7 more
+  // a Teams popup hid the call for 10 s, the recording stopped as call-ended, and the call went on 7 more
   // minutes with Teams on the mic. A recording ending dismisses its call until the app lets go of the mic, so no offer came.
   it('a call that ended by its window but comes back while the app still holds the mic is offered again', async () => {
     const looks: Array<{ app: string | null; back: () => void }> = []
@@ -799,7 +779,6 @@ describe('automatic meeting detection', () => {
     await w.tick()
     expect(log).toEqual(['offer:app:us.zoom.xos'])
     w.setDetectionEnabled(false)
-    expect(w.onCall()).toBe(false)
     await w.tick()
     expect(log).toEqual(['offer:app:us.zoom.xos', 'hide'])
     w.setDetectionEnabled(true)
@@ -820,7 +799,6 @@ describe('automatic meeting detection', () => {
     await w.tick()
     active = meeting({ id: 'manual', app: null })
     await w.tick()
-    expect(w.onCall()).toBe(true)
     expect(active.app).toBeNull()
     expect(log).toEqual(['hide'])
   })
@@ -839,4 +817,15 @@ describe('automatic meeting detection', () => {
     await w.tick()
     expect(read).toHaveBeenCalledTimes(1)
   })
+})
+
+it('Windows: a program on the mic that no list knows is written to the log once, so a missing call app can be found', async () => {
+  useCallApps('win32')
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  try {
+    const watcher = autoWatcher()
+    reading = { micApps: [{ bundleId: 'ktalk.exe', name: 'ktalk' }, { bundleId: 'zoom.exe', name: 'Zoom' }, { bundleId: 'panda-audio.exe', name: 'panda-audio' }], events: [] }
+    for (let i = 0; i < 3; i++) { await watcher.tick(); clock += 3000 }
+    expect(info.mock.calls.flat().filter((line) => String(line).includes('unknown app'))).toEqual(['CALL unknown app on the mic: ktalk.exe'])
+  } finally { info.mockRestore(); useCallApps('darwin') }
 })

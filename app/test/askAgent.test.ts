@@ -98,7 +98,7 @@ it('ends exploration at the time budget', async () => {
   expect(turn.mock.calls.at(-1)![0].tools).toBeUndefined()
 })
 
-// #272: on the processor one turn took ~100 s, so the 60 s budget ran out before the first search. A longer budget
+// on the processor one turn took ~100 s, so the 60 s budget ran out before the first search. A longer budget
 // (given when the notes model runs without the graphics card) lets the same slow turns search and answer
 it('a longer budget lets slow turns keep searching', async () => {
   const t = await rig(); let elapsed = 0
@@ -793,7 +793,7 @@ it('ranks near names only as suggestions and accepts a single correction after r
   const folder = r.store.createFolder('K&Z')
   await r.api.ask(r.id, 'Please add this to the Mosdew folder.', r.panel).done
   const turn = r.api.view(r.id)!.turns[0]
-  expect(turn.answer).toContain("I couldn't find that folder. Did you mean Mossdew")
+  expect(turn.answer).toContain("I couldn’t find that folder. Did you mean Mossdew")
   expect(turn.answer).toContain('Mossdrop')
   expect(turn.answer).not.toContain('Ambercastle')
   expect(turn.steps?.some(s => s.action)).toBe(false)

@@ -1,5 +1,6 @@
 import { openDetail, openFromCorner } from './cornerNavigation'
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,8 +12,8 @@ const fake = <T>(app: ElectronApplication, fn: string, arg?: unknown): Promise<T
 test.skip(process.platform === 'linux', 'dictation is Mac and Windows only')
 
 test('dictation is off until turned on, keeps the shortcut picked, and lists what was dictated', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-dictation-'))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData } })
+  const userData = mkdtempSync(join(tmpdir(), 'panda-dictation-'))
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData } })
   const page = await app.firstWindow()
   try {
     await expect(page.getByTestId('home')).toBeVisible()
@@ -29,7 +30,7 @@ test('dictation is off until turned on, keeps the shortcut picked, and lists wha
     }
     await inOptions(async () => {
       // the spoken language is here too, the same setting meetings use
-      await expect(options.getByTestId('settings-spoken')).toHaveText('English only')
+      await expect(options.getByTestId('settings-spoken')).toHaveText('Auto')
       // greyed out with the rest while dictation is off
       await expect(options.getByTestId('settings-spoken')).toBeDisabled()
       await expect(options.getByTestId('dictation-sounds')).toBeDisabled()
@@ -129,9 +130,9 @@ test('dictation is off until turned on, keeps the shortcut picked, and lists wha
   } finally { await app.close() }
 })
 
-test('"Show what you\'re saying" is off until turned on, then the pill shows the words while they are said', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-dictation-words-'))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData } })
+test('"Show what you’re saying" is off until turned on, then the pill shows the words while they are said', async () => {
+  const userData = mkdtempSync(join(tmpdir(), 'panda-dictation-words-'))
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData } })
   const page = await app.firstWindow()
   try {
     await expect(page.getByTestId('home')).toBeVisible()
@@ -139,7 +140,7 @@ test('"Show what you\'re saying" is off until turned on, then the pill shows the
     await page.getByTestId('dictation-toggle').click()
     await openDetail(page, 'dictation', 'dictation-options')
     const option = page.getByTestId('dictation-show-words')
-    await expect(option).toHaveAccessibleName("Show what you're saying")
+    await expect(option).toHaveAccessibleName("Show what you’re saying")
     await expect(option).toHaveAccessibleDescription('Your words appear in a small bar while you dictate.')
     await expect(option).toHaveAttribute('aria-checked', 'false')
     await expect.poll(() => app.windows().some(w => w.url().endsWith('#dictation'))).toBe(true)
@@ -175,7 +176,7 @@ test('"Show what you\'re saying" is off until turned on, then the pill shows the
     await expect(pill.getByTestId('dictation-words')).toHaveText(/^please send the quarterly report to/)
     await fake(app, 'dictationSay', 1)
     // (the test computer's own microphone may add to the take, so more words may follow)
-    await expect(pill.getByTestId('dictation-words')).toHaveText(/^please send the quarterly report to frigade before thursday/)
+    await expect(pill.getByTestId('dictation-words')).toHaveText(/^please send the quarterly report to falcony before thursday/)
     await expect(pill.getByTestId('dictation-wave')).toBeVisible()
     // a pause with dictation still on: the dots that say more is coming fade and the words rest; going on brings them back
     await expect(pill.locator('.live-dots')).toHaveCSS('opacity', '1')
@@ -197,7 +198,7 @@ test('"Show what you\'re saying" is off until turned on, then the pill shows the
     await fake(app, 'dictationQuiet', 2)
     await expect(pill.getByTestId('dictation-pill')).toHaveAttribute('data-paused', '')
     await expect(pill.locator('.live-dots')).toHaveCSS('opacity', '0')
-    await expect(pill.getByTestId('dictation-words')).toHaveText(/^please send the quarterly report to frigade before thursday/)
+    await expect(pill.getByTestId('dictation-words')).toHaveText(/^please send the quarterly report to falcony before thursday/)
     expect(await words()).toMatchObject({ same: true, fades: 0, text: shown })
     // a click or a cough in the pause: read again in case it was a word, but the dots stay at rest and the pill as wide
     const resting = (await words()).width
@@ -222,13 +223,13 @@ test('"Show what you\'re saying" is off until turned on, then the pill shows the
 // ---- the first run's dictation page: asked once there, and never again by the sidebar ----
 
 const firstRun = (userData: string) =>
-  electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_PERMISSIONS: 'granted', YOGURT_USER_DATA: userData } })
+  electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_FAKE_PERMISSIONS: 'granted', PANDA_USER_DATA: userData } })
 const saved = (userData: string) => JSON.parse(readFileSync(join(userData, 'settings.json'), 'utf8'))
-const offered = (page: Page) => page.evaluate(() => window.yogurt.dictation.offer())
+const offered = (page: Page) => page.evaluate(() => window.panda.dictation.offer())
 const sidebarCard = (page: Page) => page.getByRole('article', { name: 'Dictate anywhere', exact: true, includeHidden: true })
 
 test('the first run asks about dictation: Turn on turns it on, and the sidebar never offers it', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-dictation-'))
+  const userData = mkdtempSync(join(tmpdir(), 'panda-dictation-'))
   const app = await firstRun(userData)
   const page = await app.firstWindow()
   try {
@@ -254,7 +255,7 @@ test('the first run asks about dictation: Turn on turns it on, and the sidebar n
       expect(await pill.evaluate((current, previous) => current === previous, original)).toBe(true)
     }
     // a shortcut no other running test holds: one that is taken keeps this page open to pick another
-    await page.evaluate(() => window.yogurt.dictation.set({ shortcut: 'Control+Alt+Shift+F9' }))
+    await page.evaluate(() => window.panda.dictation.set({ shortcut: 'Control+Alt+Shift+F9' }))
     await page.getByTestId('dictation-turn-on').click()
     await expect(page.getByTestId('setup-ready')).toBeVisible()
     expect(saved(userData).dictation).toMatchObject({ on: true, shortcut: 'Control+Alt+Shift+F9' })
@@ -268,14 +269,14 @@ test('the first run asks about dictation: Turn on turns it on, and the sidebar n
     await expect(page.getByTestId('home')).toBeVisible({ timeout: 15_000 })
     expect(await offered(page)).toBeNull()
     // turned off again later: it was answered, so the card still never comes
-    await page.evaluate(() => window.yogurt.dictation.set({ on: false }))
+    await page.evaluate(() => window.panda.dictation.set({ on: false }))
     expect(await offered(page)).toBeNull()
     await expect(sidebarCard(page)).toHaveCount(0)
   } finally { await app.close() }
 })
 
 test('"Not now" on the first run\'s dictation page leaves it off, and the sidebar never offers it', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-dictation-'))
+  const userData = mkdtempSync(join(tmpdir(), 'panda-dictation-'))
   const app = await firstRun(userData)
   const page = await app.firstWindow()
   try {

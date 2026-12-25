@@ -13,9 +13,9 @@ afterEach(() => { dirs.splice(0).forEach(d => rmSync(d, { recursive: true, force
 
 it('the thread reads the library through a second connection that cannot write', () => {
   const dir = mkdtempSync(join(tmpdir(), 'y591-')); dirs.push(dir)
-  const app = openStore(join(dir, 'yogurt.db'))
+  const app = openStore(join(dir, 'panda.db'))
   const m = app.createMeeting({ title: 'Settings review', startedAt: 1, endedAt: 2, eventId: null, app: null, state: 'done', attendees: [] })
-  const reader = new Store(join(dir, 'yogurt.db'), { readOnly: true })
+  const reader = new Store(join(dir, 'panda.db'), { readOnly: true })
   expect(paletteSearch(reader, 'setting', undefined, [], {})).toMatchObject([{ meetingId: m.id, title: 'Settings review' }])
   expect(() => reader.createFolder('Nope')).toThrow()
   reader.close(); app.close()

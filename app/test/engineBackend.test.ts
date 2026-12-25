@@ -17,14 +17,14 @@ const { UtilityEngine, backendOrder } = await import('../src/main/engine')
 
 const card = { gpuType: 'vulkan', vramTotalGB: 12.9, unifiedGB: 0, gpuNames: ['NVIDIA GeForce RTX 3080 Ti'] }
 const none = { gpuType: false, vramTotalGB: 0, unifiedGB: 0, gpuNames: [] }
-const backend = (p: Proc) => p.env?.YOGURT_ENGINE_GPU
+const backend = (p: Proc) => p.env?.PANDA_ENGINE_GPU
 /** lets the engine move on to the next process, then returns it */
 const next = async (n: number) => { await vi.waitFor(() => expect(procs.length).toBe(n)); await vi.waitFor(() => expect(procs[n - 1].sent.length).toBeGreaterThan(0)); return procs[n - 1] }
 
 beforeEach(() => { procs.length = 0; vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {}); vi.spyOn(console, 'info').mockImplementation(() => {}) })
 afterEach(() => { vi.restoreAllMocks() })
 
-describe('which graphics backends the notes engine checks (#32)', () => {
+describe('which graphics backends the notes engine checks', () => {
   it('Windows and Linux: node-llama-cpp first, then Vulkan; a Mac only ever its own', () => {
     expect(backendOrder('linux', {})).toEqual(['auto', 'vulkan'])
     expect(backendOrder('win32', {})).toEqual(['auto', 'vulkan'])
@@ -38,7 +38,7 @@ describe('which graphics backends the notes engine checks (#32)', () => {
   })
 })
 
-describe('the notes engine finds the graphics card with Vulkan when CUDA does not start (#32)', () => {
+describe('the notes engine finds the graphics card with Vulkan when CUDA does not start', () => {
   it('no card with the CUDA build: the engine starts again on Vulkan, finds it, keeps it and says so', async () => {
     const saved: string[] = []
     const e = new UtilityEngine('engine.js', { gpuFallback: true, backends: ['auto', 'vulkan'], onBackend: (b) => saved.push(b) })

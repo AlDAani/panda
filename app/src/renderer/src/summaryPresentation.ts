@@ -16,7 +16,7 @@ export function summaryActivityLabel(activity: ReturnType<typeof summaryActivity
     case 'summarizing': return t('Summarizing…')
     case 'transcribing': return t('Transcribing…')
     case 'model-error': return t('AI download stopped')
-    case 'model-download': return t('Waiting for Yogurt AI to download')
+    case 'model-download': return t('Waiting for Panda AI to download')
     default: return undefined
   }
 }

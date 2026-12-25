@@ -5,7 +5,7 @@ export const WHISPER_VRAM = 1.25 * GiB
 const margin = (bytes: number) => Math.floor(Math.min(bytes * 0.08, 1.6 * GiB))
 
 /**
- * Windows and Linux: how much graphics memory the notes model may plan for, or null for node-llama-cpp's own count (#165).
+ * Windows and Linux: how much graphics memory the notes model may plan for, or null for node-llama-cpp's own count.
  * With a card next to graphics built into the processor, llama.cpp runs on the card alone, but node-llama-cpp adds the
  * shared memory the built-in graphics could use to the card's own: 21.2 GB for a 4 GB RTX A2000 next to an Iris Xe, so
  * every layer and a 32k context went on the card. whisper-server sits on the same card too.

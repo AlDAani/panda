@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BETA_FEATURES } from '../src/shared/beta'
 import { isAppRoute, settingsSections } from '../src/shared/routes'
@@ -17,21 +17,21 @@ describe('Settings → Beta', () => {
 })
 
 describe('Tell speakers apart, in Settings → Recording & notes', () => {
-  const profile = () => mkdtempSync(join(tmpdir(), 'yogurt-speakers-'))
+  const profile = () => mkdtempSync(join(tmpdir(), 'panda-speakers-'))
   it('is on for a new install', () => {
     const file = join(profile(), 'settings.json')
-    beginReminderOnboarding(file)
+    beginReminderOnboarding(file, join(dirname(file), 'panda.db'))
     expect(tellsSpeakersApart(loadSettings(file))).toBe(true)
   })
-  it('stays as it was for people who already use Yogurt: off unless they turned it on', () => {
+  it('stays as it was for people who already use Panda: off unless they turned it on', () => {
     const dir = profile(), file = join(dir, 'settings.json')
     writeFileSync(file, JSON.stringify({ theme: 'dark' }))
-    beginReminderOnboarding(file)
+    beginReminderOnboarding(file, join(dirname(file), 'panda.db'))
     expect(tellsSpeakersApart(loadSettings(file))).toBe(false)
     // notes but no settings file yet: still not new
     const dir2 = profile(), file2 = join(dir2, 'settings.json')
-    writeFileSync(join(dir2, 'yogurt.db'), '')
-    beginReminderOnboarding(file2)
+    writeFileSync(join(dir2, 'panda.db'), 'notes')
+    beginReminderOnboarding(file2, join(dir2, 'panda.db'))
     expect(tellsSpeakersApart(loadSettings(file2))).toBe(false)
     expect(tellsSpeakersApart({ tellSpeakersApart: true })).toBe(true)
   })

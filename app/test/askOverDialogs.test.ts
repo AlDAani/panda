@@ -6,7 +6,7 @@ it('opens Ask with nothing in the way, or only its own panel', () => {
   expect(askOverDialogs(['chat-panel'])).toBe('ask')
 })
 
-it('closes Keyboard shortcuts first, so Ctrl+J still opens Ask (#175)', () => {
+it('closes Keyboard shortcuts first, so Ctrl+J still opens Ask', () => {
   expect(askOverDialogs(['shortcuts-dialog'])).toBe('dismiss')
   expect(askOverDialogs(['chat-panel', 'shortcuts-dialog'])).toBe('dismiss')
 })

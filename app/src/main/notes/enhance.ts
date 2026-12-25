@@ -36,7 +36,7 @@ export type Llm = {
 export type PartSummary = { lines: string[]; summary: string }
 
 /** room left for the notes themselves */
-export const NOTES_TOKENS = 2048
+export const NOTES_TOKENS = 3072
 /** each part's summary of a long meeting */
 export const SUMMARY_TOKENS = 700
 /** a long meeting is read in parts of at most this: smaller parts keep more detail */
@@ -95,7 +95,7 @@ export const transcriptHead = 'Here is the transcript of a meeting. Each line st
 
 /** the rule about people, for the notes and for answers about a meeting */
 /**
- * unnamed: the transcript has lines from "Them". Said only then: a small model given the example words wrote "The other person" for someone whose every line carried her name (#36).
+ * unnamed: the transcript has lines from "Them". Said only then: a small model given the example words wrote "The other person" for someone whose every line carried her name.
  * voices: it has lines from "Speaker 1", "Speaker 2"… (voices told apart by sound, main/voices). Said only then too, for the same reason: words about labels a transcript doesn't have only invite the model to use them.
  */
 export const peopleRuleFor = (unnamed: boolean, voices = false): string => `- People: use their names when known, and "You" for the person these notes are for.${unnamed ? ' "Them" is not a name: write who they are in plain words ("the client", "the other person"), or leave out who said it.' : ''} "Audio" labels an unidentified recording, not a person.${voices ? ' "Speaker 1", "Speaker 2"… are voices told apart by sound, not names: one person each for the whole meeting. Keep the label; never guess which invited person it is.' : ''} Never make up a name.`
@@ -247,27 +247,6 @@ function turnPieces(turn: string, maxTokens: number, count: (s: string) => numbe
   if (!cur) cur = words
   if (cur.trim()) out.push({ text: who + cur.trim(), start })
   return out
-}
-
-/** the little words each language uses most, for telling a question's language without a model */
-const COMMON: Record<string, string[]> = {
-  English: ['the', 'a', 'an', 'and', 'is', 'was', 'of', 'to', 'what', 'we', 'it', 'about', 'did', 'who'],
-  Spanish: ['el', 'la', 'los', 'las', 'que', 'qué', 'de', 'y', 'en', 'por', 'para', 'se', 'una', 'es', 'sobre', 'cuándo'],
-  French: ['le', 'les', 'des', 'et', 'est', 'que', 'pour', 'une', 'dans', 'sur', 'qui', 'pas', 'du', 'quand'],
-  German: ['der', 'die', 'das', 'und', 'ist', 'nicht', 'wir', 'ein', 'eine', 'über', 'den', 'zu', 'mit', 'wurde', 'was'],
-  Portuguese: ['o', 'os', 'as', 'que', 'de', 'e', 'não', 'uma', 'com', 'você', 'sobre', 'foi'],
-  Italian: ['il', 'gli', 'che', 'di', 'e', 'non', 'una', 'per', 'con', 'sono', 'è', 'sul'],
-  Dutch: ['het', 'een', 'en', 'is', 'niet', 'van', 'wat', 'we', 'zijn', 'over', 'werd'],
-}
-
-/** The language a text is in, by its script or its commonest little words; the fallback when it can't tell */
-export function guessLanguage(text: string, fallback: string): string {
-  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return 'Japanese'
-  if (/\p{Script=Hangul}/u.test(text)) return 'Korean'
-  if (/\p{Script=Han}/u.test(text)) return 'Chinese'
-  const said = text.toLowerCase().match(/[\p{L}]+/gu) ?? []
-  const scores = Object.entries(COMMON).map(([lang, list]) => [lang, said.filter((w) => list.includes(w)).length] as const).sort((a, b) => b[1] - a[1])
-  return scores[0][1] > 0 && scores[0][1] > scores[1][1] ? scores[0][0] : fallback
 }
 
 const LIST = /^\s*([-*+]|\d+[.)])\s+/

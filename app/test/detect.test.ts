@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callAppId, callAppIds, callAppName, callOnMic, micPids, tabTitleApp, CALL_GONE_MS, callGone, watchEveryMs, windowGone, decide, ended, isOwnMicApp, useCallApps, type Signals } from '../src/main/detect'
+import { callAppId, callAppIds, callAppName, micPids, tabTitleApp, CALL_GONE_MS, callGone, watchEveryMs, windowGone, decide, ended, useCallApps, unknownOnMic, type Signals } from '../src/main/detect'
 import type { CalEvent } from '../src/main/calendar'
 
 const NOW = Date.parse('2026-10-29T15:00:00Z')
@@ -140,7 +140,7 @@ describe('callGone', () => {
 })
 
 
-// macOS 26 answers a FaceTime call from its banner: the Phone app runs the call, and the FaceTime app never starts (#380)
+// macOS 26 answers a FaceTime call from its banner: the Phone app runs the call, and the FaceTime app never starts
 it('takes FaceTime\'s audio service as a FaceTime call while the Phone app or FaceTime runs, and not without either', () => {
   expect(callAppName('com.apple.avconferenced', ['com.apple.mobilephone'])).toBe('FaceTime')
   expect(callAppName('com.apple.avconferenced', ['com.apple.FaceTime'])).toBe('FaceTime')
@@ -197,6 +197,18 @@ describe('call apps on Windows and Linux', () => {
     // the Mac's ids mean nothing there
     expect(decide(sig({ micApps: [zoom] }), NOW, none)).toBeNull()
   }))
+  it('Windows knows the same messengers and work chats as the Mac, and Telemost', () => on('win32', () => {
+    for (const [id, name] of [['telegram.exe', 'Telegram'], ['signal.exe', 'Signal'], ['viber.exe', 'Viber'], ['vk.exe', 'VK'], ['vk мессенджер.exe', 'VK'], ['mattermost.exe', 'Mattermost'], ['band.exe', 'Band'], ['yandextelemost.exe', 'Telemost']])
+      expect(decide(sig({ micApps: [{ bundleId: id, name: id }] }), NOW, none)?.app).toBe(name)
+    // Yandex Browser is a browser: only with a call in its title
+    expect(decide(sig({ micApps: [{ bundleId: 'browser.exe', name: 'browser', title: 'Телемост — Яндекс Браузер' }] }), NOW, none)?.app).toBe('Yandex')
+    expect(decide(sig({ micApps: [{ bundleId: 'browser.exe', name: 'browser', title: 'Почта — Яндекс Браузер' }] }), NOW, none)).toBeNull()
+  }))
+  it('names the programs on the mic that no list knows, on Windows only', () => {
+    const mic = ['zoom.exe', 'cpthost.exe', 'panda.exe', 'panda-audio.exe', 'ktalk.exe'].map((bundleId) => ({ bundleId, name: bundleId }))
+    on('win32', () => expect(unknownOnMic(mic)).toEqual(['ktalk.exe']))
+    on('linux', () => expect(unknownOnMic(mic)).toEqual([])); expect(unknownOnMic(mic)).toEqual([])
+  })
   it("Zoom's meeting host on Windows counts while Zoom runs", () => on('win32', () => {
     expect(callAppId('cpthost.exe')).toBe('zoom.exe')
     expect(decide(sig({ micApps: [{ bundleId: 'cpthost.exe', name: 'CptHost' }], runningApps: ['zoom.exe'] }), NOW, none)).toMatchObject({ app: 'Zoom', key: 'app:zoom.exe' })
@@ -212,21 +224,18 @@ describe('call apps on Windows and Linux', () => {
       expect(decide(sig({ micApps: [{ bundleId: id, name: id }] }), NOW, none)?.app).toBe(name)
     expect(decide(sig({ micApps: [{ bundleId: 'org.mozilla.firefox', name: 'Firefox', title: 'Zoom Meeting — Mozilla Firefox' }] }), NOW, none)?.app).toBe('Firefox')
   }))
-  it("Yogurt's own recorder on the mic is never a call", () => {
-    for (const [p, ids] of [['win32', ['yogurt-audio.exe', 'yogurt.exe']], ['linux', ['yogurt-audio', 'yogurt', 'Yogurt']]] as const) on(p, () => {
+  it("Panda's own recorder on the mic is never a call", () => {
+    for (const [p, ids] of [['win32', ['panda-audio.exe', 'panda.exe']], ['linux', ['panda-audio', 'panda', 'Panda']]] as const) on(p, () => {
       for (const id of ids) {
-        expect(isOwnMicApp(id)).toBe(true)
         expect(decide(sig({ micApps: [{ bundleId: id, name: id, title: 'Zoom meeting' }] }), NOW, none)).toBeNull()
       }
-      expect(isOwnMicApp('zoom.exe')).toBe(false)
     })
-    expect(isOwnMicApp('yogurt-audio')).toBe(false)
   })
 })
 
-describe('micPids: the processes of a call app on the mic (#98)', () => {
+describe('micPids: the processes of a call app on the mic', () => {
   // Safari's sound and pages run in WebKit's shared services, started by the system and not by Safari: from their process
-  // the reader finds no app and no window, and read nothing in a whole Meet call (#392). The app's front window it is.
+  // the reader finds no app and no window, and read nothing in a whole Meet call. The app's front window it is.
   it('leaves out WebKit\'s shared services, so a Safari call is read from Safari\'s own window', () => {
     const mic = [{ bundleId: 'com.apple.WebKit.GPU', name: 'Safari Graphics and Media', pid: 65034 }, { bundleId: 'com.apple.WebKit.WebContent', name: 'meet.google.com', pid: 65047 }]
     expect(micPids(mic, ['com.apple.Safari'], 'Safari')).toEqual([])
@@ -241,16 +250,5 @@ describe('micPids: the processes of a call app on the mic (#98)', () => {
     ]
     expect(micPids(mic, ['us.zoom.xos'], 'Zoom')).toEqual([501, 777])
     expect(micPids(mic, [], 'Teams')).toEqual([])
-  })
-})
-
-describe('callOnMic: a call for hide when sharing', () => {
-  it('is any call app on the mic, a browser too, with no calendar or tab name; a helper only while its app runs', () => {
-    expect(callOnMic({ micApps: [zoom] })).toBe(true)
-    expect(callOnMic({ micApps: [chrome] })).toBe(true)
-    expect(callOnMic({ micApps: [{ bundleId: 'com.apple.WebKit.WebContent', name: 'WebContent' }], runningApps: [] })).toBe(false)
-    expect(callOnMic({ micApps: [{ bundleId: 'com.apple.WebKit.WebContent', name: 'WebContent' }], runningApps: ['com.apple.Safari'] })).toBe(true)
-    expect(callOnMic({ micApps: [{ bundleId: 'com.apple.VoiceMemos', name: 'Voice Memos' }] })).toBe(false)
-    expect(callOnMic({ micApps: [] })).toBe(false)
   })
 })

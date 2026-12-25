@@ -16,7 +16,7 @@ export function MicToggle({ id, state, paused, pill }: { id: string; state?: Mic
     'aria-busy': pending,
     disabled: paused || pending || state === 'unconfirmed',
     onClick: (event: MouseEvent<HTMLButtonElement>) => {
-      if (!pending && event.detail <= 1) void window.yogurt.meetings.setMicMuted(id, !off)
+      if (!pending && event.detail <= 1) void window.panda.meetings.setMicMuted(id, !off)
     },
     onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
       if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
@@ -44,7 +44,7 @@ export function useMicFeedback(state?: MicState, paused?: boolean) {
   const off = micIsOff(state)
   const text = pending === 'muting' ? t('Muting mic…') : pending === 'unmuting' ? t('Unmuting mic…')
     : state === 'unconfirmed' ? t('Mic mute couldn’t be confirmed.') : state === 'still-off' ? t('Mic is still off.')
-    : off && paused ? t('Mic will stay off on resume') : off ? t('Mic off in Yogurt') : t('Mic on in Yogurt')
+    : off && paused ? t('Mic will stay off on resume') : off ? t('Mic off in Panda') : t('Mic on in Panda')
   const quiet = !state || state === 'on' || (state === 'off' && !paused)
   const delayed = !!pending && slow === pending
   const message = pending

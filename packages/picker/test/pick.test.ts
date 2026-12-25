@@ -56,7 +56,7 @@ describe('pick', () => {
     expect(id(r.recommended)).toBe('gpt-oss-20b')
     expect(r.recommended!.device).toBe('cpu')
   })
-  describe('the 26B needs a graphics card that holds most of it (#32: 14 GB downloaded for nothing)', () => {
+  describe('the 26B needs a graphics card that holds most of it (14 GB downloaded for nothing)', () => {
     const offered = (r: ReturnType<typeof pick>) => [...r.all, ...(r.smarter ? [r.smarter] : [])].map((c) => c.model.id)
     it('no usable card, 31 GiB of memory: never the 26B, not even as a smarter choice', () => {
       const r = pick(machines.cpu33, models)

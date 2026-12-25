@@ -6,13 +6,10 @@ import { join } from 'node:path'
 
 const handlers = new Map<string, (...a: unknown[]) => unknown>()
 const written: Array<Record<string, string>> = []
-const shareMenus: unknown[] = []
-const popup = vi.fn()
 const state = { clipboardFails: false, dialog: { canceled: false, filePath: '/tmp/x.md' } as { canceled: boolean; filePath?: string } }
 vi.mock('electron', () => ({
   app: { getPath: () => '/docs' },
   ipcMain: { handle: (c: string, f: (...a: unknown[]) => unknown) => { handlers.set(c, f) } },
-  ShareMenu: class { constructor(item: unknown) { shareMenus.push(item) } popup = popup },
   ClipboardItem: class { constructor(public items: Record<string, string>) {} },
   clipboard: { write: async (items: Array<{ items: Record<string, string> }>) => { if (state.clipboardFails) throw new Error('no'); written.push(items[0].items) } },
   dialog: { showSaveDialog: vi.fn(async () => state.dialog) },
@@ -42,50 +39,12 @@ beforeEach(() => {
   vi.resetAllMocks()
   includeCredit = true
   segments = []
-  dir = mkdtempSync(join(tmpdir(), 'yogurt-share-test-'))
+  dir = mkdtempSync(join(tmpdir(), 'panda-share-test-'))
   handlers.clear(); written.length = 0; state.clipboardFails = false; state.dialog = { canceled: false, filePath: join(dir, 'notes.md') }
   store.notes = () => ({ mine: 'my line', enhanced: null, edited: false })
   hookShare({ store: store as never, includeRecordingCredit: () => includeCredit, window: () => undefined })
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
-
-describe('share:app-link', () => {
-  const sender = { mainFrame: {}, getZoomFactor: () => 1.5 }
-  const event = { sender, senderFrame: sender.mainFrame }
-  const window = { webContents: sender, isDestroyed: () => false, getContentSize: () => [600, 400] }
-  beforeEach(() => {
-    shareMenus.length = 0
-    hookShare({ store: store as never, includeRecordingCredit: () => includeCredit, window: () => window as never })
-  })
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('hands only the public site to the Mac menu and anchors it to the invoking window', () => {
-    vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
-    const open = handlers.get('share:app-link')!
-    expect(open(event, 20.5, 42, 'unrelated renderer data')).toBe(true)
-    expect(shareMenus).toEqual([{ urls: ['https://yogurt.so'] }])
-    expect(popup).toHaveBeenCalledWith({ window, x: 31, y: 63 })
-    expect(open(event, -3, 501)).toBe(true)
-    expect(popup).toHaveBeenLastCalledWith({ window, x: 0, y: 399 })
-  })
-
-  it('ignores other windows, subframes, and invalid positions', () => {
-    vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
-    const open = handlers.get('share:app-link')!
-    expect(open({ ...event, sender: {} }, 1, 2)).toBe(false)
-    expect(open({ ...event, senderFrame: {} }, 1, 2)).toBe(false)
-    expect(open(event, NaN, 2)).toBe(false)
-    expect(open(event, 1, Infinity)).toBe(false)
-    expect(open(event, '1', 2)).toBe(false)
-    expect(shareMenus).toHaveLength(0)
-  })
-
-  it.each(['win32', 'linux'])('does not construct a native menu on %s', platform => {
-    vi.stubGlobal('process', Object.create(process, { platform: { value: platform } }))
-    expect(handlers.get('share:app-link')!(event, 0, 0)).toBe(false)
-    expect(shareMenus).toHaveLength(0)
-  })
-})
 
 describe('share:copy', () => {
   it.each([true, false])('copies both flavours for the selected notes with credit set to %s', async on => {
@@ -94,10 +53,10 @@ describe('share:copy', () => {
     expect(await call('share:copy', 'm', 'notes', 'enhanced')).toBe('copied')
     // the meeting's title and date come first, so a pasted summary still says which meeting it was
     expect(written.at(-1)!['text/plain']).toMatch(/^Sync\n\n.+\n\n/)
-    expect(written.at(-1)!['text/plain']).toMatch(on ? /\nPlan\n\nRecorded with Yogurt · yogurt\.so$/ : /\nPlan$/)
+    expect(written.at(-1)!['text/plain']).toMatch(on ? /\nPlan\n\nRecorded with Panda · github\.com\/AlDAani\/panda$/ : /\nPlan$/)
     expect(written.at(-1)!['text/html']).toMatch(/^<h2>Sync<\/h2>/)
     if (on) {
-      expect(written.at(-1)!['text/html']).toMatch(/<h2>Plan<\/h2><p[^>]*><small>Recorded with <a href="https:\/\/yogurt\.so"[^>]*>Yogurt<\/a> · yogurt\.so<\/small><\/p>$/)
+      expect(written.at(-1)!['text/html']).toMatch(/<h2>Plan<\/h2><p[^>]*><small>Recorded with <a href="https:\/\/github\.com\/AlDAani\/panda"[^>]*>Panda<\/a><\/small><\/p>$/)
     } else {
       expect(written.at(-1)!['text/html']).toMatch(/<h2>Plan<\/h2>$/)
     }
@@ -165,6 +124,15 @@ describe('share:save', () => {
     expect(text).toContain('Spoken decision.')
   })
 
+  it('saves the transcript alone, in a file named after it', async () => {
+    store.notes = () => ({ mine: 'Personal action item', enhanced: '## Decisions\nShip the release', edited: true })
+    segments = [{ id: 1, meetingId: 'm', track: 'me', startMs: 0, endMs: 1000, text: 'Spoken decision.', speaker: null }]
+    expect(await call('share:save', 'm', 'transcript')).toBe('saved')
+    const text = readFileSync(state.dialog.filePath!, 'utf8')
+    expect(text).toContain('Spoken decision.')
+    expect(text).not.toMatch(/Personal action item|Decisions|Ship the release|My notes/)
+    expect(dialog.showSaveDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: expect.stringMatching(/Sync \(Transcript\).*\.md$/) }))
+  })
   it('names the save panel after the menu action', async () => {
     expect(await call('share:save', 'm', 'mine')).toBe('saved')
     expect(dialog.showSaveDialog).toHaveBeenCalledWith(expect.objectContaining({ title: 'Save as file' }))
@@ -178,7 +146,7 @@ describe('share:save', () => {
   it('reads the current credit preference for each Markdown export, including My notes', async () => {
     expect(await call('share:save', 'm', 'mine')).toBe('saved')
     const credited = readFileSync(state.dialog.filePath!, 'utf8')
-    const credit = ' · Recorded with [Yogurt](https://yogurt.so)'
+    const credit = ' · Recorded with [Panda](https://github.com/AlDAani/panda)'
     expect(credited.split('\n')[2]).toContain(credit)
     includeCredit = false
     expect(await call('share:save', 'm', 'mine')).toBe('saved')

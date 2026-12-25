@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,10 +17,10 @@ const windowOf = async (app: ElectronApplication, hash: string): Promise<Page> =
   throw new Error(`no ${hash} window`)
 }
 
-// #30: a meeting recorded before the speech model was in is transcribed from its saved recording once the model is
+// a meeting recorded before the speech model was in is transcribed from its saved recording once the model is
 test('a meeting with audio and no transcript is transcribed from its recording', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData } })
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData } })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible()

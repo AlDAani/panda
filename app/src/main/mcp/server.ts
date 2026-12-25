@@ -3,6 +3,7 @@ import { isMine, micVoice } from '../../shared/micVoice'
 import { spokenLanguageName, type Spoken } from '../../shared/spoken'
 import type { ContextChip } from '../../shared/askContext'
 import { toMarkdownFile } from '../../shared/exportNotes'
+import { readClean } from '../../shared/cleanRead'
 import type { LibrarySource, StartResult } from '../../shared/types'
 import type { CalEvent, CalendarStatus } from '../calendar'
 import type { Meeting, Person, Store } from '../store'
@@ -12,12 +13,12 @@ import { importTools, importHandlers } from './importMeeting'
 import { meetingLink } from '../meetingLink'
 
 /**
- * Yogurt as an MCP server, so an AI app on this Mac (Claude, Cursor, …) can use the person's meetings: JSON-RPC
- * messages in, answers out (socket.ts carries them; the yogurt-mcp helper connects the app to it).
+ * Panda as an MCP server, so an AI app on this Mac (Claude, Cursor, …) can use the person's meetings: JSON-RPC
+ * messages in, answers out (socket.ts carries them; the panda-mcp helper connects the app to it).
  * Off until the person turns it on in Settings: until then every tool says where to turn it on and gives nothing.
  * Reading is all it does unless the person also lets AI apps make changes; then each change goes through the same
  * functions the app's own buttons use. Nothing is ever deleted for good: meetings go to the Trash.
- * Text here goes to the other app's model, never to Yogurt's interface, so it is not translated.
+ * Text here goes to the other app's model, never to Panda's interface, so it is not translated.
  */
 
 type Track = 'me' | 'them'
@@ -60,7 +61,7 @@ export type McpDeps = {
   enabled: () => boolean
   /** Settings' "Let AI apps make changes": off unless the person turned it on */
   changesEnabled: () => boolean
-  /** the person using Yogurt, by name: "You" means nothing to another app */
+  /** the person using Panda, by name: "You" means nothing to another app */
   me: () => string
   version: string
   /** a finished meeting's audio files (none while it records) */
@@ -78,7 +79,6 @@ export type Tool = { name: string; description: string; inputSchema: object; ann
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
 
 export const idArg = { type: 'string', description: 'The meeting id, from list_meetings or search' }
-export const folderArg = { type: 'string', description: 'A folder: its id or name, from list_folders' }
 const inFolder = { type: 'string', description: 'Only meetings in this folder: its id or name, from list_folders' }
 const person = { type: 'string', description: 'Only meetings with this person: their name or email, from list_people' }
 const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
@@ -86,29 +86,29 @@ const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: fa
 const readTools = (platform: string): Tool[] => [
   { name: 'list_folders', description: 'The folders the person files meetings in: id, name and how many meetings each holds. Pass a folder to list_meetings or search to read only its meetings.',
     inputSchema: { type: 'object', properties: {} } },
-  { name: 'list_meetings', description: 'Meetings recorded in Yogurt, newest first: id, link (yogurt://meeting/<id>: give it to the person to open the meeting in Yogurt), title, start and end (ISO times), people invited (attendees: name and email from the calendar), call app, and the folders it is in. Optional query finds meetings by words in their title, transcript or notes; optional folder keeps only that folder\'s meetings; optional person keeps only meetings with them.',
+  { name: 'list_meetings', description: 'Meetings recorded in Panda, newest first: id, link (panda://meeting/<id>: give it to the person to open the meeting in Panda), title, start and end (ISO times), people invited (attendees: name and email from the calendar), call app, and the folders it is in. Optional query finds meetings by words in their title, transcript or notes; optional folder keeps only that folder\'s meetings; optional person keeps only meetings with them.',
     inputSchema: { type: 'object', properties: { query: { type: 'string' }, folder: inFolder, person, limit: { type: 'number', description: 'Most to return (default 20, at most 100)' }, before: { type: 'string', description: 'Only meetings that started before this ISO time, to page back' } } } },
-  { name: 'get_meeting', description: "One meeting: its details, the link that opens it in Yogurt, its attendees with their emails, the calendar event it is linked to (calendar_event: title, start, end, calendar; null when none), the folder Yogurt suggests for it (suggested_folder, null when none), the notes the person typed (myNotes) and Yogurt's written summary (Markdown).",
+  { name: 'get_meeting', description: "One meeting: its details, the link that opens it in Panda, its attendees with their emails, the calendar event it is linked to (calendar_event: title, start, end, calendar; null when none), the folder Panda suggests for it (suggested_folder, null when none), the notes the person typed (myNotes) and Panda's written summary (Markdown).",
     inputSchema: { type: 'object', properties: { id: idArg }, required: ['id'] } },
   { name: 'get_transcript', description: 'What was said in a meeting, line by line with who said it. format "text" (default): "[mm:ss] Name: words" lines. format "lines": JSON with start_ms, end_ms, speaker, is_me and text. "Them" is the other side of the call when the call app gave no name.',
     inputSchema: { type: 'object', properties: { id: idArg, format: { type: 'string', enum: ['text', 'lines'] } }, required: ['id'] } },
-  { name: 'live_transcript', description: 'What is being said in the meeting Yogurt is recording right now, so you can follow it and answer questions about it while it happens: the meeting (no id needed) and its lines so far. Pass since_ms (next_since_ms from the last call) to get only the lines said since. Lines come in a few seconds after they are said, and only when Yogurt transcribes live.',
+  { name: 'live_transcript', description: 'What is being said in the meeting Panda is recording right now, so you can follow it and answer questions about it while it happens: the meeting (no id needed) and its lines so far. Pass since_ms (next_since_ms from the last call) to get only the lines said since. Lines come in a few seconds after they are said, and only when Panda transcribes live.',
     inputSchema: { type: 'object', properties: { since_ms: { type: 'number', description: 'next_since_ms from the last call: only lines that end after it' } } } },
-  { name: 'search', description: 'Finds words across every meeting (titles, transcripts, notes): meeting id, the link that opens it in Yogurt, title, start and a snippet with the matched words in **bold**. Optional person keeps only meetings with them.',
+  { name: 'search', description: 'Finds words across every meeting (titles, transcripts, notes): meeting id, the link that opens it in Panda, title, start and a snippet with the matched words in **bold**. Optional person keeps only meetings with them.',
     inputSchema: { type: 'object', properties: { query: { type: 'string' }, folder: inFolder, person, limit: { type: 'number', description: 'Most meetings to return (default 20, at most 100)' } }, required: ['query'] } },
-  { name: 'ask', description: "Yogurt answers a question from the person's meetings itself, on this computer, with numbered sources ([1], [2]) naming the meeting (with the link that opens it in Yogurt) and the moment. Optional folder or meeting_ids limit what it reads. Slower than search (it writes an answer); use it for questions that need meetings read and put together.",
+  { name: 'ask', description: "Panda answers a question from the person's meetings itself, on this computer, with numbered sources ([1], [2]) naming the meeting (with the link that opens it in Panda) and the moment. Optional folder or meeting_ids limit what it reads. Slower than search (it writes an answer); use it for questions that need meetings read and put together.",
     inputSchema: { type: 'object', properties: { question: { type: 'string' }, folder: { type: 'string', description: 'Only meetings in this folder' }, meeting_ids: { type: 'array', items: { type: 'string' }, description: 'Only these meetings (at most 40)' } }, required: ['question'] } },
   { name: 'list_people', description: "The people in the person's meetings: name and email (null when the calendar gave none). Pass one as person to list_meetings or search.",
     inputSchema: { type: 'object', properties: { limit: { type: 'number', description: 'Most to return (default 200, at most 1000)' } } } },
-  { name: 'upcoming_meetings', description: "What is on the person's calendar for the rest of today and tomorrow, soonest first: event_id, title, start, end, calendar, meeting_link (the call's address, null when none), attendees, and meeting_id when Yogurt already has notes for it.",
+  { name: 'upcoming_meetings', description: "What is on the person's calendar for the rest of today and tomorrow, soonest first: event_id, title, start, end, calendar, meeting_link (the call's address, null when none), attendees, and meeting_id when Panda already has notes for it.",
     inputSchema: { type: 'object', properties: {} } },
   { name: 'calendar_day', description: "The events on one day of the person's calendar, earliest first, the same way upcoming_meetings gives them.",
     inputSchema: { type: 'object', properties: { date: { type: 'string', description: 'The day, like 2026-11-03' } }, required: ['date'] } },
   { name: 'list_trash', description: 'Meetings in the Trash: id, title, start and when they were moved there. They are deleted for good 30 days after. restore_meeting brings one back.',
     inputSchema: { type: 'object', properties: {} } },
-  { name: 'get_settings', description: "Yogurt's settings that shape notes: the person's name, the interface language, the language spoken in meetings, the language summaries are written in, custom words spelled right in transcripts, when transcription and summaries run, whether recording stops when a call ends, and whether audio is kept.",
+  { name: 'get_settings', description: "Panda's settings that shape notes: the person's name, the interface language, the language spoken in meetings, the language summaries are written in, custom words spelled right in transcripts, when transcription and summaries run, whether recording stops when a call ends, and whether audio is kept.",
     inputSchema: { type: 'object', properties: {} } },
-  { name: 'export_meeting', description: "A meeting as one Markdown document, exactly as Yogurt's Export Markdown saves it: title, date, people, the notes, and the transcript. side \"summary\" (default) uses Yogurt's summary, \"my_notes\" the person's own notes.",
+  { name: 'export_meeting', description: "A meeting as one Markdown document, exactly as Panda's Export Markdown saves it: title, date, people, the notes, and the transcript. side \"summary\" (default) uses Panda's summary, \"my_notes\" the person's own notes.",
     inputSchema: { type: 'object', properties: { id: idArg, side: { type: 'string', enum: ['summary', 'my_notes'] } }, required: ['id'] } },
   { name: 'get_audio', description: platform === 'darwin'
     ? "A meeting's recording as files on this Mac: one per side (track me: the person's microphone; them: the other side of the call), AAC in .m4a. Gives paths, which apps on this Mac can open."
@@ -174,7 +174,7 @@ export function createMcp(d: McpDeps): Mcp {
     if (!m || m.trashedAt != null) throw new Refusal(`No meeting with id ${JSON.stringify(v ?? null)}. list_meetings or search gives the ids.`)
     return m
   }
-  /** the folder Yogurt suggests for a meeting not filed yet, as the note's header offers it */
+  /** the folder Panda suggests for a meeting not filed yet, as the note's header offers it */
   const suggestedFolder = (m: Meeting) => {
     if (d.store.foldersOf(m.id).length) return null
     const s = d.store.folderSuggestion(m.id)
@@ -184,8 +184,8 @@ export function createMcp(d: McpDeps): Mcp {
   const who = (speaker: string | null, track: Track) => (speaker === AUDIO_SPEAKER ? 'Audio' : speaker === 'me' || (track === 'me' && !micVoice({ track, speaker })) ? d.me() || 'You' : speaker || 'Them')
   const events = (r: { status: CalendarStatus; events: CalEvent[] }) => {
     if (!r.events.length && r.status !== 'granted') {
-      return r.status === 'unsupported' ? 'Yogurt has no calendar on this computer. The person can add a calendar link in Yogurt: Settings, Calendars.'
-        : `Yogurt can't read the calendar (${r.status === 'error' ? 'reading it failed' : 'it has no access'}). The person can connect it in Yogurt: Settings, Calendars.`
+      return r.status === 'unsupported' ? 'Panda has no calendar on this computer. The person can add a calendar link in Panda: Settings, Calendars.'
+        : `Panda can't read the calendar (${r.status === 'error' ? 'reading it failed' : 'it has no access'}). The person can connect it in Panda: Settings, Calendars.`
     }
     return JSON.stringify(r.events.map((e) => {
       const note = [e.id, ...(e.aliases ?? [])].map((id) => d.store.meetingForEvent(id)).find((m) => m && m.trashedAt == null)
@@ -234,7 +234,7 @@ export function createMcp(d: McpDeps): Mcp {
       const live = d.app.settings().transcriptionTiming === 'live'
       return JSON.stringify({
         meeting_id: m.id, title: m.title, start: iso(m.startedAt), transcribing_live: live,
-        ...(live ? {} : { note: "Yogurt transcribes this meeting after it ends (Settings, Recording & notes), so there are no lines yet. get_transcript reads it then." }),
+        ...(live ? {} : { note: "Panda transcribes this meeting after it ends (Settings, Recording & notes), so there are no lines yet. get_transcript reads it then." }),
         lines: all.filter((x) => since === undefined || x.endMs > since).map((x) => ({ start_ms: x.startMs, end_ms: x.endMs, speaker: who(x.speaker, x.track), is_me: isMine(x), text: x.text })),
         next_since_ms: Math.max(typeof since === 'number' ? since : 0, ...all.map((x) => x.endMs)),
       }, null, 2)
@@ -256,8 +256,8 @@ export function createMcp(d: McpDeps): Mcp {
       const got = await d.app.ask(question, chips)
       if ('unavailable' in got) {
         throw new Refusal(got.unavailable === 'model'
-          ? "Yogurt's notes model is still downloading, so it can't answer questions yet. Use search and get_transcript instead, or ask again later."
-          : `Yogurt is recording a meeting, and on this ${mac ? 'Mac' : 'computer'} it answers questions once the recording ends. Use search and get_transcript meanwhile.`)
+          ? "Panda's notes model is still downloading, so it can't answer questions yet. Use search and get_transcript instead, or ask again later."
+          : `Panda is recording a meeting, and on this ${mac ? 'Mac' : 'computer'} it answers questions once the recording ends. Use search and get_transcript meanwhile.`)
       }
       return JSON.stringify({
         answer: got.answer, ...(got.stopped ? { note: 'The answer took too long and was stopped; this is what was written.' } : {}),
@@ -283,7 +283,7 @@ export function createMcp(d: McpDeps): Mcp {
       const m = meetingOf(a.id)
       const n = d.store.notes(m.id)
       const side = oneOf(a, 'side', ['summary', 'my_notes'] as const) ?? 'summary'
-      return toMarkdownFile(m, side === 'summary' && n.enhanced != null ? n.enhanced : n.mine, d.store.segments(m.id))
+      return toMarkdownFile(m, side === 'summary' && n.enhanced != null ? n.enhanced : n.mine, readClean(d.store.segments(m.id)), false)
     },
     async get_audio(a) {
       const m = meetingOf(a.id)
@@ -315,9 +315,9 @@ export function createMcp(d: McpDeps): Mcp {
         return ok(msgId, {
           protocolVersion: VERSIONS.includes(String(asked)) ? asked : VERSIONS[0],
           capabilities: { tools: {} },
-          serverInfo: { name: 'yogurt', title: 'Yogurt', version: d.version },
-          instructions: `Yogurt holds the person's meeting notes, transcripts and recordings on this ${mac ? 'Mac' : 'computer'}. Use list_meetings or search to find a meeting, then get_meeting, get_transcript or get_audio. During a meeting, live_transcript follows what is being said. Each meeting comes with a link (yogurt://meeting/<id>) that opens it in Yogurt: give it to the person when you point them to a meeting.`
-            + " With changes allowed in Yogurt's Settings, it can also file and edit meetings, take notes of a call, write a meeting's summary or the person's notes (set_summary, set_my_notes), and bring in meetings from other notes apps (create_meeting).",
+          serverInfo: { name: 'panda', title: 'Panda', version: d.version },
+          instructions: `Panda holds the person's meeting notes, transcripts and recordings on this ${mac ? 'Mac' : 'computer'}. Use list_meetings or search to find a meeting, then get_meeting, get_transcript or get_audio. During a meeting, live_transcript follows what is being said. Each meeting comes with a link (panda://meeting/<id>) that opens it in Panda: give it to the person when you point them to a meeting.`
+            + " With changes allowed in Panda's Settings, it can also file and edit meetings, take notes of a call, write a meeting's summary or the person's notes (set_summary, set_my_notes), and bring in meetings from other notes apps (create_meeting).",
         })
       }
       if (method === 'ping') return ok(msgId, {})
@@ -326,12 +326,12 @@ export function createMcp(d: McpDeps): Mcp {
         const name = String(params?.name ?? '')
         const tool = tools[name]
         const a = params?.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments as Args : {}
-        if (!tool) return said(msgId, `Yogurt has no tool called ${name}.`, true)
-        if (!d.enabled()) return said(msgId, 'Yogurt has connecting AI apps turned off. The person can turn it on in Yogurt: Settings, AI apps.', true)
+        if (!tool) return said(msgId, `Panda has no tool called ${name}.`, true)
+        if (!d.enabled()) return said(msgId, 'Panda has connecting AI apps turned off. The person can turn it on in Panda: Settings, AI apps.', true)
         const change = CHANGES.has(name)
         if (change && !d.changesEnabled()) {
           logged(name, a, 'refused: changes off')
-          return said(msgId, 'Yogurt lets AI apps read meetings but not change them. The person can allow changes in Yogurt: Settings, AI apps, "Let AI apps make changes".', true)
+          return said(msgId, 'Panda lets AI apps read meetings but not change them. The person can allow changes in Panda: Settings, AI apps, "Let AI apps make changes".', true)
         }
         try {
           const body = await tool(a)
@@ -341,10 +341,10 @@ export function createMcp(d: McpDeps): Mcp {
           if (e instanceof Refusal) { if (change) logged(name, a, 'refused'); return said(msgId, e.message, true) }
           console.error(`mcp: ${name} failed`, e)
           if (change) logged(name, a, 'failed')
-          return said(msgId, `Yogurt couldn't do that (${name}). Try again.`, true)
+          return said(msgId, `Panda couldn't do that (${name}). Try again.`, true)
         }
       }
-      return fail(msgId, -32601, `Yogurt doesn't do ${method}`)
+      return fail(msgId, -32601, `Panda doesn't do ${method}`)
     },
   }
 }

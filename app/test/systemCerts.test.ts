@@ -6,7 +6,7 @@ import * as tls from 'node:tls'
 import { trustSystemCertificates } from '../src/main/systemCerts'
 
 // A company that inspects HTTPS re-signs every site with its own certificate, which IT installs in Windows or macOS.
-// Node only trusts its own bundled list, so the model downloads failed there (#115). The fixtures are a made-up CA.
+// Node only trusts its own bundled list, so the model downloads failed there. The fixtures are a made-up CA.
 const dir = join(__dirname, 'fixtures/tls')
 const ca = readFileSync(join(dir, 'ca.pem'), 'utf8')
 const original = tls.getCACertificates('default')
@@ -21,8 +21,8 @@ async function serve(): Promise<string> {
   return `https://127.0.0.1:${port}/`
 }
 
-describe('the certificates the computer trusts (#115)', () => {
-  it('a download signed by a certificate installed in the system works once Yogurt trusts the system', async () => {
+describe('the certificates the computer trusts', () => {
+  it('a download signed by a certificate installed in the system works once Panda trusts the system', async () => {
     const url = await serve()
     await expect(fetch(url)).rejects.toThrow()
     const added = trustSystemCertificates({ ...tls, getCACertificates: (k) => (k === 'system' ? [ca] : tls.getCACertificates(k)) })

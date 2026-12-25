@@ -1,17 +1,19 @@
 import { closeSettings, pressSettingsShortcut } from './cornerNavigation'
 import { selectNoteVersion } from './noteVersion'
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { NoteView, Person } from '../src/shared/types'
+import { setPeople } from './people'
 
 const main = join(import.meta.dirname, '../out/main/index.js')
 const zoom = { bundleId: 'us.zoom.xos', name: 'zoom.us' }
 
 async function launch(env: Record<string, string> = {}) {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, ...env } })
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, ...env } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
   return { app, page }
@@ -26,22 +28,12 @@ const windowOf = async (app: ElectronApplication, hash: string): Promise<Page> =
   }
   throw new Error(`no ${hash} window`)
 }
+/** the clipboard of the test copy, which is only in its memory (guard.cjs) */
 const clip = (app: ElectronApplication) => app.evaluate(async ({ clipboard }) => {
   const item = (await clipboard.read())[0]
   return item?.types.includes('text/plain') ? (await item.getType('text/plain') as Blob).text() : ''
 })
-/** the person's own clipboard, put back after a test that overwrites it (as in share.spec.ts) */
-const keepClipboard = (app: ElectronApplication) => app.evaluate(async ({ clipboard }) => {
-  const item = (await clipboard.read())[0]
-  const get = async (type: string) => (item?.types.includes(type) ? (await item.getType(type) as Blob).text() : undefined)
-  ;(globalThis as unknown as { __kept: Record<string, string | undefined> }).__kept = { 'text/plain': await get('text/plain'), 'text/html': await get('text/html') }
-})
-const putClipboardBack = (app: ElectronApplication) => app.evaluate(async ({ clipboard, ClipboardItem }) => {
-  const kept = (globalThis as unknown as { __kept?: Record<string, string | undefined> }).__kept ?? {}
-  const parts = Object.fromEntries(Object.entries(kept).filter(([, v]) => v)) as Record<string, string>
-  if (Object.keys(parts).length) await clipboard.write([new ClipboardItem(parts)]); else clipboard.clear()
-})
-const notesOf = (page: Page, id: string) => page.evaluate((id) => window.yogurt.notes.get(id), id) as Promise<NoteView>
+const notesOf = (page: Page, id: string) => page.evaluate((id) => window.panda.notes.get(id), id) as Promise<NoteView>
 
 /** a meeting recorded, heard and written up: the note is open with enhanced notes done; its id */
 async function finished(app: ElectronApplication, page: Page, attendees?: Person[]): Promise<string> {
@@ -51,8 +43,8 @@ async function finished(app: ElectronApplication, page: Page, attendees?: Person
   await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
   await page.getByTestId('note-transcript-toggle').click()
   await expect(page.getByTestId('transcript-line').filter({ hasText: 'The site goes live on Tuesday' })).toBeVisible({ timeout: 30_000 })
-  const id = (await page.evaluate(() => window.yogurt.nav.current())).slice('/note/'.length)
-  if (attendees) await page.evaluate(({ id, attendees }) => window.yogurt.meetings.setAttendees(id, attendees), { id, attendees })
+  const id = (await page.evaluate(() => window.panda.nav.current())).slice('/note/'.length)
+  if (attendees) await setPeople(app, id, attendees)
   await page.getByTestId('note-stop').click()
   await page.getByTestId('note-summary-tab').click()
   await expect(page.getByTestId('note-enhanced')).toHaveAttribute('data-status', 'done', { timeout: 60_000 })
@@ -82,12 +74,12 @@ test('the workspace keeps Meetings and Back navigation, including a return from 
     await expect(page.getByTestId('nav-back')).toBeVisible()
     await page.getByTestId('nav-home').click()
     await expect(page.getByTestId('home')).toBeVisible()
-    await expect.poll(() => page.evaluate(() => window.yogurt.nav.current())).toBe('')
+    await expect.poll(() => page.evaluate(() => window.panda.nav.current())).toBe('')
   } finally { await app.close() }
 })
 
 test('a narrow right-to-left note keeps its header controls and follows the visual tab order', async () => {
-  const { app, page } = await launch({ YOGURT_SYSTEM_LANGUAGES: 'ar' })
+  const { app, page } = await launch({ PANDA_SYSTEM_LANGUAGES: 'ar' })
   try {
     await fake(app, 'manyMeetings', 1)
     await page.reload()
@@ -115,12 +107,11 @@ test('a narrow right-to-left note keeps its header controls and follows the visu
 
 test('Share beside the meeting controls offers explicit copy choices and Download a copy', async () => {
   const { app, page } = await launch()
-  await keepClipboard(app)
   try {
     await finished(app, page)
     await expect(page.locator('#workspace-note-actions').getByTestId('share-button')).toHaveText('Share')
     await page.getByTestId('share-button').click()
-    await expect(page.getByTestId('share-menu').getByRole('menuitem')).toHaveText(['Create link…', /^Copy summary/, /^Copy my notes/, /^Copy transcript/, 'Download a copy…'])
+    await expect(page.getByTestId('share-menu').getByRole('menuitem')).toHaveText([/^Copy summary/, /^Copy my notes/, /^Copy transcript/, 'Download summary and transcript…', 'Download transcript…'])
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('share-menu')).toHaveCount(0)
     await page.getByTestId('share-button').click()
@@ -130,7 +121,7 @@ test('Share beside the meeting controls offers explicit copy choices and Downloa
     // the old buttons inside the note are gone: only the top bar has them
     await expect(page.getByTestId('share-button')).toHaveCount(1)
     await expect(page.getByTestId('note-menu-button')).toHaveCount(1)
-  } finally { await putClipboardBack(app); await app.close() }
+  } finally { await app.close() }
 })
 
 test('My notes and Summary tabs switch versions; summary actions regenerate', async () => {
@@ -153,7 +144,7 @@ test('My notes and Summary tabs switch versions; summary actions regenerate', as
 
 test('people added and removed by hand are saved, and the notes are written again with them', async () => {
   // no names from the fake call, so the meeting starts with nobody but the person
-  const { app, page } = await launch({ YOGURT_FAKE_AX: 'denied' })
+  const { app, page } = await launch({ PANDA_FAKE_AX: 'denied' })
   try {
     const id = await finished(app, page)
     const editor = page.getByTestId('note-enhanced-editor')
@@ -191,24 +182,24 @@ test('people added and removed by hand are saved, and the notes are written agai
     await expect(card.getByTestId('people-remove')).toHaveCSS('outline-style', 'none')
     await expect(card.getByTestId('people-remove')).toHaveCSS('opacity', '1')
     await expect(page.getByTestId('note-attendees-summary')).toHaveText('Maya')
-    expect((await page.evaluate((id) => window.yogurt.meetings.get(id), id))?.attendees).toEqual([{ name: 'Maya Chen', email: 'maya@example.com' }])
+    expect((await page.evaluate((id) => window.panda.meetings.get(id), id))?.attendees).toEqual([{ name: 'Maya Chen', email: 'maya@example.com' }])
     await expect(editor).toContainText('With Maya Chen.', { timeout: 30_000 })
     const attendee = card.getByTestId('people-row').filter({ has: page.getByTestId('people-name') })
     await attendee.hover()
     await attendee.getByTestId('people-remove').click()
     await expect(card.getByTestId('people-row')).toHaveCount(1)
-    await expect.poll(async () => (await page.evaluate(id => window.yogurt.meetings.get(id), id))?.attendees).toEqual([])
+    await expect.poll(async () => (await page.evaluate(id => window.panda.meetings.get(id), id))?.attendees).toEqual([])
     await expect(editor).not.toContainText('With Maya Chen.', { timeout: 30_000 })
     await expect(page.getByTestId('note-people-changed')).toHaveCount(0)
   } finally { await app.close() }
 })
 
 test('edited summaries can dismiss an attendee change until membership changes again', async ({}, testInfo) => {
-  const { app, page } = await launch({ YOGURT_FAKE_AX: 'denied', YOGURT_FAKE_LLM_MS: '2' })
+  const { app, page } = await launch({ PANDA_FAKE_AX: 'denied', PANDA_FAKE_LLM_MS: '2' })
   try {
     const ann = { name: 'Ann Lee', email: null }
     const id = await finished(app, page, [ann, ann])
-    await page.evaluate(id => window.yogurt.meetings.rename(id, 'Launch follow-up'), id)
+    await page.evaluate(id => window.panda.meetings.rename(id, 'Launch follow-up'), id)
     const editor = page.getByTestId('note-enhanced-editor')
     await editor.fill('My edited launch plan')
     await expect.poll(async () => (await notesOf(page, id)).edited).toBe(true)
@@ -230,9 +221,9 @@ test('edited summaries can dismiss an attendee change until membership changes a
     await expect(close).not.toHaveAttribute('title')
     await close.hover()
     await expect(page.getByRole('tooltip')).toHaveText('Close')
-    await page.emulateMedia({ colorScheme: null }) // Let the window follow Yogurt's appearance setting.
+    await page.emulateMedia({ colorScheme: null }) // Let the window follow Panda's appearance setting.
     for (const theme of ['light', 'dark'] as const) {
-      await page.evaluate(theme => window.yogurt.settings.setTheme(theme), theme)
+      await page.evaluate(theme => window.panda.settings.setTheme(theme), theme)
       await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(theme === 'dark')
       await expect(close).toBeVisible()
       await page.screenshot({ path: testInfo.outputPath(`attendee-notice-${theme}.png`) })
@@ -312,7 +303,7 @@ test('linking an event updates the date chip, people chip and Summary separately
     await people.click()
     await expect(page.getByTestId('people-row')).toHaveCount(3)
     await narrow.evaluate(style => { style.parentNode?.removeChild(style) })
-    expect((await page.evaluate((id) => window.yogurt.meetings.get(id), id))?.eventId).toMatch(/^fake-standup:/)
+    expect((await page.evaluate((id) => window.panda.meetings.get(id), id))?.eventId).toMatch(/^fake-standup:/)
     await expect(page.getByTestId('note-enhanced-editor')).toContainText('With Ann Lee, Bo Park.', { timeout: 30_000 })
   } finally { await app.close() }
 })

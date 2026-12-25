@@ -1,15 +1,21 @@
-// first: a preview sets itself up before anything below reads how Yogurt was started
+// first: a preview sets itself up before anything below reads how Panda was started
 import './preview'
-import { appIconOf, type AppIcon } from '../shared/appIcon'
 import { isSpoken } from '../shared/spoken'
-import { createShareGuard, hiddenWhenSharing, newWindow } from './windows'
+import { createShareGuard, discreet, hiddenWhenSharing, newWindow } from './windows'
+import { askAutomationEarly, callsOver, hookNotices, isSplitting, onCallsOver, keepsSplit, linkCall, modeSaved, onboardingLeft, seedDiscreet, splitRecording, tellElsewhere, tellUnsavedMode } from './discreet'
+import { CALL_OVER_MS } from './rules'
+import { hookPandaUpdates, pretendUpdate, updateActions, updateCalledOff, updateNews, updateWaits } from './updater'
+import { hookSignals, signalFailed, signalOn, signalsPending } from './signals'
+import { autoGate } from './auto'
+import { afterFirstLook, applyVisibility, breakShortcut, currentMode, hookVisibility, openKeys, sendVisibility, setMode, settle, startsQuietly, trayAway } from './visibilityHost'
+import { nothingHeardMs, themSilentMs } from './asr'
+import { noteMic, voiceMessage, VOICE_MESSAGE_GRACE_MS } from './mic'
 import { watchDisplayNotch } from './displayNotch'
 import type { DisplayNotch } from '../shared/widgetMorph'
 import { createPreCall, preCallIneligible } from './preCall'
 import { createPreCallLog } from './preCallLog'
 import { createPreCallPresence } from './preCallPresence'
 import { createModelStorage, modelsInUse } from './models'
-import { importPhoneRecording } from './companion/phoneImport'
 import { loadWindowState, placeWindow, saveWindowState } from './windowState'
 import { trustSystemCertificates } from './systemCerts'
 import { createSavedTranscriptions } from './savedTranscription'
@@ -25,8 +31,8 @@ import { createFolderSuggestions } from './folderSuggestions'
 import { speakerColor } from '../shared/speakerColors'
 import { createNotificationPermission } from './notificationPermission'
 import { createRecordingReminder } from './recordingReminder'
-import { closeAction, keepMainWindow, sendTo } from './mainWindow'
-import { keepDockHidden, setDockVisible } from './dock'
+import { closeAction, keepMainWindow, sendTo, waitsInTaskbar } from './mainWindow'
+import { holdTaskbar, keepDockHidden, setDockVisible, skipsTaskbar } from './dock'
 import { hookAppIcon } from './appIcon'
 import { titleBarOverlay, windowChrome } from './windowChrome'
 import { x11Relaunch } from './display'
@@ -35,16 +41,16 @@ import { resumesNote } from '../shared/agendaNote'
 import { relaunchOptions, stripAppImageEnv } from './relaunch'
 import { capabilities, micListHelper, platformOf, supportedKinds } from '../shared/platform'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, session, shell } from 'electron'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { isFake, isPreview, modelsFolder, userDataDir } from './paths'
+import { appName, isFake, isPreview, modelsFolder, userDataDir } from './paths'
 import { ensureDesktopEntry } from './linuxDesktopEntry'
 import { linkInArgs, linkRoute, registersLinks } from './meetingLink'
 import { logToFile, watchMainThread } from './log'
-import { beginReminderOnboarding, meetingRemindersSetting, detectsMeetings, includesRecordingCredit, tellsSpeakersApart, loadSettings, localeOf, keepsRecording, recordingReminderOn, spokenSetting, stopsWhenCallEnds, updateSettings, migrateVisibility, visibilityOf, summaryLanguageSetting } from './settings'
-import { CALL_GONE_MS, callOnMic, micPids, useCallApps, watchEveryMs, type MicApp } from './detect'
+import { beginReminderOnboarding, meetingRemindersSetting, detectsMeetings, includesRecordingCredit, tellsSpeakersApart, loadSettings, localeOf, keepsRecording, recordingReminderOn, settingsPatient, spokenSetting, stopsWhenCallEnds, updateSettings, migrateVisibility, visibilityOf, summaryLanguageSetting } from './settings'
+import { CALL_GONE_MS, micPids, useCallApps, watchEveryMs, type MicApp } from './detect'
 import { systemLocale } from './locale'
 import { onLanguage, setLanguage, t } from '../shared/i18n'
 import bundledCatalog from '../../../catalog/catalog.json'
@@ -69,7 +75,11 @@ import { killStale, parakeetServerPath, vadModelPath, whisperServerPath } from '
 import { asrKillSwitch, needsWhisper } from './asr/parakeet'
 import { cohereFirst } from './asr/routes'
 import { createRereads } from './asr/reread'
-import { openStore, type Store } from './store'
+import type { Store } from './store'
+import { elsewhere } from './database'
+import { findLibrary, openLibrary } from './libraryAway'
+import { settingsReadable } from './settingsHeld'
+import { startFailed } from './startQuestion'
 import { calendars, eventIds, linkMissLine, matchesEvent, setCalendarEnabled, setCalendarSelection, setCalendarOwnEmail, calendarStatus, createCalendarWatch, createHelperRunner, helperPath, killAllHelpers, refreshCalendarStatus, requestCalendarAccess, runHelper, setCalendarLinkSource, systemCalendarStatus, setCalendarSupported, setHelper, upcoming, type CalEvent } from './calendar'
 import { createCalendarLinks } from './calendarLink'
 import { getCalendar } from './calendarLink/get'
@@ -98,13 +108,14 @@ import { hookRecordingShortcut } from './recordingShortcut'
 import { hookOpenShortcut } from './openShortcut'
 import { createKeepAwake } from './keepAwake'
 import { setGenericTitles } from './titles'
-import { hideYogurt, installAppMenu } from './appMenu'
+import { hidePanda, installAppMenu } from './appMenu'
 import { backendOrder, engineShim, SHIM, UtilityEngine } from './engine'
 import { createNotesModel } from './notes/model'
 import { createNotesRouter, providerLlm, type SavedNotesAi } from './notesAi/router'
 import { createNotesAiSettings } from './notesAi/settings'
 import { detectNotesAi, findCli } from './notesAi/detect'
 import { openSignIn } from './notesAi/signIn'
+import { clearLeftovers } from './notesAi/cli'
 import { LOCAL_SERVERS } from '../shared/notesAi'
 import { FakeEngine } from './notes/fake'
 import { hookNotes } from './notes'
@@ -120,11 +131,9 @@ import type { ContextChip } from '../shared/askContext'
 import { Library } from './library/store'
 import { createEmbedder } from './library/embedder'
 import { createIndexer } from './library/indexer'
-import { betaOn } from '../shared/beta'
 import { agentEnabled } from './library/agent'
 import { hookConversations } from './library/conversations'
 import { hookShare } from './share'
-import { hookSharing } from './sharingIpc'
 import { hookBackup } from './backupIpc'
 import { hookAutoExport } from './autoExportIpc'
 import { hookFolders } from './foldersIpc'
@@ -137,27 +146,20 @@ import { createQuietStart } from './quietStart'
 import { startArgs, startReason, type StartReason } from './startReason'
 import { quitCalledOff, quitting, recordingQuitGuard, started as startedAfterQuit } from './quitByUser'
 import { deleteRecording } from './deleteRecording'
-import { lastRecordedAt, AUDIO_SCHEME, audioExts, createAudioHandler, playbackFile, trackFile, hasRecordedAudio, type AudioExt } from './audio'
-import { helperDecode, wavDecode } from './asr/backfill'
-import { finishQuit, hookUpdates, isPreviewBuild, updatesOn } from './updates'
-import { companionDeviceName } from './companion/deviceName'
-import { createCompanion, type Companion } from './companion'
-import { askSources } from './companion/handlers'
-import { hookCompanion } from './companion/ipc'
-import { companionWanted } from './companion/gate'
-import { copyFile, mkdir, rename } from 'node:fs/promises'
+import { lastRecordedAt, AUDIO_SCHEME, audioExts, createAudioHandler, trackFile, hasRecordedAudio, type AudioExt } from './audio'
+import { helperDecode } from './asr/backfill'
 import type { MeetingCardsRequest, RecordingIndicator, NoteSaveResult, StartResult } from '../shared/types'
 
 // the transcript's player streams each meeting's audio from here; seeking needs stream support (before ready)
 protocol.registerSchemesAsPrivileged([{ scheme: AUDIO_SCHEME, privileges: { standard: true, secure: true, stream: true } }])
 
-app.setName('Yogurt')
+app.setName(appName())
 // Windows shows notifications only for an app with this id (the installer's shortcut carries the same one, electron-builder appId)
-if (process.platform === 'win32') app.setAppUserModelId('so.yogurt.app')
+if (process.platform === 'win32') app.setAppUserModelId('io.github.aldaani.panda')
 app.setPath('userData', userDataDir())
-// before anything goes online: a company's own HTTPS certificate, installed in the system, is trusted too (#115)
+// before anything goes online: a company's own HTTPS certificate, installed in the system, is trusted too
 const systemCerts = trustSystemCertificates()
-// HTTPS_PROXY and the like, which the system's network reads by itself only on Linux (before ready; #199)
+// HTTPS_PROXY and the like, which the system's network reads by itself only on Linux (before ready)
 if (!isFake()) for (const [name, value] of Object.entries(proxySwitches(process.env))) app.commandLine.appendSwitch(name, value)
 mkdirSync(userDataDir(), { recursive: true })
 logToFile(join(userDataDir(), 'logs', 'main.log'))
@@ -169,53 +171,51 @@ process.on('uncaughtException', (err) => console.error('uncaught exception', err
 // Linux on Wayland: once more through XWayland, so the widget and the card can float (display.ts)
 const x11 = x11Relaunch(process.platform, process.argv, process.env, process.execPath)
 /**
- * One Yogurt at a time: a second launch hands its arguments to the running one (second-instance) and quits. It does
- * nothing else on the way out (#156: an AI app's --hidden start ran the whole start-up, and wrote its own mcp.pipe).
+ * One Panda at a time: a second launch hands its arguments to the running one (second-instance) and quits. It does
+ * nothing else on the way out (an AI app's --hidden start ran the whole start-up, and wrote its own mcp.pipe).
  */
 const primary = !x11 && app.requestSingleInstanceLock()
 if (x11) { stripAppImageEnv(); app.relaunch(x11); app.exit(0) }
 else if (!primary) app.quit()
 let win: BrowserWindow | undefined
-/** the iPhone companion once it has started (Settings → iPhone pairs and unpairs through it) */
-let companion: Companion | undefined
 let allowQuit = false
 let presentMain = (_foreground = false) => {}
 /** settles once the main window's first screen has handed over; at once with no window at launch */
 let launched = Promise.resolve()
 let updateMainMenu = () => {}
 let menuBar: ReturnType<typeof createTray> | undefined
-/** Hide when sharing: on during calls and recordings only, with the menu bar icon out of the way meanwhile (windows.ts) */
-const shareGuard = createShareGuard({ now: () => (isFake() ? fakeNow() : Date.now()), graceMs: CALL_GONE_MS, changed: on => { menuBar?.stepAside(on); updateWidgetVisibility() } })
+/** Follows calls and recordings, for what is hidden during them only: the window, meeting titles, and in Full stealth the menu bar icon (windows.ts) */
+const shareGuard = createShareGuard({ now: () => (isFake() ? fakeNow() : Date.now()), get graceMs() { return isFake() ? CALL_GONE_MS : voiceMessage() ? VOICE_MESSAGE_GRACE_MS : CALL_OVER_MS }, changed: () => { applyVisibility(); modeSeen() } })
+/** What goes by the mode and by calls beside the window and the icon: the recorder over other apps, and why an update has to wait */
+const modeSeen = () => { updateWidgetVisibility(); updateNews() }
 /** the setting was turned on or off: the mic is watched for it even with call detection off (set once detection starts) */
 let shareMicChanged = () => {}
 /** test runs: no window on screen, never takes focus from what the person is doing */
-const BACKGROUND = process.env.YOGURT_BACKGROUND === '1'
-/** how this Yogurt started (#147): an AI app's start waits quietly, with no call watching, until the person opens it */
+const BACKGROUND = process.env.PANDA_BACKGROUND === '1'
+/** how this Panda started: an AI app's start waits quietly, with no call watching, until the person opens it */
 let quietStart: ReturnType<typeof createQuietStart> | undefined
-/** work a quiet Yogurt waits for before quitting by itself (set once notes and setup exist) */
+/** work a quiet Panda waits for before quitting by itself (set once notes and setup exist) */
 let busyNow = () => !!activeMeeting()
-/** Linux: the program that started Yogurt (an older yogurt-mcp passed only --hidden); elsewhere it costs a process to ask */
-const parentName = () => { if (process.platform !== 'linux') return undefined; try { return readFileSync(`/proc/${process.ppid}/comm`, 'utf8').trim() } catch { return undefined } }
-// an AI app's yogurt-mcp or the login item starting Yogurt while it was still opening (--hidden) brings no window forward
+// an AI app's panda-mcp or the login item starting Panda while it was still opening (--hidden) brings no window forward
 app.on('second-instance', (_e, argv) => {
   const link = linkInArgs(argv)
   if (!app.isReady()) { if (link) openLink(link); return }
   const why: StartReason = startReason({ argv, env: {} })
   console.info('APP', `started again by=${why} args=${startArgs(argv)}`)
   if (link) openLink(link)
-  else if (why === 'ai-app' || why === 'login') quietStart?.startedAgain(why)
+  else if (why === 'ai-app' || why === 'login') { quietStart?.startedAgain(why); if (why === 'login') stayInSight() }
   else showMain()
 })
-/** A yogurt:// link was opened (meetingLink.ts); one that arrives before Yogurt has started waits here until it has */
+/** A panda:// link was opened (meetingLink.ts); one that arrives before Panda has started waits here until it has */
 let firstLink: string | undefined
 let openLink = (link: string) => { firstLink = link }
-// a Mac sends the link as an event, to a running Yogurt or one it has just started; Windows and Linux pass an argument
+// a Mac sends the link as an event, to a running Panda or one it has just started; Windows and Linux pass an argument
 app.on('open-url', (e, url) => { e.preventDefault(); openLink(url) })
 
 /** Links open in the user's browser, never inside the app window. */
 function openExternally(url: string) {
-  // fake mode opens nothing (tests), unless a person trying it by hand asks for links (YOGURT_FAKE_OPEN_LINKS=1)
-  if ((!isFake() || process.env.YOGURT_FAKE_OPEN_LINKS === '1') && /^https:\/\//.test(url)) void shell.openExternal(url)
+  // fake mode opens nothing (tests), unless a person trying it by hand asks for links (PANDA_FAKE_OPEN_LINKS=1)
+  if ((!isFake() || process.env.PANDA_FAKE_OPEN_LINKS === '1') && /^https:\/\//.test(url)) void shell.openExternal(url)
 }
 
 let updateWidgetVisibility = () => {}
@@ -223,17 +223,16 @@ let updateWidgetVisibility = () => {}
 let pillInBackground = () => false
 let isPillWindow = (_w: BrowserWindow) => false
 let detectionChanged = (_on: boolean) => {}
-let appIconChanged = (_value: AppIcon) => {}
 let recordingIndicatorChanged = (_value: RecordingIndicator) => {}
 let displayNotch: DisplayNotch | null = null
 let sendWidgetTranscript = (_channel: string, _value: unknown) => {}
-/** the app's logo for a Linux window: packed next to the app (electron-builder.yml's linux extraResources), or the build folder's in dev */
+/** the app's logo for a Linux window: packed next to the app, or from the sources */
 function linuxWindowIcon(): string {
   const packed = process.resourcesPath && join(process.resourcesPath, 'icon.png')
-  return packed && existsSync(packed) ? packed : join(__dirname, '../../build/icons/256x256.png')
+  return packed && existsSync(packed) ? packed : join(__dirname, '../../resources/app-icons/dynamic-light.png')
 }
 
-function createWindow() {
+function createWindow(minimised = false) {
   // the size and place it was left at (windowState.ts); test runs (fake mode) always start at the default, so one
   // test's resize never carries into the next
   const remember = !isFake()
@@ -241,7 +240,7 @@ function createWindow() {
   const place = placeWindow(remember ? loadWindowState(stateFile) : null, screen.getAllDisplays().map((d) => d.workArea), { width: 1100, height: 760, minWidth: 720, minHeight: 520 })
   win = newWindow({
     x: place.x, y: place.y, width: place.width, height: place.height, minWidth: 720, minHeight: 520,
-    title: 'Yogurt',
+    title: 'Panda', ...(skipsTaskbar(platform) ? { skipTaskbar: true } : {}),
     // Linux takes the dock and Alt+Tab icon from the window itself when no installed .desktop file claims it
     // (an AppImage, or pnpm dev); without one the desktop shows a generic gear
     ...(process.platform === 'linux' ? { icon: linuxWindowIcon() } : {}),
@@ -250,8 +249,11 @@ function createWindow() {
     // hidden pages would otherwise pause timers and animations
     webPreferences: { preload: join(__dirname, '../preload/index.cjs'), sandbox: false, ...(BACKGROUND ? { backgroundThrottling: false } : {}) },
   })
-  presentMain = keepMainWindow(win, { background: BACKGROUND, canClose: () => allowQuit, activate: () => app.focus({ steal: true }),
-    closeTo: () => closeAction(process.platform, menuBar?.shown() ?? true), glass: process.platform === 'darwin', lift: process.platform === 'darwin', maximize: place.maximized })
+  const present = keepMainWindow(win, { background: BACKGROUND, canClose: () => allowQuit, activate: () => app.focus({ steal: true }),
+    // an icon that only steps aside for a call comes back, and the window with it
+    closeTo: () => closeAction(process.platform, (menuBar?.shown() ?? true) || trayAway()), glass: process.platform === 'darwin', lift: process.platform === 'darwin', maximize: place.maximized, minimised })
+  holdTaskbar(win, platform)
+  presentMain = (foreground) => { if (foreground) presented++; present(foreground) }
   if (process.platform === 'darwin') hookAccessibilityPanel(win, onboardingShowing, spawnHelperWatch(helperPath, 'settings-watch'))
   win.webContents.ipc.handle('dictation:open-keyboard-settings', event => {
     if (platform !== 'darwin' || !onboardingShowing() || event.senderFrame !== event.sender.mainFrame) return
@@ -296,12 +298,18 @@ function createWindow() {
   win.on('closed', () => { win = undefined; visibilityChanged() })
   // a page still loading misses a go-to sent to it: tell it again once it is up
   win.webContents.on('did-finish-load', () => { if (route) win?.webContents.send('nav:go', route, resumeRequested) })
-  presentMain()
+  if (!minimised) presentMain()
+}
+/** Panda goes on without its window having been asked for: something of it stays in sight */
+function stayInSight() {
+  if (!waitsInTaskbar(platform, visibilityOf(loadSettings(join(userDataDir(), 'settings.json')), platform).showInMenuBar)) return
+  if (!win) createWindow(true)
+  else if (!win.isVisible() && !BACKGROUND) win.minimize()
 }
 
 /** how every model file is fetched */
 const modelDownloads = () => downloadDeps(proxyAwareFetch({
-  // behind a system proxy (Clash, v2rayN, a company's) the downloads go through it, as the browser does (#199)
+  // behind a system proxy (Clash, v2rayN, a company's) the downloads go through it, as the browser does
   resolveProxy: (url) => session.defaultSession.resolveProxy(url),
   systemFetch: (url, init) => net.fetch(url, init),
 }))
@@ -322,7 +330,7 @@ function createSetup(): SetupController {
     getHardware: isFake() ? () => fakeHardware(platform) : async () => toHardware(await readSysInfo(userDataDir()), process.platform === 'darwin' ? undefined : await probeGpu()),
     // the one in this build: new models come with app updates
     getCatalog: async () => loadCatalog({ bundled: bundledCatalog, licenses }),
-    download: isFake() ? fakeDownloadDeps({ stepMs: Number(process.env.YOGURT_FAKE_STEP_MS ?? 5), notesMs: Number(process.env.YOGURT_FAKE_NOTES_MODEL_MS ?? 0), notesFailOnce: process.env.YOGURT_FAKE_NOTES_MODEL_FAIL_ONCE === '1' }) : modelDownloads(),
+    download: isFake() ? fakeDownloadDeps({ stepMs: Number(process.env.PANDA_FAKE_STEP_MS ?? 5), notesMs: Number(process.env.PANDA_FAKE_NOTES_MODEL_MS ?? 0), notesFailOnce: process.env.PANDA_FAKE_NOTES_MODEL_FAIL_ONCE === '1' }) : modelDownloads(),
     ...(isFake() ? { sha256Override: 'FAKE' } : {}),
     // Windows and Linux: speech models timed on this computer (asr/speedCheck.ts); a Mac never is
     ...(platform === 'darwin' ? {} : { speed: { ...speedStore(speedFile()), measure: isFake() ? fakeMeasure() : (model: string, o?: { cpu?: boolean }) => measureSpeed(model, { binary: whisperServerPath(), vadModel: vadModelPath(), clip: speedClipPath() ?? '', cpu: o?.cpu, pidFile: timingPid() }) } }),
@@ -338,14 +346,14 @@ function createSetup(): SetupController {
     cohereWanted,
   })
 }
-/** the kill switch (YOGURT_ASR=whisper, or "asr": "whisper" in settings.json): whisper reads everything, as before Parakeet and Cohere existed */
+/** the kill switch (PANDA_ASR=whisper, or "asr": "whisper" in settings.json): whisper reads everything, as before Parakeet and Cohere existed */
 const asrOff = (): string | null => asrKillSwitch(process.env, loadSettings(join(userDataDir(), 'settings.json')))
 /** Cohere is wanted now: the spoken language picked, or (Multi-language) the computer's own, is one it reads first */
 const cohereWanted = (): boolean => {
   const s = loadSettings(join(userDataDir(), 'settings.json')), spoken = spokenSetting(s)
   return !asrOff() && cohereFirst(spoken === 'multi' ? localeOf(s, systemLocale()) : spoken)
 }
-/** why Parakeet is not used: the kill switch (YOGURT_ASR=whisper, or "asr": "whisper" in settings.json), or a build without parakeet-server */
+/** why Parakeet is not used: the kill switch (PANDA_ASR=whisper, or "asr": "whisper" in settings.json), or a build without parakeet-server */
 const parakeetOff = (): string | null => asrOff()
   ?? (isFake() || existsSync(parakeetServerPath()) ? null : 'parakeet-server is not in this build')
 /**
@@ -356,23 +364,23 @@ const wantsWhisper = (): boolean => {
   const s = loadSettings(join(userDataDir(), 'settings.json'))
   return s.asrWhisperWanted === true || needsWhisper(spokenSetting(s), localeOf(s, systemLocale()))
 }
-/** the speech program being timed keeps its pid here: one left running when Yogurt quit mid-timing is ended at the next start */
+/** the speech program being timed keeps its pid here: one left running when Panda quit mid-timing is ended at the next start */
 const timingPid = () => join(userDataDir(), 'speech-timing.pid')
 /** what the speed check found (Windows and Linux) */
 const speedFile = () => join(userDataDir(), 'speech-speed.json')
 
-/** What this computer can do (fake mode can pretend with YOGURT_FAKE_PLATFORM): Windows and Linux read their calendar from a calendar link */
+/** What this computer can do (fake mode can pretend with PANDA_FAKE_PLATFORM): Windows and Linux read their calendar from a calendar link */
 const platform = platformOf(process.platform, process.env)
 const caps = capabilities(platform)
 setCalendarSupported(caps.calendar)
-// the call apps yogurt-system names on this computer (fake mode's helper speaks in a Mac's ids)
+// the call apps panda-system names on this computer (fake mode's helper speaks in a Mac's ids)
 useCallApps(isFake() ? 'darwin' : process.platform)
-/** Windows and Linux: the recorder lists the mics itself (yogurt-audio mic-devices) */
+/** Windows and Linux: the recorder lists the mics itself (panda-audio mic-devices) */
 const audioHelper = createHelperRunner(audioHelperPath)
 /** Windows: the recorder said the mic is blocked (Privacy & security), until a recording hears it again */
 let micBlocked = false
 onCaptureStart(() => { micBlocked = false })
-onRecordingEvent((e) => { if (e.t === 'warn' && e.code === 'no-mic') micBlocked = true })
+onRecordingEvent((e) => { if (e.t === 'warn' && ['no-mic', 'mic-lost', 'mic-back'].includes(e.code)) micBlocked = e.code === 'no-mic' })
 
 /**
  * Microphone, call audio, calendar and Accessibility (names from calls) through the Mac helper.
@@ -394,7 +402,7 @@ const permissions = createPermissions({
 /** Reuse the hidden main window, including its route, scroll, drafts and position. */
 function showMain() {
   quietStart?.opened()
-  if (!win) { createWindow(); presented++ }
+  if (!win) createWindow()
   presentMain(true)
 }
 
@@ -407,12 +415,19 @@ function askFromMenu() {
   showMain()
   win?.webContents.send('nav:ask')
 }
+let pendingUpdates = false
+/** The window comes up and opens the update dialog; one that is still being made asks for it once it is ready. */
+function openUpdates() {
+  pendingUpdates = true
+  showMain()
+  win?.webContents.send('panda:update-ask')
+}
 function goTo(next: string, resume = false, present = true) {
   quietStart?.opened()
   route = next
   resumeRequested = resume
-  // The card and widget never take focus, so their explicit navigation brings Yogurt forward.
-  sendTo({ window: () => win, create: createWindow, present: () => { presented++; presentMain(true) } }, route, resumeRequested, present)
+  // The card and widget never take focus, so their explicit navigation brings Panda forward.
+  sendTo({ window: () => win, create: createWindow, present: () => presentMain(true) }, route, resumeRequested, present && !startsQuietly())
 }
 function openSettings() { goTo('/settings') }
 /** how many times the window was asked to come forward (tests run it hidden, so they check this) */
@@ -420,13 +435,10 @@ let presented = 0
 /** fake mode: how many times the Mac's Calendar settings would have opened */
 let settingsOpened = 0
 let refreshCalendarConsumers = () => {}
-/** a call is on (recording or not): the corner never offers Restart then */
 /** fake mode: the System Settings panes the permission steps and Settings would have opened */
 const systemSettings: string[] = []
-/** fake mode: how many times Yogurt would have quit and opened again for a permission */
+/** fake mode: how many times Panda would have quit and opened again for a permission */
 let relaunched = 0
-/** fake mode: how many times Yogurt would have restarted to install a new version */
-let updateRestarts = 0
 
 async function readCalendar(...range: Parameters<typeof upcoming>): Promise<CalEvent[]> {
   const events = await upcoming(...range)
@@ -465,17 +477,17 @@ const fakeCallWatch: Watch = (ids, onLine) => {
   void import('./callNames/fake').then((m) => { if (!stopped) inner = m.fakeWatch()(ids, onLine) })
   return { stop: () => { stopped = true; inner?.stop() } }
 }
-const macName = () => (isFake() ? process.env.YOGURT_FAKE_FULL_NAME ?? 'Sam Rivera' : macFullName())
+const macName = () => (isFake() ? process.env.PANDA_FAKE_FULL_NAME ?? 'Sam Rivera' : macFullName())
 
 /** starting and pausing a recording the way home and the widget do, for AI apps (set once detection starts) */
-let recordingControls: { start(o: { eventId?: string; title?: string }, present?: boolean): Promise<StartResult>; pause(id: unknown, paused: unknown): boolean } | undefined
+let recordingControls: { start(o: { eventId?: string; title?: string; folderId?: string }, present?: boolean): Promise<StartResult>; pause(id: unknown, paused: unknown): boolean } | undefined
 
-/** the processes of a call app on the mic at the last reading (set once detection starts): names come only from them (#98) */
+/** the processes of a call app on the mic at the last reading (set once detection starts): names come only from them */
 let micPidsNow: (app: string) => number[] = () => []
 
 /** the meeting's call window as the call names reader sees it (set once call names start). Mac and Windows: their
  * readers also say when the call window is just minimised or on another desktop, so that is never taken for the call
- * ending (#83: on Windows a recording started from the agenda never ended by itself) */
+ * ending (on Windows a recording started from the agenda never ended by itself) */
 let callWindowOf: (meetingId: string) => { goneMs: number; tab?: boolean } | null = () => null
 let lookForCallOf: (app: string, back: () => void) => void = () => {}
 
@@ -484,7 +496,7 @@ let storeRef: Store | undefined
 let indexerRef: { schedule(): Promise<unknown> } | undefined
 
 /** Notice calls, offer to take notes, stop when the call ends (or ask, with that setting off). Starts nothing without a click. */
-function startDetection(refreshCalendarLinks: () => void, mics: ReturnType<typeof hookMics>, settingsFile: string) {
+function startDetection(refreshCalendarLinks: () => void) {
   if (isFake()) setHelper(fakeHelper, { remember: false })
   // Start the native watcher on the first authorized read, including after a quiet launch or re-enabling detection.
   let micWatch: ReturnType<typeof createMicWatch> | undefined
@@ -504,16 +516,16 @@ function startDetection(refreshCalendarLinks: () => void, mics: ReturnType<typeo
   app.on('will-quit', () => micWatch?.stop())
   refreshCalendarConsumers = () => signals.invalidateCalendar()
   let lastReading: { micApps: MicApp[]; runningApps?: string[] } | undefined, readings = 0
-  // yogurt-system (Windows, Linux) reads no single process yet; the Mac helper does
+  // panda-system (Windows, Linux) reads no single process yet; the Mac helper does
   if (process.platform === 'darwin') micPidsNow = (app) => (lastReading ? micPids(lastReading.micApps, lastReading.runningApps, app) : [])
   const now = isFake() ? fakeNow : Date.now
   let fakeSilence: number | undefined
   const watcher: Watcher = new Watcher({
     read: async (at, o) => {
       const current = signals
-      const reading = await current.read(at, o)
-      // a call seen protects Yogurt before the card or anything else shows
-      if (signals === current) { readings++; lastReading = reading; shareGuard.call(callOnMic(reading)); await preCall.tick(reading) }
+      const reading = await current.read(at, { ...o, mic: r => { if (signals === current) shareGuard.call(noteMic(r)) } })
+      // a call seen protects Panda before the card or anything else shows
+      if (signals === current) { readings++; lastReading = reading; shareGuard.call(noteMic(reading)); await preCall.tick(reading) }
       return reading
     }, now, active: activeMeeting, bindApp: bindMeetingApp,
     offer: (p) => { if (!preCall.armed()) prompts.offer(p) }, askStop: (m) => prompts.askStop(m), hide: () => prompts.hide(),
@@ -521,14 +533,19 @@ function startDetection(refreshCalendarLinks: () => void, mics: ReturnType<typeo
     autoStop: (m) => { widget.callEnded(m.id); stopMeeting(m.id, 'call-ended'); prompts.stopped(m) },
     silentMs: () => { if (isFake() && fakeSilence !== undefined) return fakeSilence; const m = activeMeeting(); return m ? liveSilentMs(m.id) : 0 },
     autoStopOn: () => stopsWhenCallEnds(loadSettings(join(userDataDir(), 'settings.json'))),
+    themSilentMs: () => { if (isFake() && fakeSilence !== undefined) return fakeSilence; const m = activeMeeting(); return m ? themSilentMs(m.id) : undefined },
+    nothingHeardMs: () => { if (isFake() && fakeSilence !== undefined) return fakeSilence; const m = activeMeeting(); return m ? nothingHeardMs(m.id) : 0 },
+    paused: () => { const m = activeMeeting(); return !!m && recordingPaused(m.id) },
+    nextCall: (m) => { console.info('CALL', `another call began while ${m.id} was recorded: it gets a note of its own`); void splitRecording({ paused: recordingPaused(m.id), stop: () => { widget.callEnded(m.id); stopMeeting(m.id, 'call-ended') }, start: () => recordingControls?.start({}, false), done: () => shareGuard.recording(!!activeMeeting()) }) },
     // no "Take notes?" while onboarding is still on screen
     ready: () => !onboardingShowing(),
     // fake mode: tests can shorten the grace
-    graceMs: isFake() && process.env.YOGURT_FAKE_CALL_GONE_MS ? Number(process.env.YOGURT_FAKE_CALL_GONE_MS) : CALL_GONE_MS,
+    graceMs: isFake() && process.env.PANDA_FAKE_CALL_GONE_MS ? Number(process.env.PANDA_FAKE_CALL_GONE_MS) : CALL_GONE_MS,
     callWindow: (id) => callWindowOf(id),
     lookForCall: (m, back) => { if (m.app) lookForCallOf(m.app, back) },
   })
   onMeetingStop(() => { watcher.cleared() })
+  onMeetingStart(m => { if (isSplitting()) watcher.joined(m.id) })
   const prompts = createPrompts({
     windowVisible: () => !!win && win.isVisible() && !win.isMinimized(),
     takeNotes: (p) => begin({ title: p.title || t('{app} call', { app: p.app ?? '' }).trim(), event: p.event, app: p.app }),
@@ -587,13 +604,13 @@ function startDetection(refreshCalendarLinks: () => void, mics: ReturnType<typeo
     changed: state => { win?.webContents.send('pre-call:changed', state); if (!preCall.armed()) watcher.cleared() },
   })
   ipcMain.handle('pre-call:state', () => preCall.state())
-  ipcMain.handle('pre-call:cancel', (_e, id: unknown) => { if (typeof id === 'string' && preCall.state()?.meetingId === id) preCall.cancel() })
+  ipcMain.handle('pre-call:cancel', (_e, id: unknown) => { if (typeof id === 'string' && preCall.state()?.meetingId === id) { autoGate.block(); preCall.cancel() } })
   powerMonitor.on('suspend', () => { suspended = true; preCall.cancel() })
   powerMonitor.on('lock-screen', () => { locked = true; preCall.cancel() })
   powerMonitor.on('resume', () => { suspended = false; signals.invalidateCalendar() })
   powerMonitor.on('unlock-screen', () => { locked = false; signals.invalidateCalendar() })
   onMeetingStart(() => preCall.clear())
-  // no idle sleep while a meeting records (#254)
+  // no idle sleep while a meeting records
   const keepAwake = createKeepAwake(powerSaveBlocker)
   onMeetingStart(() => keepAwake.started())
   onMeetingStop(() => keepAwake.stopped())
@@ -602,7 +619,11 @@ function startDetection(refreshCalendarLinks: () => void, mics: ReturnType<typeo
   let detecting = false
   // the mic watch stays while call detection or hide when sharing needs it
   const releaseMic = () => { if (!detecting && !shareGuard.wanted()) { micWatch?.stop(); micWatch = undefined } }
-  shareMicChanged = releaseMic
+  shareMicChanged = () => {
+    releaseMic()
+    // with call detection off nobody has looked at the mic so far, and the mode may have been picked in a call
+    if (!detecting && shareGuard.wanted()) void signals.read(now(), { micOnly: true }).then(r => shareGuard.call(noteMic(r))).catch(e => console.error('detect failed', e))
+  }
   detectionChanged = on => {
     detecting = on
     preCall.cancel()
@@ -617,11 +638,10 @@ function startDetection(refreshCalendarLinks: () => void, mics: ReturnType<typeo
   const visibility = visibilityOf(preferences, platform)
   let recordingIndicator = visibility.recordingIndicator
   const widget = createWidget({
-    recordingIndicator: () => recordingIndicator,
+    recordingIndicator: () => discreet() ? 'off' : recordingIndicator,
     notch: () => displayNotch,
     os: platform, windowOs: process.platform,
     open: (id) => goTo(`/note/${id}`),
-    stop: (id) => { stopMeeting(id, 'widget') },
     foreground: () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused(),
   })
   onMeetingStart(() => { prompts.hide(); watcher.cleared() })
@@ -667,7 +687,7 @@ function startDetection(refreshCalendarLinks: () => void, mics: ReturnType<typeo
   }
   ipcMain.handle('meetings:start', (_e, eventId: unknown, folderId?: unknown): Promise<StartResult> | StartResult => {
     if (folderId !== undefined && !isId(folderId)) return { error: 'failed' }
-    return startNotes({ eventId: typeof eventId === 'string' ? eventId : undefined, folderId })
+    return (recordingControls?.start ?? startNotes)({ eventId: typeof eventId === 'string' ? eventId : undefined, folderId })
   })
   ipcMain.handle('meetings:folder-note', (_e, folderId: unknown) => {
     if (folderId !== undefined && !isId(folderId)) throw new Error('Invalid folder')
@@ -711,19 +731,25 @@ function startDetection(refreshCalendarLinks: () => void, mics: ReturnType<typeo
     if (e.senderFrame !== e.sender.mainFrame || (e.sender !== win?.webContents && !widget.owns(e.sender))) return false
     return isId(id) && typeof muted === 'boolean' && activeMeeting()?.id === id && setMicMuted(id, muted, e.sender === win?.webContents ? 'note' : 'widget')
   })
-  recordingControls = { start: startNotes, pause: pauseRecording }
+  recordingControls = { pause: pauseRecording, start: async (o, present) => {
+    const r = await startNotes(o, present)
+    if ('id' in r && !r.alreadyRecording && !r.resumeRequested && o.eventId === undefined && !o.title) void linkCall({ id: r.id, read: () => signals.read(now()), now,
+      free: e => activeMeeting()?.id === r.id && !activeMeeting()?.eventId && !eventIds(e).some(id => storeRef?.meetingForEvent(id)), link: linkEvent })
+    return r
+  } }
   ipcMain.handle('meetings:retry-stop-save', (_e, id: unknown) => isId(id) && retryStopSave(id))
-  // the menu bar: open, new note or stop, quit; Yogurt stays there with its window closed
+  // the menu bar: open, new note or stop, quit; Panda stays there with its window closed
   const tray = createTray({
     show: !BACKGROUND, visible: visibility.showInMenuBar, showNextMeeting: preferences.showNextMeeting,
     recordingIndicatorVisible: () => recordingIndicator !== 'off',
     namesHidden: hiddenWhenSharing,
-    open: () => { presented++; showMain() },
+    open: showMain,
     // started from the menu bar, the window stays where it is: hidden, behind other apps or in front
     newNote: () => { if (!activeMeeting()) begin({ title: '', event: null, app: null }, false) },
     stop: (id) => { stopMeeting(id, 'menu') },
     pause: pauseRecording,
     ask: askFromMenu, settings: openSettings,
+    mode: currentMode, setMode, visibilitySettings: () => goTo('/settings/visibility'), openKeys, updates: openUpdates,
     events: () => {
       const at = now()
       const from = new Date(at); from.setHours(0, 0, 0, 0)
@@ -754,16 +780,17 @@ function startDetection(refreshCalendarLinks: () => void, mics: ReturnType<typeo
     widget.visibilityChanged()
     tray.refresh()
   }
-  // cheap, and only while Yogurt runs; more often while recording, so the end of a quiet call is noticed promptly
+  // cheap, and only while Panda runs; more often while recording, so the end of a quiet call is noticed promptly
   let timer: NodeJS.Timeout | undefined
   const watchRound = async () => {
     const before = readings
     await quietStart!.detect(() => watcher.tick())
-    // hide when sharing reads the mic itself when call detection is off (or Yogurt started quietly)
-    if (readings === before && shareGuard.wanted()) shareGuard.call(callOnMic(await signals.read(now(), { micOnly: true })))
+    // hide when sharing reads the mic itself when call detection is off (or Panda started quietly)
+    if (readings === before && shareGuard.wanted()) shareGuard.call(noteMic(await signals.read(now(), { micOnly: true })))
   }
   const watchLoop = () => { timer = setTimeout(() => { void watchRound().catch((e) => console.error('detect failed', e)).finally(watchLoop) }, watchEveryMs(!!activeMeeting())) }
-  watchLoop()
+  void watchRound().catch((e) => console.error('detect failed', e)).finally(watchLoop)
+  if (!isFake()) askAutomationEarly(runHelper, () => !onboardingShowing())
   app.on('will-quit', () => clearTimeout(timer))
   if (isFake()) {
     installFakeHooks({
@@ -771,7 +798,7 @@ function startDetection(refreshCalendarLinks: () => void, mics: ReturnType<typeo
       signals: async (r) => { signals.override(r); await watcher.tick() },
       advance: () => watcher.tick(),
       widget: () => widget.snapshot(),
-      main: () => ({ presented, visible: !!win?.isVisible(), route, settingsOpened, systemSettings, mediaCalls, relaunched, updateRestarts }),
+      main: () => ({ presented, visible: !!win?.isVisible(), route, settingsOpened, systemSettings, mediaCalls, relaunched, updateActions: updateActions() }),
       go: (r) => goTo(r),
       warn: (code) => tell({ t: 'warn', code: code as WarnCode }),
       // a long finished meeting: n lines half a second apart, voices taking turns, with quiet low-rate audio to play
@@ -798,24 +825,23 @@ function startDetection(refreshCalendarLinks: () => void, mics: ReturnType<typeo
       noticeClick: () => prompts.clickNotice(),
       chatMeetings: async () => { const ids = chatMeetings(storeRef!); await indexerRef?.schedule(); return ids },
       messyMeeting: () => messyMeeting(storeRef!),
+      update: pretendUpdate, breakShortcut,
       crashCapture: () => { (activeCapture() as unknown as { proc: { kill(s: NodeJS.Signals): boolean } } | null)?.proc.kill('SIGKILL') },
     })
   }
 }
 
+let started: StartReason = 'user'
 app.whenReady().then(() => {
   if (!primary) return
-  // Apply the saved icon before startup work or any window can show the bundle icon.
-  const iconSettings = loadSettings(join(userDataDir(), 'settings.json'))
-  let appIcon = appIconOf(iconSettings.appIcon)
-  const updateAppIcon = hookAppIcon({ show: !BACKGROUND, appIcon: () => appIcon, os: process.platform })
-  appIconChanged = value => { appIcon = value; updateAppIcon() }
+  settingsPatient(true)
+  hookAppIcon({ show: !BACKGROUND, os: process.platform })
   console.info('APP', `trusting ${systemCerts} certificates from the system on top of the built-in ones`)
-  // #147: which start this was (login, an AI app, an update, the person), so a log says what opened Yogurt
-  const started = startReason({ argv: process.argv, env: process.env, parent: parentName(), openedAtLogin: openedAtLogin() })
+  // which start this was (login, an AI app, an update, the person), so a log says what opened Panda
+  started = startReason({ argv: process.argv, env: process.env, openedAtLogin: openedAtLogin() })
   console.info('APP', `started by=${started} args=${startArgs(process.argv)}`)
-  // #147: the person quit Yogurt, so an AI app (an older yogurt-mcp) doesn't start it until they open it themselves
-  if (startedAfterQuit(userDataDir(), started)) { console.info('APP the person quit Yogurt: not starting for an AI app'); app.quit(); return }
+  // the person quit Panda, so an AI app doesn't start it until they open it themselves
+  if (startedAfterQuit(userDataDir(), started)) { console.info('APP the person quit Panda: not starting for an AI app'); app.quit(); return }
   app.on('will-quit', () => quitting(userDataDir()))
   quietStart = createQuietStart({ reason: started, quit: () => app.quit(), busy: () => busyNow() })
   // GNOME shows the dock icon only from an installed desktop file; an AppImage or pnpm dev has none (test runs leave the home folder alone)
@@ -826,26 +852,40 @@ app.whenReady().then(() => {
       console.info('APP', `desktop file: ${ensureDesktopEntry({ dataHome, dataDirs, icon: linuxWindowIcon(), appImage: process.env.APPIMAGE, execPath: process.execPath })}`)
     } catch (e) { console.warn('APP', 'desktop file not written', e) }
   }
-  // Windows and the Linux AppImage (whose desktop file is written just above) say each start that yogurt:// links are theirs
-  if (registersLinks({ platform: process.platform, packaged: app.isPackaged, fake: isFake(), profile: !!process.env.YOGURT_USER_DATA, appImage: !!process.env.APPIMAGE })) app.setAsDefaultProtocolClient('yogurt')
-  const askOnboarding = !isFake() || !!process.env.YOGURT_FAKE_PERMISSIONS
-  if (askOnboarding) beginReminderOnboarding(join(userDataDir(), 'settings.json'))
+  // Windows and the Linux AppImage (whose desktop file is written just above) say each start that panda:// links are theirs
+  if (registersLinks({ platform: process.platform, packaged: app.isPackaged, fake: isFake(), profile: !!process.env.PANDA_USER_DATA, appImage: !!process.env.APPIMAGE })) app.setAsDefaultProtocolClient('panda')
+  // asked before the settings are looked at, so the language is not known yet
+  const database = findLibrary(userDataDir(), started)
+  if (!database) { app.quit(); return }
+  const askOnboarding = !isFake() || !!process.env.PANDA_FAKE_PERMISSIONS
+  if (!settingsReadable(join(userDataDir(), 'settings.json'), started)) { app.quit(); return }
+  if (askOnboarding) beginReminderOnboarding(join(userDataDir(), 'settings.json'), database)
+  seedDiscreet(join(userDataDir(), 'settings.json'), platform)
+  hookSignals(join(userDataDir(), 'settings.json'))
+  hookNotices(userDataDir(), to => { if (to === 'updates') openUpdates(); else goTo(to) })
+  hookPandaUpdates({ profile: userDataDir(), settings: join(userDataDir(), 'settings.json'), recording: () => !!activeMeeting(), os: platform, helper: helperPath })
+  hookVisibility({ file: join(userDataDir(), 'settings.json'), os: platform, win: () => win, tray: () => menuBar, guard: on => { shareGuard.setting(on); shareMicChanged() }, permissions,
+    onboarding: () => askOnboarding && onboardingLeft(join(userDataDir(), 'settings.json')), over: callsOver, switched: modeSeen, stay: stayInSight, unsaved: tellUnsavedMode, saved: modeSaved,
+    finished: e => eventIds(e).some(id => { const m = storeRef?.meetingForEvent(id); return !!m && m.state !== 'prepared' }),
+    confirm: () => { const m = activeMeeting(); if (m && !recordingPaused(m.id)) signalOn() } })
   const settings = loadSettings(join(userDataDir(), 'settings.json'))
   // Repair conflicting saved choices before the first window or recording.
   const visible = migrateVisibility(join(userDataDir(), 'settings.json'), settings, platform)
-  setDockVisible(visible.showInDock)
-  keepDockHidden()
+  setDockVisible(visible.showInDock, undefined, platform)
+  keepDockHidden(platform)
   // the theme picked in Settings; the system's when none
   nativeTheme.themeSource = settings.theme ?? 'system'
   shareGuard.setting(settings.hideWhenSharing === true)
-  // a recording protects Yogurt at once, before its pill or notch shows
-  const recordingNow = () => shareGuard.recording(!!activeMeeting())
+  // a recording protects Panda at once, before its pill or notch shows
+  const recordingNow = () => shareGuard.recording(!!activeMeeting() || isSplitting())
   onMeetingStart(recordingNow); onMeetingStop(recordingNow)
+  // whether an update can restart Panda goes by it
+  onMeetingStart(updateNews); onMeetingStop(updateNews)
   setLanguage(localeOf(settings, systemLocale()))
-  updateMainMenu = installAppMenu(() => win, showMain, process.platform, () => hideYogurt({
+  updateMainMenu = installAppMenu(() => win, showMain, process.platform, () => hidePanda({
     pill: () => pillInBackground(), windows: () => BrowserWindow.getAllWindows(), isPill: (w) => isPillWindow(w), appHide: () => app.hide(),
-  }), openSettings)
-  // the interface language's generic titles, so one Yogurt gave in that language is known as generic
+  }), openSettings, openUpdates)
+  // the interface language's generic titles, so one Panda gave in that language is known as generic
   const generic = () => setGenericTitles({ meeting: t('Meeting'), appCall: t('{app} call', { app: '\u0000' }) })
   generic()
   onLanguage(generic)
@@ -856,7 +896,7 @@ app.whenReady().then(() => {
     updateWidgetVisibility()
     if (availabilityChanged) win?.webContents.send('settings:notch-available', !!notch)
   })
-  // a moved or reinstalled Yogurt loses its login item: put it back if the person wanted it
+  // a moved or reinstalled Panda loses its login item: put it back if the person wanted it
   if (!isFake()) syncLoginItem(settings.openAtLogin)
   // Windows and Linux: the calendar is a pasted private calendar address, kept sealed with the system keychain
   // a Mac: the same links, next to its own calendars (Settings → Calendars → Add a calendar link)
@@ -868,14 +908,13 @@ app.whenReady().then(() => {
     file: join(userDataDir(), 'settings.json'), get: getCalendar, seal: sealSecret, open: openSecret,
   }) : null
   if (calendarLinks) setCalendarLinkSource(calendarLinks, { alongside: !caps.calendarLink })
-  const usedGranola = isFake() ? process.env.YOGURT_FAKE_GRANOLA === '1' : granolaUsed()
+  const usedGranola = isFake() ? process.env.PANDA_FAKE_GRANOLA === '1' : granolaUsed()
   // set once the voice model's download exists, further down
   let speakersApartChanged: (() => void) | undefined
   const preferences = hookPreferences({
     speakersApartChanged: () => speakersApartChanged?.(),
     detectionChanged: on => detectionChanged(on),
     usedGranola,
-    appIconChanged: value => appIconChanged(value),
     recordingIndicatorChanged: value => recordingIndicatorChanged(value),
     notchAvailable: () => !!displayNotch,
     file: join(userDataDir(), 'settings.json'), permissions, kinds: supportedKinds(caps), os: platform,
@@ -886,9 +925,7 @@ app.whenReady().then(() => {
     setLogin: (on) => { if (!isFake()) setLoginItem(on) },
     setTrayVisible: (on) => menuBar?.setVisible(on),
     setShowNextMeeting: (on) => menuBar?.setShowNextMeeting(on),
-    hideWhenSharingChanged: on => { shareGuard.setting(on); shareMicChanged(); menuBar?.refresh() },
-    // A Dock tile that comes back shows the bundle icon until the picked one is drawn again.
-    setDockVisible: (on) => { setDockVisible(on, win); if (on) updateAppIcon(true) },
+    setDockVisible: (on) => { settle(); setDockVisible(on, win, platform) }, visibilityChanged: sendVisibility,
     loginOn: (saved) => (isFake() ? !!saved : loginItemOn(saved)),
     macName,
     // never mid-meeting: quitting would end the recording
@@ -899,33 +936,36 @@ app.whenReady().then(() => {
       app.relaunch(relaunchOptions(process.platform, app.isPackaged, process.execPath, process.env.APPIMAGE)); app.quit()
       return true
     },
-    slowStartMs: isFake() ? Number(process.env.YOGURT_FAKE_BOOT_MS ?? 0) : 0,
+    slowStartMs: isFake() ? Number(process.env.PANDA_FAKE_BOOT_MS ?? 0) : 0,
     onSpoken: () => { spokenChanged(); if (wantsWhisper()) setup.wantWhisper(); if (cohereWanted()) setup.wantCohere() },
   })
-  // Music and Spotify pause while a meeting records, and play again after
-  const media = createMedia({ helper: runHelper })
-  // Windows and Linux: no player is paused yet (capabilities.mediaPause); resume() then has nothing to do
+  // the music pauses while a meeting records, and plays again after
+  const media = createMedia({ helper: runHelper, os: platform })
+  // Linux: no player is paused (capabilities.mediaPause); resume() then has nothing to do
   if (caps.mediaPause) {
-    onMeetingStart(() => void media.pause())
-    onMeetingStop(() => void media.resume())
+    onMeetingStart(() => { if (!media.holding()) void media.pause() })
+    onMeetingStop(() => { if (!isSplitting()) void media.resume() })
+    onCallsOver(() => { if (media.holding() && !activeMeeting()) void media.resume() })
   }
-  if (!isFake()) killStale(timingPid())
+  if (!isFake()) { killStale(timingPid()); void clearLeftovers() }
   const setup = createSetup()
   setup.onState((st) => win?.webContents.send('setup:state', st))
   ipcMain.handle('setup:state', () => setup.state)
   ipcMain.handle('setup:retry', () => setup.retry())
   ipcMain.handle('setup:skip-upgrade', () => setup.skipUpgrade())
   ipcMain.handle('setup:download-upgrade', () => setup.downloadUpgrade())
-  const store = openStore(join(userDataDir(), 'yogurt.db'))
+  const store = openLibrary(database, started, join(userDataDir(), 'settings.json'))
+  if (!store) { app.quit(); return }
   storeRef = store
   store.markInterrupted(Date.now(), (id) => lastRecordedAt(join(userDataDir(), 'meetings', id)))
   if (isPreview()) {
-    // a made-up library to look at; a first run stays as a new person finds it, empty
-    if (!askOnboarding) previewMeetings(store)
+    // a made-up library to look at; a first run stays as a new person finds it, empty, and so does a test (e2e/electron.ts)
+    if (!askOnboarding && process.env.PANDA_PREVIEW_EMPTY !== '1') previewMeetings(store)
     const toAsk = Object.entries(fakeAccess).filter(([, access]) => access === 'unknown').map(([kind]) => kind)
     console.info('PREVIEW', `pid=${process.pid} profile=${userDataDir()} meetings=${store.meetings({ limit: 1000 }).length} to-ask=${toAsk.join(',') || 'none'}`)
   }
   const settingsFile = join(userDataDir(), 'settings.json')
+  tellElsewhere(settingsFile, (seen) => elsewhere(userDataDir(), store.db, seen))
   initMeetings(store, () => loadSettings(settingsFile))
   // the person's own names, never given to the other side: the one in Settings and the Mac's
   setCalendarSelection(() => loadSettings(settingsFile))
@@ -965,7 +1005,7 @@ app.whenReady().then(() => {
   // Windows and Linux: whisper left the graphics card in a meeting, so the speed check (timed with it) runs again next start
   onWhisperGpuOff(() => speedStore(speedFile()).forget())
   // the speech model for the spoken language: where base keeps up live but is poor outside English, Multi-language
-  // meetings are read with a better one from the recording after they end (#107)
+  // meetings are read with a better one from the recording after they end
   let rereads: ReturnType<typeof createRereads> | undefined
   let cohereRereads: ReturnType<typeof createRereads> | undefined
   const asrNow = (language?: string | null) => { const i = setup.installed(); return i && asrFor(i, language === undefined ? spokenSetting(loadSettings(settingsFile)) : language === 'en' ? 'en' : 'multi') }
@@ -999,15 +1039,15 @@ app.whenReady().then(() => {
     refresh: (id) => { win?.webContents.send('transcript:speakers', id); sendWidgetTranscript('transcript:speakers', id) },
     sendPartial: (part) => { win?.webContents.send('transcript:partial', part); sendWidgetTranscript('transcript:partial', part) },
     warn: (code) => tell({ t: 'warn', code }), pidFile: join(userDataDir(), 'whisper-server.pid'),
-    // whisper-server went down mid-meeting (#127): the rest is read from the saved recording once the transcript is settled
+    // whisper-server went down mid-meeting: the rest is read from the saved recording once the transcript is settled
     queued: () => { void savedTranscriptions.pump() },
-    // the mic without the other side's echo is kept beside the recording, for listening back (#166)
+    // the mic without the other side's echo is kept beside the recording, for listening back
     meetingDir: (id) => join(userDataDir(), 'meetings', id),
     // English only (the default) or Multi-language, read on each chunk so the footer's picker counts at once
     spoken: () => spokenSetting(loadSettings(settingsFile)),
     // Apple's on-device speech for the live words (macOS 26, Apple Silicon); fake mode has a stand-in when a test asks
     speech: {
-      host: { platform: process.platform, arch: process.arch, osRelease: isFake() ? (process.env.YOGURT_FAKE_SPEECH === '1' ? '25.4.0' : '24.0.0') : os.release() }, binary: audioHelperPath(),
+      host: { platform: process.platform, arch: process.arch, osRelease: isFake() ? (process.env.PANDA_FAKE_SPEECH === '1' ? '25.4.0' : '24.0.0') : os.release() }, binary: audioHelperPath(),
       ui: () => localeOf(loadSettings(join(userDataDir(), 'settings.json')), systemLocale()), last: () => store.lastLanguage(),
       ...(isFake() ? { locales: async () => ({ available: true, supported: ['en-US', 'es-ES'], installed: ['en-US'] }), install: async () => true } : {}),
     } })
@@ -1026,15 +1066,6 @@ app.whenReady().then(() => {
   })
   // Replay through the live channel so a stale async reply cannot overtake newer words or finals.
   ipcMain.on('transcript:subscribe', (e) => { for (const part of transcriptPartials()) e.sender.send('transcript:partial', part) })
-  // hidden echo lines back into the transcript (and search)
-  ipcMain.handle('transcript:restore', (_e, id: unknown, ids: unknown) => {
-    if (!isId(id)) return
-    store.showSegments(id, Array.isArray(ids) ? ids.filter((x): x is number => Number.isInteger(x)) : undefined)
-    void indexer.changed(id)
-    win?.webContents.send('transcript:speakers', id)
-    sendWidgetTranscript('transcript:speakers', id)
-    notes.refresh(id)
-  })
   // each meeting's audio lives in its own folder; a crash keeps what was recorded up to the last 5 s flush
   hookCapture({ dirOf: (id) => join(userDataDir(), 'meetings', id), onStart: onMeetingStart, onStop: onMeetingStop, speech: (id) => speechLocaleFor(id),
     beforeSpeech: () => queue.beforeSpeech(),
@@ -1044,16 +1075,16 @@ app.whenReady().then(() => {
   // 32 GB and up: the notes model reads each meeting in as it happens (notes/readAhead.ts)
   const readsAhead = !isFake() && readAheadAllowed(os.totalmem())
   // the notes model: one job at a time, recording first; loaded when needed, the best one downloaded
-  // Linux: the shim that keeps the engine from crashing on the processor (#32); without it, the card is the only way
+  // Linux: the shim that keeps the engine from crashing on the processor; without it, the card is the only way
   const shim = engineShim(process.platform, [process.resourcesPath && join(process.resourcesPath, 'bin', SHIM), join(__dirname, '../../resources/bin', SHIM)].filter((x): x is string => !!x), existsSync)
   if (process.platform === 'linux') console.info('NOTES', shim ? `big allocations go through ${shim}` : `${SHIM} is missing: the notes engine can crash on the processor`)
-  // Windows and Linux: a CUDA build that won't start finds no card; Vulkan is tried next, and kept when it finds one (#32)
+  // Windows and Linux: a CUDA build that won't start finds no card; Vulkan is tried next, and kept when it finds one
   const saved = loadSettings(settingsFile)
   const backends = backendOrder(process.platform, process.env, saved.notesGpuBackend)
   const engine = isFake() ? new FakeEngine() : new UtilityEngine(join(__dirname, 'engine.js'), {
     gpuFallback: process.platform !== 'darwin', cpuCrashes: process.platform === 'linux' && !shim, ...(shim ? { preload: shim } : {}),
     backends, onBackend: (b) => { console.info('NOTES', `graphics found with ${b === 'auto' ? 'the default build' : b}; kept for next time`); updateSettings(settingsFile, { notesGpuBackend: b === 'vulkan' ? b : undefined }) },
-    // the card ran out of memory (#165): fewer layers from the next launch on, too
+    // the card ran out of memory: fewer layers from the next launch on, too
     ...(saved.notesGpuLayers ? { gpuLayers: saved.notesGpuLayers } : {}), onGpuLayers: (l) => updateSettings(settingsFile, { notesGpuLayers: l }),
   })
   if (engine instanceof UtilityEngine) probeGpu = () => engine.probe().then((g) => {
@@ -1061,14 +1092,14 @@ app.whenReady().then(() => {
     return g
   }, (e) => { console.warn("couldn't check the graphics", e); return null })
   // fake mode: the fixed Mac (a bigger one) unless a test asks for a 16 GB one
-  const smallMac = isFake() ? process.env.YOGURT_FAKE_SMALL_MAC === '1' : isSmallMac(os.totalmem())
+  const smallMac = isFake() ? process.env.PANDA_FAKE_SMALL_MAC === '1' : isSmallMac(os.totalmem())
   const memory = notesMemory(smallMac)
   const localModel = createNotesModel({ engine, modelPath: () => setup.notesPath(), onLoaded: path => setup.notesModelLoaded(path), contextSize: memory.contextSize, ...(memory.releaseSpeech ? { beforeLoad: releaseIdleSpeech } : {}) })
   // the notes model every caller uses: this computer's, or another AI picked in Settings → Models (notesAi/).
   // Test mode never looks in the home folder, so a real Claude Code or Codex is never found there
   const findNotesCli = (kind: 'claude' | 'codex') => findCli(kind, { platform: process.platform, env: process.env, home: os.homedir(), common: !isFake() })
-  // Ollama and LM Studio where they always answer; test mode reaches only a stand-in a test serves (YOGURT_FAKE_OLLAMA)
-  const notesServers = isFake() ? { ollama: process.env.YOGURT_FAKE_OLLAMA } : LOCAL_SERVERS
+  // Ollama and LM Studio where they always answer; test mode reaches only a stand-in a test serves (PANDA_FAKE_OLLAMA)
+  const notesServers = isFake() ? { ollama: process.env.PANDA_FAKE_OLLAMA } : LOCAL_SERVERS
   const notesProvider = (ai: SavedNotesAi, signal?: AbortSignal) => providerLlm(ai, { cli: findNotesCli, servers: notesServers, signal })
   const model = createNotesRouter({ local: localModel, localReady: () => !!setup.notesPath(), saved: () => loadSettings(settingsFile).notesAi, backupContext: memory.contextSize,
     provider: (ai, signal) => notesProvider({ ...ai, ...(ai.key ? { key: openSecret(ai.key) } : {}) }, signal) })
@@ -1135,8 +1166,8 @@ app.whenReady().then(() => {
   // summaries by hand: no summary is coming to delete the recording after, so it goes once the voices are told apart
   const removeUnsummarized = (id: string) => { if (store.meeting(id)?.summaryManual) void removeRecording(id, true) }
   // who is who by voice on the other side, once a meeting is finished: before its summary (voices/)
-  // off unless turned on in Settings → Beta (a test asks for its stand-in with YOGURT_FAKE_VOICES)
-  const speakersApart = () => tellsSpeakersApart(loadSettings(settingsFile)) || (isFake() && process.env.YOGURT_FAKE_VOICES === '1')
+  // off unless turned on in Settings → Beta (a test asks for its stand-in with PANDA_FAKE_VOICES)
+  const speakersApart = () => tellsSpeakersApart(loadSettings(settingsFile)) || (isFake() && process.env.PANDA_FAKE_VOICES === '1')
   // its model comes in the background once recording works, like the other models after the first (never in fake mode)
   const voicesModel = voiceModel({
     item: bundledCatalog.voices, dir: modelsFolder(), download: modelDownloads(), on: speakersApart,
@@ -1163,7 +1194,7 @@ app.whenReady().then(() => {
   })
   const voices = hookVoices({
     early,
-    store, queue, on: speakersApart, model: voicesModel.path, myNames: () => [me(), macName()], off: isFake() && process.env.YOGURT_FAKE_VOICES !== '1', fake: isFake(),
+    store, queue, on: speakersApart, model: voicesModel.path, myNames: () => [me(), macName()], off: isFake() && process.env.PANDA_FAKE_VOICES !== '1', fake: isFake(),
     trackFile: (id, track) => trackFile(meetingDir(id), track, audioKinds),
     passed: passedMeetings(join(userDataDir(), 'voices-passed.json')),
     meetings: () => store.finishedIds(1000), touched: touchedMeetings(store.db),
@@ -1204,7 +1235,7 @@ app.whenReady().then(() => {
     })
   }
   let finishing = false, discardUnsaved = false
-  // transcribing a saved recording (an upload, a meeting transcribed after the call) counts too: quitting lost it (#241)
+  // transcribing a saved recording (an upload, a meeting transcribed after the call) counts too: quitting lost it
   busyNow = () => !!activeMeeting() || transcribing() || queue.busy() || setup.state.phase === 'checking' || setup.state.phase === 'downloading'
   const savedTranscriptions = createSavedTranscriptions({
     store, ready: () => !!setup.installed()?.asr, recording: () => !!activeMeeting() || !!resumingId || finishing, live: transcriptOpen,
@@ -1226,12 +1257,12 @@ app.whenReady().then(() => {
     changed: (id,replaced) => {
       win?.webContents.send('meetings:changed');if(replaced){win?.webContents.send('transcript:replaced',id);void indexer.changed(id)}
       // read again with the bigger whisper: notes nobody edited were written from the small one's transcript, so they are written again
-      if(replaced&&!store.meeting(id)?.summaryManual&&rereads?.reread(id)&&store.notes(id).enhanced?.trim()&&!store.notes(id).edited)void notes.writeAgain(id)
+      if(replaced)rereads?.reread(id)
     },
     // a recording transcribed from its saved audio (an upload, a meeting transcribed after the call or by hand) is
     // finished too: its voices are told apart then, and its summary waits for them as after a meeting (notes/index.ts)
     transcribed: id => { if (!finishingPass.transcribed(id)) void voices.run(id).then(() => removeUnsummarized(id)) },
-    summarize: id => { void voices.forSummary(id).then(() => notes.writeAgain(id)); conversations.refresh() },
+    summarize: id => { const had = store.notes(id).edited; void voices.forSummary(id).then(() => { const n = store.notes(id); if (had || !n.edited || !n.enhanced?.trim()) return notes.writeAgain(id) }); conversations.refresh() },
   })
   // Stop while a meeting is finished off after its recording stops all of it, to be continued by hand (finishingPass.ts)
   const finishingPass = createFinishingPass({
@@ -1346,17 +1377,14 @@ app.whenReady().then(() => {
   }
   // Both Ask surfaces share saved conversations and the same recording-first model queue.
   const conversations = hookConversations({
-    search: askThread(join(userDataDir(), 'yogurt.db')),
+    search: askThread(database),
     betaEnabled: () => true,
     foldersChanged: () => foldersChanged(),
     locale: () => localeTag(app.getSystemLocale()),
     // test mode's stand-in model makes no tool calls, and neither does another AI for notes: they answer the one-shot way
     agentEnabled: () => !isFake() && model.local() && agentEnabled(true, bundledCatalog.models.find(m => m.builds.some(b => basename(setup.notesPath() ?? '') === b.url.split('/').pop()))?.id),
     store, library, indexer, embedder, queue, model, onProcessor: () => 'onProcessor' in engine && engine.onProcessor(),
-    send: (v) => {
-      win?.webContents.send('conversations:changed', v)
-      if (v.chips.length === 1 && v.chips[0].kind === 'meeting') win?.webContents.send('chat:changed', { ...v, meetingId: v.chips[0].id })
-    }, sendList: (l) => win?.webContents.send('conversations:list', l),
+    send: (v) => win?.webContents.send('conversations:changed', v), sendList: (l) => win?.webContents.send('conversations:list', l),
     waitsForMeeting, waitsForModel: () => !model.ready(),
     // a meeting read in ahead during a recording only where reading ahead is allowed (32 GB and up; the fake Mac is big);
     // never for another AI: there is nothing to warm
@@ -1407,15 +1435,6 @@ app.whenReady().then(() => {
     conversations.draft(id, text)
   })
   ipcMain.handle('conversations:targets', (_e, query: unknown) => library.targets(typeof query === 'string' ? query.slice(0, 200) : ''))
-  // Compatibility bridge for older renderer clients; all storage and answers now use conversations.
-  const meetingChat = (id: string) => library.current([{ kind: 'meeting', id }])
-  ipcMain.handle('chat:get', (_e, id: unknown) => isId(id) && store.meeting(id) ? { ...conversations.view(meetingChat(id)), meetingId: id } : undefined)
-  ipcMain.handle('chat:ask', (_e, id: unknown, q: unknown) => { if (!askUnavailable() && isId(id) && store.meeting(id) && typeof q === 'string') conversations.ask(meetingChat(id), q) })
-  ipcMain.on('chat:stop', (_e, id: unknown) => { if (isId(id) && store.meeting(id)) conversations.stop(meetingChat(id)) })
-  ipcMain.handle('chat:clear', (_e, id: unknown) => { if (isId(id) && store.meeting(id)) {
-    conversations.stop(meetingChat(id))
-    library.current([{ kind: 'meeting', id }], true); conversations.refresh()
-  } })
   ipcMain.handle('conversations:list', () => conversations.list())
   ipcMain.handle('conversations:get', (_e, id: unknown) => (isId(id) ? conversations.view(id) ?? null : null))
   ipcMain.handle('conversations:ask', (_e, id: unknown, q: unknown, openMeetingId: unknown) => {
@@ -1443,7 +1462,7 @@ app.whenReady().then(() => {
   ipcMain.handle('conversations:rename', (_e, id: unknown, title: unknown) => { if (isId(id) && typeof title === 'string') conversations.rename(id, title) })
   ipcMain.handle('conversations:delete', (_e, id: unknown) => { if (isId(id)) conversations.remove(id) })
   // a meeting's two tracks, once recording has finished them (fake mode writes wav stand-ins)
-  const audioKinds: AudioExt[] = isFake() && process.env.YOGURT_FAKE_AUDIO_M4A === '1' ? ['m4a'] : audioExts(process.platform, isFake())
+  const audioKinds: AudioExt[] = isFake() && process.env.PANDA_FAKE_AUDIO_M4A === '1' ? ['m4a'] : audioExts(process.platform, isFake())
   const meetingDir = (id: string) => join(userDataDir(), 'meetings', id)
   const finishedMeeting = (id: string) => { const m = store.meeting(id); return !!m && m.state !== 'recording' }
   protocol.handle(AUDIO_SCHEME, createAudioHandler({ dirOf: meetingDir, known: finishedMeeting, ready: async (id) => { await rejoined; await recordingSettled(id); if (isFake()) await waitForFakeAudioMetadata() }, exts: audioKinds }))
@@ -1455,9 +1474,8 @@ app.whenReady().then(() => {
     return (['me', 'them'] as const).filter((t) => !!trackFile(meetingDir(id), t, audioKinds))
   })
   // the mic picker under the note's bar: the mics, the chosen one, and switching while recording
-  const mics = hookMics({ helper: micListHelper(process.platform) === 'system' || isFake() ? runHelper : audioHelper.run, settingsFile, send: (channel, payload) => win?.webContents.send(channel, payload) })
+  hookMics({ helper: micListHelper(process.platform) === 'system' || isFake() ? runHelper : audioHelper.run, settingsFile, send: (channel, payload) => win?.webContents.send(channel, payload) })
   hookShare({ store, window: () => win, includeRecordingCredit: () => includesRecordingCredit(loadSettings(settingsFile)) })
-  const links = hookSharing({ store, window: () => win, busy: id => ['waiting', 'writing'].includes(notes.view(id).status) })
   const foldersChanged = () => { win?.webContents.send('folders:changed'); folderSuggestions.refresh() }
   hookFolders({ store, changed: foldersChanged })
   // every meeting to one file and back; what an import adds shows up on home
@@ -1474,7 +1492,7 @@ app.whenReady().then(() => {
   hookAutoExport({ settingsFile, indexFile: join(userDataDir(), 'auto-export.json'), store, window: () => win, audio: recordingFiles,
     credit: () => includesRecordingCredit(loadSettings(settingsFile)), busy: (id) => ['waiting', 'writing'].includes(notes.view(id).status) })
   // AI apps change things only through the functions behind the app's own buttons
-  const noteSaved = (id: string, r: ReturnType<typeof notes.replace>) => { if (r === 'saved') win?.webContents.send('meetings:changed'); return r }
+  const noteSaved = (r: ReturnType<typeof notes.replace>) => { if (r === 'saved') win?.webContents.send('meetings:changed'); return r }
   const meetingActions: McpApp = {
     ask: (question, chips) => conversations.askOnce(question, chips),
     comingUp: () => calendarComingUp(),
@@ -1497,8 +1515,8 @@ app.whenReady().then(() => {
     unlinkEvent: (id) => !!unlinkEvent(id),
     trash: (id) => trashMeeting(id),
     restore: (id) => restoreMeeting(id),
-    setMyNotes: (id, md) => noteSaved(id, notes.replace(id, 'mine', md)),
-    setSummary: (id, md) => noteSaved(id, notes.replace(id, 'enhanced', md)),
+    setMyNotes: (id, md) => noteSaved(notes.replace(id, 'mine', md)),
+    setSummary: (id, md) => noteSaved(notes.replace(id, 'enhanced', md)),
     rewriteSummary: (id, instruction) => (['waiting', 'writing'].includes(notes.view(id).status) || !writeAgain(id, instruction) ? 'busy' : 'queued'),
     notesReady: () => model.ready(),
     startRecording: (o) => recordingControls?.start(o) ?? Promise.resolve({ error: 'failed' as const }),
@@ -1513,7 +1531,8 @@ app.whenReady().then(() => {
   }
   const recordingShortcut = hookRecordingShortcut({ settingsFile, recording: meetingActions.recording,
     // like the menu bar's start, the shortcut leaves the window where it is
-    start: () => recordingControls?.start({}, false), stop: id => stopMeeting(id, 'shortcut') })
+    start: async () => { const r = await recordingControls?.start({}, false).catch(() => undefined); if (!r || 'error' in r) signalFailed() },
+    stop: id => { if (!keepsSplit() && !signalsPending()) stopMeeting(id, 'shortcut') } })
   app.on('will-quit', () => recordingShortcut.stop())
   const importer = meetingImporter({ store, me, app: meetingActions }, () => undefined, () => {})
   const granolaRows = () => store.db.prepare("SELECT source_id, attendees FROM meetings WHERE source = 'import' AND source_id GLOB 'granola:*'").all() as { source_id: string; attendees: string }[]
@@ -1569,7 +1588,7 @@ app.whenReady().then(() => {
   // and meetings not in the library yet (or changed since) are indexed, once nothing else is waiting
   const catchUp = () => { if (!caughtUp && setup.state.phase === 'ready') { caughtUp = true; void Promise.all([rejoined.catch(e => console.warn('audio startup repair retained its files', e)), launched]).then(() => { notes.recover(); folderSuggestions.refresh(); launchIndexed = true; void indexer.schedule(); void notes.catchUpGists() }) } }
   setup.onState(catchUp)
-  // meetings recorded before the speech model was in (#30): transcribed from their saved recording once it is, one at
+  // meetings recorded before the speech model was in: transcribed from their saved recording once it is, one at
   // a time and never while recording (a new recording pauses it; it carries on after)
   const transcribeWaiting = async () => {await rejoined.catch(()=>{});await savedTranscriptions.pump()}
   setup.onState(() => void transcribeWaiting())
@@ -1577,6 +1596,7 @@ app.whenReady().then(() => {
   void transcribeWaiting()
   // tests: a recorded meeting back to "recorded before the speech model was in", and the catch-up run now
   if (isFake()) Object.assign(((globalThis as Record<string, unknown>).__fake__ ??= {}) as object, {
+    people: ([id, people]: [unknown, unknown]) => setPeople(id, people),
     untranscribe: () => { const id = store.meetings({ limit: 1 })[0].id; store.deleteSegments(store.segments(id).map((x) => x.id)); store.updateMeeting(id, { transcriptionPending: true }); return id },
     transcribeWaiting: () => transcribeWaiting(),
   })
@@ -1610,8 +1630,9 @@ app.whenReady().then(() => {
   // Flush the last keystroke and retained drafts before the existing recording/transcription shutdown.
   const resumeEditing = () => {
     finishing = false; allowQuit = false; discardUnsaved = false; sessionEnding = false
-    // a quit called off: the next one is the person's only if they ask again (#147)
+    // a quit called off: the next one is the person's only if they ask again
     quitCalledOff()
+    updateCalledOff()
     uploads.resume(); savedTranscriptions.resume()
     win?.webContents.send('notes:flush-request', null)
   }
@@ -1628,15 +1649,15 @@ app.whenReady().then(() => {
     e.preventDefault()
     if (finishing || waitForRecordingChoice(sessionEnding)) return
     finishing = true
-    // #127: a quit left no line of its own, so what it stopped (whisper-server loading) looked like a crash
+    // a quit left no line of its own, so what it stopped (whisper-server loading) looked like a crash
     console.info('APP quitting')
      savedTranscriptions.shutdown()
     void (async () => {
       const flushed = await flushRenderer()
       const saved = notes.retryDrafts()
       if (!flushed || !saved) {
-        const options = { type: 'warning' as const, title: t("Yogurt couldn't finish saving"),
-          message: t("Yogurt couldn't finish saving"), detail: t('Return to your notes to try again. Quitting now may discard your latest changes.'),
+        const options = { type: 'warning' as const, title: t("Panda couldn't finish saving"),
+          message: t("Panda couldn't finish saving"), detail: t('Return to your notes to try again. Quitting now may discard your latest changes.'),
           buttons: [t('Return to notes'), t('Quit without saving')], defaultId: 0, cancelId: 0, noLink: true }
         const answer = win && !win.isDestroyed() ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)
         if (answer.response !== 1) {
@@ -1648,13 +1669,13 @@ app.whenReady().then(() => {
       }
       // If final unload is vetoed, the resumed UI must describe the same stopped capture.
       const recording = activeMeeting()
+      if (recording && updateWaits(true)) return
       if (recording) stopMeeting(recording.id, 'quit')
       // Music, recorder files and transcription still receive the same bounded graceful shutdown.
-      // the companion says goodbye on the network (so the phone sees the computer leave), for half a second at most
-      const companionStopped = Promise.race([companion?.stop(), new Promise((r) => setTimeout(r, 500))])
-      await Promise.all([media.resume(), settleRecording().then(() => settleTranscription()), companionStopped])
+      await Promise.all([media.resume(), settleRecording().then(() => (updateWaits(!!activeMeeting()) ? undefined : settleTranscription()))])
+      if (updateWaits(!!activeMeeting())) return
       allowQuit = true
-      finishQuit()
+      app.quit()
     })().catch((err) => console.error('quit was cancelled because saving or shutdown failed', err)).finally(() => {
       if (!allowQuit) resumeEditing()
     })
@@ -1699,7 +1720,6 @@ app.whenReady().then(() => {
     notes.applyPeople(id)
     return true
   }
-  ipcMain.handle('meetings:set-attendees', (_e, id: unknown, people: unknown) => { setPeople(id, people) })
   /** true: linked (null unlinks); an event not on the calendar that day throws */
   const linkMeetingEvent = async (id: unknown, eventId: unknown, day?: unknown): Promise<boolean> => {
     const m = isId(id) ? store.meeting(id) : undefined
@@ -1723,30 +1743,21 @@ app.whenReady().then(() => {
     settle: async (id) => { await Promise.all([recordingFinished(id), transcriptFinished(id)]) },
     removed: (id) => {
       notes.forgetDrafts(id)
-      // Empty Trash, Delete forever and the 30-day purge: a link left live (a failed stop, or trashed by an older version) stops
-      void links.end(id)
       win?.webContents.send('meetings:changed'); win?.webContents.send('folders:changed')
       // the note on screen was this one: back home
       if (route === `/note/${id}`) { route = ''; win?.webContents.send('nav:go', route) }
     },
   })
   ipcMain.handle('meetings:delete', (_e, id: unknown) => removeForGood(id))
-  // Every route to the Trash ends here: the window (note, list, selection, Delete key), AI apps and the iPhone.
-  // A live link stops the way Stop sharing stops it, so nothing in the Trash stays shared; a restore doesn't share it again.
+  // Every route to the Trash ends here: the window (note, list, selection, Delete key) and AI apps.
   const meetingTrashed = (id: string) => {
     indexer.forget(id)
     win?.webContents.send('meetings:changed'); win?.webContents.send('folders:changed')
     if (route === `/note/${id}`) { route = ''; win?.webContents.send('nav:go', route) }
-    void links.end(id)
   }
   // Delete in a list or a note: to the Trash, kept until restored or deleted for good there (30 days at most)
   const trashMeeting = (id: unknown) => id === resumingId ? 'failed' as const : isId(id) && stopSavePending(id) ? 'save-pending' as const : moveToTrash(id, { store, moved: meetingTrashed })
-  // The window asked first and waits for the share server, so its toast says a link is off only once the server confirmed it
-  ipcMain.handle('meetings:trash', async (_e, id: unknown) => {
-    const r = trashMeeting(id)
-    if (r === 'trashed') await links.settled(id as string)
-    return r
-  })
+  ipcMain.handle('meetings:trash', (_e, id: unknown) => trashMeeting(id))
   const restoreMeeting = (id: unknown): boolean => {
     if (!isId(id) || store.meeting(id)?.trashedAt == null) return false
     store.restoreMeeting(id); indexer.restored(id)
@@ -1756,7 +1767,7 @@ app.whenReady().then(() => {
   ipcMain.handle('meetings:restore', (_e, id: unknown) => { restoreMeeting(id) })
   ipcMain.handle('meetings:trashed', () => store.trashed())
   ipcMain.handle('meetings:empty-trash', () => emptyTrash({ store, remove: removeForGood }))
-  // a meeting in the Trash for 30 days goes for good: at launch, and twice a day for a Yogurt that stays open
+  // a meeting in the Trash for 30 days goes for good: at launch, and twice a day for a Panda that stays open
   const purge = () => void purgeTrash({ store, remove: removeForGood })
   purge(); setInterval(purge, 12 * 60 * 60 * 1000).unref()
   const tidyPrepared = () => {
@@ -1764,55 +1775,12 @@ app.whenReady().then(() => {
       // Keep on-screen drafts and any on-disk capture, even if its state was never saved.
       const discussed = new Set(library.conversations().filter(c => c.draft || c.draftChips.length || library.turns(c.id).length)
         .flatMap(c => [...c.chips, ...c.draftChips, ...(c.firstChips ?? [])].filter(chip => chip.kind === 'meeting').map(chip => chip.id)))
-      if (store.tidyPrepared(Date.now(), id => route === `/note/${id}` || existsSync(meetingDir(id)) || discussed.has(id) || links.live(id))) {
+      if (store.tidyPrepared(Date.now(), id => route === `/note/${id}` || existsSync(meetingDir(id)) || discussed.has(id))) {
         win?.webContents.send('meetings:changed'); win?.webContents.send('folders:changed')
       }
     } catch (e) { console.warn('tidying prepared notes failed', e) }
   }
   tidyPrepared(); setInterval(tidyPrepared, 60_000).unref()
-  // The companion starts listening only when a phone is paired or Settings starts pairing.
-  app.on('will-quit', () => { void companion?.stop() })
-  const meetingsChanged = () => { win?.webContents.send('meetings:changed'); win?.webContents.send('folders:changed') }
-  const companionOn = companionWanted(process.env, isFake())
-  // Linux without a secret service: the key is only scrambled on disk (the file is the person's own, mode 600)
-  if (companionOn && !safeStorage.isEncryptionAvailable()) console.warn('COMPANION key not sealed: no system keychain')
-  const companionReady = !companionOn ? Promise.resolve(undefined) : createCompanion({
-    store, userDataDir: userDataDir(), seal: sealSecret, open: openSecret, appVersion: app.getVersion(),
-    deviceName: companionDeviceName, recording: () => !!activeMeeting(),
-    // a test's companion stays on this computer: no firewall or Local Network prompt, nothing on the Wi-Fi
-    ...(isFake() ? { host: '127.0.0.1', advertiser: { publish: () => {}, stop: () => {} } } : {}),
-    log: (...parts) => console.info(...parts),
-    // the phone's question asked like one in Ask (it is kept there too), answered once it's written
-    ask: async (question, scope) => {
-      if (askUnavailable()) throw new Error('waits for the meeting')
-      const meetingIds = scope?.meetingIds ?? (scope?.folderId ? store.folderMeetingIds(scope.folderId) : undefined)
-      const { id, done } = conversations.ask(null, question, meetingIds ? { scope: meetingIds } : {})
-      await done
-      const turn = conversations.view(id)?.turns.at(-1)
-      if (!turn || turn.status !== 'done') throw new Error('no answer')
-      return { answer: turn.answer, sources: askSources(turn.sources) }
-    },
-    // a meeting recorded on the phone: its audio goes where an imported file's would, then it is transcribed and its
-    // notes written the same way; the phone's transcript and draft notes show until this computer's replace them
-    importRecording: (m, audioPath, draft) => importPhoneRecording({ store, meetingDir, changed: meetingsChanged,
-      start: (id, again) => savedTranscriptions.start(id, again) }, m, audioPath, draft),
-    audioFiles: async (id) => {
-      await rejoined; await recordingSettled(id)
-      // the iPhone plays what the note's player plays: the mic without echo where there is one (#166)
-      return (['me', 'them'] as const).flatMap((track) => { const path = playbackFile(meetingDir(id), track, audioKinds); return path ? [{ track, path }] : [] })
-    },
-    ops: {
-      // a new revision; an open note takes it unless it was typed in since (then both texts are kept)
-      notesRewrite: (id, mine) => { notes.phoneMine(id, mine) },
-      // the same refusals and follow-ups as the window's own Delete and Restore
-      trashBlocked: (id) => id === resumingId || stopSavePending(id),
-      // no warning on the phone: its link stops all the same
-      trashed: meetingTrashed,
-      restored: (id) => { indexer.restored(id); meetingsChanged() },
-      foldersChanged: () => { win?.webContents.send('folders:changed'); folderSuggestions.refresh() },
-    },
-  }).then((c) => { companion = c; return c }, (err) => { console.error('COMPANION could not start', (err as Error).name); return undefined })
-  hookCompanion({ companion: companionReady, send: (s) => { if (win && !win.isDestroyed()) win.webContents.send('companion:status', s) } })
   ipcMain.handle('meetings:cards', (_e, o: MeetingCardsRequest) => {
     const limit = Number.isFinite(o?.limit) ? Math.max(1, Math.min(1000, Math.trunc(o.limit))) : 40
     if (o?.folder !== undefined && !isId(o.folder)) return []
@@ -1865,9 +1833,7 @@ app.whenReady().then(() => {
     const events = (await comingUp()).map(event => ({ ...event, attendees: resolvePeople(store.db, event.attendees) }))
     return { status: calendarStatus(), events }
   }
-  ipcMain.handle('calendar:coming-up', calendarComingUp)
   // not asked yet: the Mac's own question; turned off: the Mac's settings, where only the person can turn it on
-  ipcMain.handle('calendar:links', () => calendarLinks?.list() ?? [])
   ipcMain.handle('calendar:add-link', async (_e, url: unknown) => {
     if (!calendarLinks || typeof url !== 'string' || url.length > 4096) return { ok: false, error: 'bad-url' }
     const got = await calendarLinks.add(url)
@@ -1891,7 +1857,7 @@ app.whenReady().then(() => {
     }
     return was
   })
-  hookSearch(store, searchThread(join(userDataDir(), 'yogurt.db')))
+  hookSearch(store, searchThread(database))
   // the window's own moves (home, a note from the list): remembered here so a reload stays where it was
   ipcMain.on('nav:go', (_e, r: unknown) => {
     if (!isAppRoute(r)) return
@@ -1901,9 +1867,10 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('nav:current', () => route)
   ipcMain.handle('nav:take-ask', () => { const pending = pendingAsk; pendingAsk = false; return pending })
+  ipcMain.handle('panda:update-take-ask', () => { const pending = pendingUpdates; pendingUpdates = false; return pending })
   // opened at login: just the menu bar, until a call or a click
-  // opened by an AI app's yogurt-mcp: the same, so no window jumps in front of it, and no call watching either (#147)
-  // a yogurt:// link only ever moves the window: to its meeting, or to the meeting list when there is no such meeting
+  // opened by an AI app's panda-mcp: the same, so no window jumps in front of it, and no call watching either
+  // a panda:// link only ever moves the window: to its meeting, or to the meeting list when there is no such meeting
   openLink = (link) => {
     const to = linkRoute(link, (id) => { const m = store.meeting(id); return !!m && m.trashedAt == null })
     console.info('APP', `link opened: ${to ? 'a meeting' : 'the meeting list'}`)
@@ -1911,23 +1878,18 @@ app.whenReady().then(() => {
   }
   firstLink ??= linkInArgs(process.argv)
   if (firstLink) openLink(firstLink)
+  // put in by the installer, Panda opens while a call may have begun: hidden during calls, it waits for the first look at the mic
+  else if (started === 'update' && discreet()) afterFirstLook(() => { if (!win && !hiddenWhenSharing()) createWindow() })
   else if (quietStart!.window()) createWindow()
-  startDetection(() => calendarLinks?.invalidate(), mics, settingsFile)
+  else if (started === 'login') stayInSight()
+  startDetection(() => calendarLinks?.invalidate())
   void setup.start()
-  // new versions from GitHub Releases, downloaded in the background and installed on quit
-  const updatesAvailable = updatesOn({ packaged: app.isPackaged, fake: isFake(), profile: !!process.env.YOGURT_USER_DATA, platform: process.platform, appImage: !!process.env.APPIMAGE,
-    feed: app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml')),
-    preview: app.isPackaged && isPreviewBuild((() => { try { return readFileSync(join(app.getAppPath(), 'package.json'), 'utf8') } catch { return '' } })()) })
-  hookUpdates({ file: join(userDataDir(), 'settings.json'), available: updatesAvailable, recording: () => !!activeMeeting(), quiet: () => !!quietStart?.quiet(),
-    // fake mode: a test pretends a version downloaded
-    fake: isFake() && process.env.YOGURT_FAKE_UPDATE ? { version: process.env.YOGURT_FAKE_UPDATE, restarted: () => { updateRestarts++ } } : undefined })
-    .catch((err) => console.warn("couldn't start looking for new versions", err))
-  // the Dock icon, or opening Yogurt again (Spotlight, Applications, Finder) with no Dock or menu bar icon: the main window,
+  // the Dock icon, or opening Panda again (Spotlight, Applications, Finder) with no Dock or menu bar icon: the main window,
   // even while the widget is up or after its window was closed
   app.on('activate', showMain)
-})
+}).catch((e) => startFailed(e, started, !!win)).finally(() => settingsPatient(false))
 
-// Yogurt lives on in the menu bar / notification area with no window, so it still notices calls; Quit is in its menu.
-// The listener must stay (without one Electron quits by itself). Quitting here on Windows ended a Yogurt started at
+// Panda lives on in the menu bar / notification area with no window, so it still notices calls; Quit is in its menu.
+// The listener must stay (without one Electron quits by itself). Quitting here on Windows ended a Panda started at
 // login: its main window never opened, so clicking "Take notes" on the call card closed its only window and quit.
 app.on('window-all-closed', () => {})

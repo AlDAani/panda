@@ -68,11 +68,6 @@ function emailAttendees(name: string, people: Person[]): Person[] {
     return email && (personEmail(p.name) === email || echoesEmail(p.name.trim(), emailName(email))) && locals.has(fold(email.split('@')[0]).replace(/[._-]/g, ''))
   })
 }
-/** One email-only attendee, never an ambiguous match. Callers exclude the owner and explicit display-name overrides. */
-export function matchingEmailAttendee(name: string, people: Person[]): Person | undefined {
-  const matches = emailAttendees(name, people)
-  return matches.length === 1 ? matches[0] : undefined
-}
 /**
  * One note's name-only people (a call's participant names, a typed name) folded into the email-only attendee each one is:
  * one row with the name and the address. Only a pair that nobody else on either side could be; two addresses never merge.

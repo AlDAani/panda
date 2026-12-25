@@ -26,16 +26,29 @@ it('stops without deleting lines, continues at their saved boundary, and summari
  await jobs.start(id);await vi.waitFor(()=>expect(store.meeting(id)?.transcriptionState).toBe('done'))
  expect(store.segments(id).map(s=>s.text)).toEqual(['A sample line','Next line']);expect(summarize).toHaveBeenCalledExactlyOnceWith(id)
 })
-it('stages a replacement durably and keeps the old transcript and summary through quit and restart',async()=>{
- const id=note().id;store.addSegments([line(id,0,300,'Original words')]);store.db.prepare('INSERT INTO notes (meeting_id,mine,enhanced) VALUES (?,?,?)').run(id,'','Edited summary')
+it('stages a replacement durably, keeps the old transcript and summary through quit and restart, and asks for a new summary only once the new transcript is in',async()=>{
+ const id=note().id;store.addSegments([line(id,0,300,'Original words')]);store.db.prepare('INSERT INTO notes (meeting_id,mine,enhanced) VALUES (?,?,?)').run(id,'','Saved summary')
  transcribe.mockImplementationOnce(async(_id,_tracks,options)=>{options.save([line(id,0,100,'Replacement start')]);return new Promise(resolve=>options.signal.addEventListener('abort',()=>resolve(false),{once:true}))})
  await jobs.start(id,true);await vi.waitFor(()=>expect(store.transcriptionDraft(id)).toHaveLength(1));jobs.shutdown();await vi.waitFor(()=>expect(jobs.owns(id)).toBe(false))
- expect(store.segments(id)[0].text).toBe('Original words');expect(store.notes(id).enhanced).toBe('Edited summary')
+ expect(store.segments(id)[0].text).toBe('Original words');expect(store.notes(id).enhanced).toBe('Saved summary');expect(summarize).not.toHaveBeenCalled()
  jobs=make();expect(transcribe).toHaveBeenCalledTimes(1)
  transcribe.mockImplementationOnce(async(_id,_tracks,options)=>{expect(options.fromMs).toEqual({them:100});options.save([line(id,100,200,'Replacement end')]);return true})
  await jobs.start(id);await vi.waitFor(()=>expect(store.meeting(id)?.transcriptionState).toBe('done'))
  expect(store.segments(id).map(s=>s.text)).toEqual(['Replacement start','Replacement end']);expect(store.transcriptionDraft(id)).toEqual([])
- expect(store.notes(id).enhanced).toBe('Edited summary');expect(summarize).not.toHaveBeenCalled()
+ // the old one stands until the new one is written
+ expect(store.notes(id).enhanced).toBe('Saved summary');expect(summarize).toHaveBeenCalledExactlyOnceWith(id)
+})
+it.each([
+ ['the person edited',(id:string)=>{store.setNotes(id,{edited:true})},0],
+ ['of a meeting whose summaries are made by hand',(id:string)=>{store.updateMeeting(id,{summaryManual:true})},0],
+ ['nobody touched',()=>{},2],
+] as const)('a transcript read again, twice: a summary %s is written again as often as it should be',async(_whose,mark,times)=>{
+ const id=note().id;store.addSegments([line(id,0,300,'Original')]);store.setNotes(id,{enhanced:'Saved summary'});mark(id)
+ for(const text of ['Again','And again']){
+  transcribe.mockImplementationOnce(async(_id,_tracks,options)=>{options.save([line(id,0,300,text)]);return true})
+  await jobs.start(id,true);await vi.waitFor(()=>expect(store.segments(id)[0]?.text).toBe(text));await vi.waitFor(()=>expect(jobs.owns(id)).toBe(false))
+ }
+ expect(summarize.mock.calls).toEqual(Array(times).fill([id]));expect(store.notes(id).enhanced).toBe('Saved summary')
 })
 it('waits for the model, yields to a recording and resumes without clearing partial lines',async()=>{
  const id=note().id;model=false;await jobs.start(id);expect(store.meeting(id)?.transcriptionState).toBe('waiting-model');expect(transcribe).not.toHaveBeenCalled()
@@ -81,14 +94,15 @@ it('retains a complete original when a replacement finishes without usable words
  await vi.waitFor(()=>expect(jobs.owns(id)).toBe(false));expect(store.segments(id).map(l=>l.text)).toEqual(['Original']);expect(store.meeting(id)?.transcriptionAgain).not.toBe(true);expect(summarize).not.toHaveBeenCalled()
 })
 
-it('rewrites the notes of a phone recording once its transcript is replaced, then never again over them',async()=>{
+it('rewrites the draft notes of a phone recording once its transcript is replaced, and from then on treats them like any other summary',async()=>{
  const id=note().id;store.addSegments([line(id,0,300,'Phone line')]);store.setNotes(id,{enhanced:'Phone draft'});store.updateMeeting(id,{sourceId:`phone-draft:${id}`})
  transcribe.mockImplementationOnce(async(_id,_tracks,options)=>{options.save([line(id,0,300,'Computer line')]);return true})
  await jobs.start(id,true);await vi.waitFor(()=>expect(store.meeting(id)?.transcriptionState).toBe('done'))
  expect(store.segments(id).map(s=>s.text)).toEqual(['Computer line']);expect(summarize).toHaveBeenCalledExactlyOnceWith(id)
  expect(store.meeting(id)?.sourceId).toBe(`phone:${id}`)
+ await vi.waitFor(()=>expect(jobs.owns(id)).toBe(false));store.setNotes(id,{enhanced:'Put right by hand',edited:true})
  transcribe.mockImplementationOnce(async(_id,_tracks,options)=>{options.save([line(id,0,300,'Again')]);return true})
- await jobs.start(id,true);await vi.waitFor(()=>expect(store.segments(id)[0]?.text).toBe('Again'));expect(summarize).toHaveBeenCalledOnce()
+ await jobs.start(id,true);await vi.waitFor(()=>expect(store.segments(id)[0]?.text).toBe('Again'));await vi.waitFor(()=>expect(jobs.owns(id)).toBe(false));expect(summarize).toHaveBeenCalledOnce()
 })
 
 it("a phone recording is transcribed in the language the phone said it was spoken in; other meetings follow the setting", async () => {
@@ -100,14 +114,14 @@ it("a phone recording is transcribed in the language the phone said it was spoke
  expect(transcribe.mock.calls[1][2].language).toBeUndefined()
 })
 
-it('leaves a meeting alone while its live transcript is still being finished (#127)',async()=>{
+it('leaves a meeting alone while its live transcript is still being finished',async()=>{
  const id=note().id;store.updateMeeting(id,{transcriptionPending:true});let live=true
  jobs=createSavedTranscriptions({store,ready:()=>model,recording:()=>recording,live:()=>live,tracks:async()=>({them:(async function*(){yield new Float32Array(1600)})()}),transcribe,summarize,changed})
  recording=true;await jobs.pump();recording=false;await jobs.pump()
  expect(transcribe).not.toHaveBeenCalled();expect(store.meeting(id)?.transcriptionState).toBeUndefined()
  live=false;await jobs.pump();await vi.waitFor(()=>expect(store.meeting(id)?.transcriptionState).toBe('done'))
 })
-it('clears a waiting label left on a meeting whose transcript is already done (#127)',async()=>{
+it('clears a waiting label left on a meeting whose transcript is already done',async()=>{
  const id=note().id;store.updateMeeting(id,{state:'done',transcriptionPending:false,transcriptionState:'waiting-recording'})
  const upload=note().id;store.db.prepare('UPDATE meetings SET source=? WHERE id=?').run('audio-file',upload);store.updateMeeting(upload,{transcriptionPending:false,transcriptionState:'preparing'})
  await jobs.pump()
@@ -137,7 +151,7 @@ describe('a live transcript cut off by a quit or crash',()=>{
   db.close();db=openStore(join(dir,'y.db'));db.markInterrupted()
   return createSavedTranscriptions({store:db,ready:()=>model,recording:()=>recording,live:()=>false,tracks:o.tracks??(async()=>({them:(async function*(){yield new Float32Array(1600)})()})),transcribe,summarize,changed})
  }
- beforeEach(()=>{dir=mkdtempSync(join(tmpdir(),'yogurt-resume-'));db=openStore(join(dir,'y.db'))})
+ beforeEach(()=>{dir=mkdtempSync(join(tmpdir(),'panda-resume-'));db=openStore(join(dir,'y.db'))})
  afterEach(()=>{db.close();rmSync(dir,{recursive:true,force:true})})
  it('is finished once from where its lines end, after the recording in progress, and summarized from the whole of it',async()=>{
   // as a quit leaves it: some lines, still pending, no job; and an earlier one the person stopped
@@ -178,7 +192,7 @@ describe('a live transcript cut off by a quit or crash',()=>{
   const recent=meeting(2),old=meeting(10),silent=meeting(30)
   for(const id of [recent,old,silent])db.updateMeeting(id,{transcriptionPending:true})
   db.addSegments([line(recent,0,100,'Recent words'),line(old,0,100,'Old words')])
-  // silent: no lines, as a meeting recorded before transcripts were tracked is marked (#30); not a cut-off live
+  // silent: no lines, as a meeting recorded before transcripts were tracked is marked; not a cut-off live
   // transcript, so it is still transcribed once whatever its age
   transcribe.mockImplementation(async(id,_tracks,options)=>{if(id===recent)expect(options.fromMs).toEqual({them:100});return true})
   for(const restart of [1,2]){

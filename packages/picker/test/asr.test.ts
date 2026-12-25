@@ -80,7 +80,7 @@ describe('pickBySpeed', () => {
     expect(await pickBySpeed(list, t.measure)).toEqual({ model: list[2], rtf: { turbo: 4.4, small: 0.88, base: 0.5 } })
     expect(KEEPS_UP_RTF).toBe(0.5)
   })
-  // #107: base and tiny are very weak outside English. small may lag a little behind live rather than fall back to them:
+  // base and tiny are very weak outside English. small may lag a little behind live rather than fall back to them:
   // whisper skips silence (VAD), so with both sides talking about half the time it still about keeps up over a meeting.
   it('a model allowed to lag a little is kept up to 1.25 times the clip\'s length, before anything smaller', async () => {
     const t = timed({ turbo: 4.4, small: 0.88, base: 0.3 })
@@ -125,7 +125,7 @@ describe('pickBySpeed', () => {
     const r = await pickBySpeed(list, async (m, onCpu) => (m.id === 'small' ? (onCpu ? 0.7 : 0.95) : null), { cpuToo: (m) => m.id !== 'turbo', lagsOk: () => false })
     expect(r).toMatchObject({ model: list[1], afterMeeting: true, cpu: true })
   })
-  // #107: base keeps up live, but small (or turbo) reads too slowly for live. Outside English base is poor, so the better
+  // base keeps up live, but small (or turbo) reads too slowly for live. Outside English base is poor, so the better
   // one is kept too, to read a meeting's recording after it ends; English keeps base live as before
   describe('the better model for other languages, read after the meeting', () => {
     const weak = (m: { id: string }) => m.id === 'base' || m.id === 'tiny'
@@ -153,7 +153,7 @@ describe('pickBySpeed', () => {
 })
 
 describe('speedKey: the speed check runs again only when the computer changes', () => {
-  it('carries the speed check version, so a change to how it picks measures again once (#107)', () => {
+  it('carries the speed check version, so a change to how it picks measures again once', () => {
     expect(speedKey(machines.linux3060).startsWith(`${SPEED_CHECK_VERSION}|`)).toBe(true)
     expect(SPEED_CHECK_VERSION).toBe('v3')
   })

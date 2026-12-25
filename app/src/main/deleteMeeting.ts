@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises'
+import { removeSoon } from './heldFile'
 import { isId } from './ipcArgs'
 import type { Store } from './store'
 
@@ -32,7 +32,7 @@ export async function deleteMeeting(id: unknown, d: {
         new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error('meeting files are still being written')), 30_000) }),
       ])
     } finally { clearTimeout(timer) }
-    await rm(d.dirOf(id), { recursive: true, force: true })
+    await removeSoon(d.dirOf(id))
     d.store.deleteMeeting(id)
   } catch (e) {
     console.error('deleting the meeting failed', id, e)

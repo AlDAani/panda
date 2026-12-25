@@ -60,7 +60,8 @@
   .workspace.sidebar-collapsed[data-peek-motion=true] .workspace-sidebar { transition:transform 200ms cubic-bezier(.3,.03,.45,.91); }
   .workspace.sidebar-collapsed[data-peek-motion=true][data-peeking=true] .workspace-sidebar { transition:transform 320ms cubic-bezier(.35,.77,.32,1); }
 }
-.workspace-sidebar-body { padding:16px var(--sidebar-inset) 5px;flex:1;overflow:auto;overflow-x:hidden;overscroll-behavior:contain; }
+/* However low the window, Search, Meetings and Ask keep their room: a card below them that doesn't fit beside them scrolls. */
+.workspace-sidebar-body { min-height:min(144px,100%);padding:16px var(--sidebar-inset) 5px;flex:1;overflow:auto;overflow-x:hidden;overscroll-behavior:contain; }
 .workspace-search { display:flex;align-items:center;gap:10px;width:100%;height:34px;padding:0 10px;margin-bottom:17px;border:1px solid var(--sidebar-field-edge);border-radius:6px;background:var(--sidebar-field);box-shadow:none;color:var(--ink);font-size:13px;font-weight:500; }
 .workspace-search>svg { width:16px;height:16px;color:var(--muted); }
 .workspace-search kbd { margin-inline-start:auto;font:10px var(--font-sans);color:var(--muted); }
@@ -164,10 +165,15 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
 .search-page-controls { display:flex;justify-content:space-between;margin-top:12px;margin-inline:calc(-1 * var(--column-box-inset)); }
 .native-folder { height:100%;padding-top:var(--titlebar-height);display:grid;grid-template-columns:minmax(0,1fr);min-height:0; }
 .native-folder .native-library>h1 input { font:inherit;letter-spacing:inherit; }
-.workspace-sidebar-footer { padding:9px var(--sidebar-inset) 0; }
+.workspace-sidebar-footer { display:flex;flex-direction:column;min-height:0;padding:9px var(--sidebar-inset) 0; }
+.workspace-sidebar-footer>* { flex:none; }
+.workspace-sidebar-footer>.panda-update { flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain; }
+/* In a low window both ways on would not fit below the text of an update that did not go in, and nothing shows that the card scrolls. The dialog has the text. */
+@media (max-height:600px) { .panda-update[data-stuck]>.panda-update-notes { position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden; } }
+/* One card at a time: a tip waits until the new version is dealt with, unless somebody is in it just now. */
+.workspace-sidebar-footer:has(>.panda-update)>.announcement-slot[data-tip]:not(:focus-within) { display:none; }
 .workspace-content { position:relative;z-index:1;contain:layout;flex:1;min-width:0;height:100%;background:var(--reading-surface);container-type:inline-size; }
 .workspace-content>.bg-bg,.workspace-content .document-main { background:transparent; }
-.document-body { padding-inline:clamp(20px,calc(10cqw - 42px),48px); }
 .workspace-toolbar { position:absolute;inset-inline:0;top:0;height:var(--titlebar-height);z-index:50;display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:var(--titlebar-padding) 56px 0 24px;border:0;background:transparent;container:recorder-bar / inline-size; }
 .workspace-breadcrumb { display:flex;flex:1;overflow:hidden;gap:9px;align-items:center;min-width:0;color:var(--muted);font-size:13px;white-space:nowrap; }
 .workspace-breadcrumb>svg { flex:none; }
@@ -451,7 +457,6 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
 .read-error .empty-state-content>p { margin:0;color:var(--written);font-size:13px;font-weight:400;line-height:20px; }
 .library-empty h2 { font-size:17px;line-height:24px;font-weight:550;letter-spacing:-.3px; }
 .library-empty p { color:var(--muted);line-height:1.65;text-wrap:balance;margin:10px 0 20px; }
-.library-loading { color:var(--muted);font-size:12px;margin-top:25px; }
 .native-agenda { position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;padding:29px var(--agenda-inset);--agenda-inset:20px;background:var(--card);border-inline-start:1px solid var(--line); }
 .native-agenda>div:not(.agenda-scroll) { flex-shrink:0; }
 .agenda-scroll { margin-inline:calc(-1 * var(--agenda-inset));padding-inline:var(--agenda-inset);flex:1;min-height:80px;overflow-y:auto;overscroll-behavior:contain;padding-block:16px;scroll-padding-block:16px; }
@@ -571,6 +576,10 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
 /* Beside more than one line of text, the action and its close sit together at the middle of the notice. Close on its
    own keeps the first line. */
 .app-toast-content>.workspace-button,.app-toast-content>.workspace-button+.workspace-icon { align-self:center; }
+/* A title and a text of some length keep the whole width, with the action below them. */
+.app-toast[data-kind=visibility-moved] .app-toast-content { display:grid;grid-template-columns:auto minmax(0,1fr) auto; }
+.app-toast[data-kind=visibility-moved] .workspace-button { grid-area:2/2;justify-self:start;margin:8px 0 4px; }
+.app-toast[data-kind=visibility-moved] .workspace-icon { grid-area:1/3;align-self:start; }
 .app-toast button:focus-visible { outline:2px solid var(--focus);outline-offset:2px; }
 
 /* The cited passage remains selectable text and keeps the same line boxes in every state. */
@@ -647,20 +656,14 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
 ::highlight(citation-target) { background:color-mix(in srgb,var(--accent-soft) 70%,transparent); }
 [data-focused] { background:color-mix(in srgb,var(--accent-soft) 70%,transparent); }
 @container (max-width:700px) { .native-library { --library-inset:18px;padding:24px 18px; }.native-agenda { padding-block:25px;--agenda-inset:15px; } }
-@container (max-width:520px) { .native-meeting-link { gap:8px; }.workspace-breadcrumb { gap:5px; }.workspace-parent,.workspace-parent-separator { display:none; } }
-.workspace-assistant-dock { position:absolute;inset-inline:0;bottom:0;height:44px;display:flex;align-items:center;justify-content:flex-end;padding:0 18px;border-top:1px solid var(--line);background:var(--bg); }
-.workspace-assistant-launch { display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 9px;border:1px solid transparent;border-radius:6px;background:transparent;font-size:11px;font-weight:450;color:var(--muted);transition:background-color var(--dur-micro) ease,color var(--dur-micro) ease; }
-.workspace-assistant-launch:hover { color:var(--ink);background:var(--control); }
-.workspace-assistant-launch:active { background:var(--control-pressed); }
-.workspace-assistant-launch kbd { margin-inline-start:5px;font:10px/15px var(--font-sans);color:var(--muted); }
-.workspace-content:has(.workspace-assistant-dock) :is(.native-home,.native-folder) { padding-bottom:44px; }
-@media(prefers-reduced-motion:reduce) { .chat-starter,.workspace-button,.workspace-recording-link,.workspace-assistant-launch { transition:none; } }
+@container (max-width:520px) { .native-meeting-link { gap:8px; }.workspace-breadcrumb { gap:5px; } }
+@media(prefers-reduced-motion:reduce) { .chat-starter,.workspace-button,.workspace-recording-link { transition:none; } }
 
 /* Folder glyphs and speaker names share these theme-aware inks. */
 [data-folder-color] { color-scheme:light dark;--folder-ink:var(--written);--folder-tint:var(--control); }
 .widget [data-folder-color] { color-scheme:dark; }
-.widget [data-folder-color=violet] { --folder-ink:var(--pill-accent); }
-[data-folder-color=violet] { --folder-ink:var(--accent); }
+/* Purple is a colour like the others, and does not follow the app's accent */
+[data-folder-color=violet] { --folder-ink:light-dark(#6F00FF,#B780FF); }
 [data-folder-color=blue] { --folder-ink:light-dark(#2868BA,#87B5F4); }
 [data-folder-color=teal] { --folder-ink:light-dark(#157D80,#72CECE); }
 [data-folder-color=green] { --folder-ink:light-dark(#388044,#92C88A); }
@@ -851,7 +854,7 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
 .ask-toolbar-button:not(.ask-send):hover:not(:disabled) { background:var(--control);color:var(--ink); }
 .ask-toolbar-button:not(.ask-send):active:not(:disabled) { background:var(--control-hover); }
 .ask-toolbar-button:disabled { color:var(--muted);opacity:.45; }
-/* A small violet orb: two pre-blurred layers turn under a veil that keeps the arrow readable; still until hovered. */
+/* A small green orb: two pre-blurred layers turn under a veil that keeps the arrow readable; still until hovered. */
 .ask-send { position:relative;isolation:isolate;overflow:hidden;background:var(--primary);color:var(--primary-ink);transition:transform 120ms ease-out;--orb-play:paused; }
 .ask-send::after { content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:color-mix(in srgb,var(--primary) 74%,transparent);box-shadow:inset 0 0 0 1px #FFFFFF44; }
 .ask-send svg { position:relative;z-index:1; }
@@ -865,7 +868,7 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
 .ask-send:active:not(:disabled) { transform:scale(.94); }
 .ask-send:disabled { background:transparent;border-color:var(--line); }
 .ask-send:disabled::after,.ask-send:disabled .orb-material,.ask-box[data-busy=true] .orb-material { display:none; }
-/* while answering, Send becomes a quiet grey Stop: purple stays the colour of sending, so typing ahead never looks ready to send */
+/* while answering, Send becomes a quiet grey Stop: green stays the colour of sending, so typing ahead never looks ready to send */
 .ask-stop { background:var(--control);color:var(--ink); }
 .ask-stop:hover:not(:disabled) { background:var(--control-hover);color:var(--ink); }
 .ask-stop:active:not(:disabled) { background:var(--control-pressed); }
@@ -932,7 +935,7 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
 .ask-history-link strong { min-width:0;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .ask-history-link time { min-width:86px;color:var(--muted);font-size:11px;text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums; }
 .ask-history-all { width:calc(100% + 2 * var(--column-box-inset));margin-inline:calc(-1 * var(--column-box-inset));padding-inline:calc(var(--column-box-inset) - 1px);justify-content:flex-start; }
-.ask-menu-positioner { z-index:110; }
+.ask-menu-positioner { z-index:101; }
 .ask-actions-menu { min-width:156px; }
 .ask-actions-menu.player-audio-menu { min-width:0; }
 .ask-actions-menu [role=menuitem] { display:flex;align-items:center;gap:8px;cursor:default; }
@@ -1028,25 +1031,21 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
 @media (prefers-reduced-motion:reduce) { .workspace-button.primary { transition:none; } .workspace-button.primary:active:not(:disabled):not(:where(.recording-split *)) { transform:none; } }
 
 .workspace-corner { display:flex;align-items:center;min-height:var(--workspace-footer-height);border-top:0;padding-top:1px;margin-top:9px;margin-inline:calc(-1 * var(--sidebar-inset));padding-inline:calc(var(--sidebar-inset) + var(--nav-inset) - 6px); }
-.workspace-icon.corner-trigger { position:relative;width:28px;height:28px;flex:none;display:grid;place-items:center; }
+.workspace-icon.corner-trigger { width:auto;height:28px;flex:none;display:flex;align-items:center;gap:4px;padding-block:0;padding-inline:4px; }
+.corner-more { flex:none;color:var(--muted); }
+.workspace-icon.corner-settings { display:block;width:auto;min-width:0;height:28px;flex:0 1 auto;padding-block:0;padding-inline:6px;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.corner-face { position:relative;flex:none;display:grid;place-items:center;width:18px;height:28px; }
 .corner-brand { display:block;translate:0 .5px; }
-.corner-mark { display:inline-block;flex:none;width:15px;height:15px;background:currentColor;color:var(--muted); }
-.corner-mark.github { mask:url('./assets/github-black.svg') center / contain no-repeat; }
-.corner-mark.discord { mask:url('./assets/discord.svg') center / contain no-repeat; }
-.corner-badge,.corner-row-dot { display:block;flex:none;width:7px;height:7px;border-radius:50%;background:var(--accent); }
-.corner-badge { position:absolute;inset-block-start:2px;inset-inline-end:1px;box-shadow:0 0 0 2px var(--bg); }
+.corner-badge { position:absolute;inset-block-start:2px;inset-inline-end:-4px;display:block;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg); }
+.workspace-sidebar-toggle>.corner-badge { inset-block-start:3px;inset-inline-end:2px; }
 .corner-position { z-index:80; }
-.menu-entry.corner-menu { transform-origin:bottom left; }
+.menu-entry.corner-menu { width:260px;transform-origin:bottom left; }
 .menu-entry.share-menu { width:max-content;min-width:240px;max-width:min(420px,var(--available-width,calc(100vw - 24px))); }
 .share-menu .share-export { white-space:nowrap; }
 [dir=rtl] .corner-menu { transform-origin:bottom right; }
-.corner-row-dot { margin-inline-start:auto; }
-.corner-detail { display:block;color:var(--muted);font-size:11px;line-height:16px; }
-.corner-menu p.corner-detail { padding:4px 9px; }
 @media (forced-colors:active) {
   .corner-brand { color:ButtonText; }
-  .corner-mark { forced-color-adjust:none;background:CanvasText; }
-  .corner-badge,.corner-row-dot { forced-color-adjust:none;background:Highlight; }
+  .corner-badge { forced-color-adjust:none;background:Highlight; }
 }
 
 /* Relative offset preserves normal inline wrapping; inline text boxes do not accept transforms. */

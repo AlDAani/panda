@@ -1,10 +1,13 @@
-import type { Catalog } from '@yogurt/picker'
-import { lstatSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import type { Catalog } from '@panda/picker'
+import { lstatSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import type { LocalModel, ModelInventory, RemoveModelResult } from '../shared/models'
 import { msg } from '../shared/i18n'
 import type { Installed } from './setup'
 import { fileNameFor } from './downloader'
+
+/** unlink takes a link away and leaves what it points to; rmSync refuses a link to a folder */
+const unlink = (path: string) => { try { unlinkSync(path) } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e } }
 
 type ModelFile = { id: string; name: string; purpose: string; file: string; sha256: string }
 export type ModelActivity = { inUse: string[]; downloads: ReadonlyMap<string, number>; busy: boolean; installed?: Installed; parakeetOff?: boolean
@@ -30,7 +33,7 @@ export function modelFiles(catalog: Catalog, installed?: Installed, parakeetOff 
     }
     if (is(installed.lid)) return msg('Detects the spoken language for transcription.')
     if (installed.smallerAsr?.some(is)) return msg('Takes over if a larger transcription model is too slow.')
-    return msg('A transcription model Yogurt isn’t using.')
+    return msg('A transcription model Panda isn’t using.')
   }
   return [
     ...(catalog.parakeet ? [{ id: catalog.parakeet.id, name: catalog.parakeet.name,
@@ -129,7 +132,7 @@ export function createModelStorage(o: { dir: string; catalog: Catalog; activity(
         if (!entry) return 'missing'
         if (entry.row.blocked) return entry.row.blocked
         // Invalidate verification first if removing a later file fails.
-        for (const f of entry.files.sort((a, b) => Number(b.path.endsWith('.ok')) - Number(a.path.endsWith('.ok')))) rmSync(f.path, { force: true })
+        for (const f of entry.files.sort((a, b) => Number(b.path.endsWith('.ok')) - Number(a.path.endsWith('.ok')))) unlink(f.path)
         return 'removed'
       } catch (error) { console.warn('could not remove model files', error); return 'failed' }
     },

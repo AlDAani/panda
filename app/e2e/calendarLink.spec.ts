@@ -1,5 +1,6 @@
 import { closeSettings, openFromCorner } from './cornerNavigation'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -7,7 +8,7 @@ import { join } from 'node:path'
 import { permissionRow } from './firstRun'
 
 // @everywhere: Windows and Linux connect their calendar with a private calendar address (iCal), in Settings and in the
-// first run, with one form. A made-up feed is served on this computer; YOGURT_FAKE_PLATFORM shows Windows' screens.
+// first run, with one form. A made-up feed is served on this computer; PANDA_FAKE_PLATFORM shows Windows' screens.
 const main = join(import.meta.dirname, '../out/main/index.js')
 const stamp = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
 
@@ -22,8 +23,8 @@ function serve(): Promise<{ server: Server; base: string }> {
 
 test('@everywhere on win32: the agenda sends you to Settings, a calendar link connects there, and its events show up', async () => {
   const { server, base } = await serve()
-  const profile = mkdtempSync(join(tmpdir(), 'yogurt-callink-'))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_PLATFORM: 'win32', YOGURT_USER_DATA: profile } })
+  const profile = mkdtempSync(join(tmpdir(), 'panda-callink-'))
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_FAKE_PLATFORM: 'win32', PANDA_USER_DATA: profile } })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible({ timeout: 15_000 })
@@ -33,7 +34,7 @@ test('@everywhere on win32: the agenda sends you to Settings, a calendar link co
     await expect(form).toBeVisible()
     await expect(page.getByTestId('calendar-link-add')).toContainText('Add a calendar by link')
     await expect(form.getByTestId('calendar-link-input')).toBeFocused()
-    await expect(page.getByText("Calendars from the Mac's Calendar app appear above automatically.", { exact: true })).toHaveCount(0)
+    await expect(page.getByText("Calendars from the Mac’s Calendar app appear above automatically.", { exact: true })).toHaveCount(0)
     await expect(form.getByTestId('calendar-link-open')).toHaveAttribute('href', /calendar\.google\.com/)
     await form.getByTestId('calendar-link-provider-outlook').click()
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -46,7 +47,7 @@ test('@everywhere on win32: the agenda sends you to Settings, a calendar link co
     // a page that isn't a calendar says so, and nothing is connected
     await form.getByTestId('calendar-link-input').fill(`${base}/page`)
     await form.getByTestId('calendar-link-connect').click()
-    await expect(form.getByTestId('calendar-link-error')).toContainText("isn't a calendar")
+    await expect(form.getByTestId('calendar-link-error')).toContainText("isn’t a calendar")
     await form.getByTestId('calendar-link-input').fill(`${base}/cal.ics`)
     await form.getByTestId('calendar-link-connect').click()
     await expect(page.getByTestId('calendar-choice')).toHaveCount(1)
@@ -72,7 +73,7 @@ test('@everywhere on win32: the agenda sends you to Settings, a calendar link co
 })
 
 test('@everywhere on win32: the first run asks for a calendar link with the same form, and Not now goes on', async () => {
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_PLATFORM: 'win32', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-callink-ob-')), YOGURT_FAKE_PERMISSIONS: 'unknown' } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_FAKE_PLATFORM: 'win32', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-callink-ob-')), PANDA_FAKE_PERMISSIONS: 'unknown' } })
   try {
     const page = await app.firstWindow()
     await page.getByTestId('intro-next').click()
@@ -87,7 +88,7 @@ test('@everywhere on win32: the first run asks for a calendar link with the same
 
 test('@everywhere a Mac keeps its own calendar and can add a calendar link next to it (only "other": no Google or Outlook tabs)', async () => {
   const { server, base } = await serve()
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_PLATFORM: 'darwin', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-callink-mac-')) } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_FAKE_PLATFORM: 'darwin', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-callink-mac-')) } })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible({ timeout: 15_000 })
@@ -95,7 +96,7 @@ test('@everywhere a Mac keeps its own calendar and can add a calendar link next 
     const settings = page.getByTestId('calendar-settings')
     if (await settings.getByTestId('calendar-settings-toggle').getAttribute('aria-expanded') !== 'true') await settings.getByTestId('calendar-settings-toggle').click()
     await expect(settings.getByTestId('calendar-link-add')).toContainText('Add a calendar by link')
-    await expect(settings.getByTestId('calendar-link-add')).toContainText("Calendars from the Mac's Calendar app appear above automatically.")
+    await expect(settings.getByTestId('calendar-link-add')).toContainText("Calendars from the Mac’s Calendar app appear above automatically.")
     await expect(settings.getByTestId('calendar-disconnect')).toHaveCount(0)
     await expect(settings.getByTestId('calendar-disconnect-all')).toHaveCount(0)
     const before = await settings.getByTestId('calendar-choice').count()
@@ -130,7 +131,7 @@ test('@everywhere a Mac keeps its own calendar and can add a calendar link next 
 
 test('an unavailable source offers Retry without claiming the day is empty', async () => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-feed-retry-')),
+    ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-feed-retry-')),
   } })
   try {
     const page = await app.firstWindow()

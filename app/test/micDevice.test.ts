@@ -13,7 +13,7 @@ import { hookMics } from '../src/main/mics'
 const mac = { id: 'BuiltInMicrophoneDevice', name: 'MacBook Pro Microphone', isDefault: false }
 const yeti = { id: 'usb:yeti', name: 'Yeti Stereo Microphone', isDefault: true }
 
-describe('the microphones yogurt-mac lists', () => {
+describe('the microphones panda-mac lists', () => {
   it('reads each mic with its id, name and whether the Mac uses it now', () => {
     expect(parseMicDevices({ devices: [
       { uid: 'usb:yeti', name: 'Yeti Stereo Microphone', default: true },
@@ -50,6 +50,9 @@ describe('what the picker shows', () => {
     expect(micsView([mac, yeti], 'usb:yeti', { uid: 'BuiltInMicrophoneDevice', name: 'MacBook Pro Microphone' })).toMatchObject({ choice: 'BuiltInMicrophoneDevice', using: 'MacBook Pro Microphone' })
     // Auto: the default's name as the recorder reported it
     expect(micsView([mac, yeti], 'usb:yeti', { uid: null, name: 'Yeti Stereo Microphone' })).toMatchObject({ choice: null, using: 'Yeti Stereo Microphone' })
+    // none records just now: the one that is waited for
+    expect(micsView([mac, yeti], null, { uid: 'BuiltInMicrophoneDevice', name: null })).toMatchObject({ choice: 'BuiltInMicrophoneDevice', using: 'MacBook Pro Microphone' })
+    expect(micsView([mac, yeti], 'BuiltInMicrophoneDevice', { uid: null, name: null })).toMatchObject({ choice: null, using: 'Yeti Stereo Microphone' })
     // a mic the list no longer has is not checked
     expect(micsView([yeti], null, { uid: 'BuiltInMicrophoneDevice', name: 'MacBook Pro Microphone' })).toMatchObject({ choice: null })
   })
@@ -59,7 +62,7 @@ describe('what the picker shows', () => {
 })
 
 it('shares saved microphone choices, validation and live capture between native and renderer menus', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-mics-')), settingsFile = join(dir, 'settings.json')
+  const dir = mkdtempSync(join(tmpdir(), 'panda-mics-')), settingsFile = join(dir, 'settings.json')
   const capture = Object.assign(new EventEmitter(), { setMic: vi.fn() }), send = vi.fn()
   const helper = vi.fn(async () => ({ devices: [{ uid: 'usb', name: 'USB microphone', default: true }] }))
   vi.mocked(ipcMain.handle).mockClear()

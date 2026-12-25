@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import yazl from 'yazl'
-import { pack, packPortable, unpack, unpackPortable } from '../src/main/zip'
+import { Damaged, pack, packPortable, unpack, unpackPortable } from '../src/main/zip'
 
 vi.mock('node:child_process', async (original) => {
   const actual = await original<typeof import('node:child_process')>()
@@ -16,7 +16,7 @@ vi.mock('node:child_process', async (original) => {
 beforeEach(() => vi.resetAllMocks())
 
 const dirs: string[] = []
-const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'yogurt-zip-')); dirs.push(d); return d }
+const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'panda-zip-')); dirs.push(d); return d }
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 /** every file under dir, as relative paths with / */
@@ -71,7 +71,7 @@ async function evilZip(safe: string, evil: string): Promise<string> {
 
 describe('backup zip, everywhere', () => {
   it('packs and unpacks a folder unchanged: both audio formats, spaces and names in other scripts', async () => {
-    const zip = join(tmp(), 'Yogurt backup.zip'), out = tmp()
+    const zip = join(tmp(), 'Panda backup.zip'), out = tmp()
     await packPortable(sample(), zip)
     await unpackPortable(zip, out)
     same(out)
@@ -149,16 +149,24 @@ describe('backup zip, everywhere', () => {
     await unpackPortable(zip, out)
     expect(tree(out)).toEqual(['manifest.json', 'meetings/', 'meetings/m1/', 'meetings/m1/them.ogg'])
     expect(readFileSync(join(out, 'meetings/m1/them.ogg'), 'utf8')).toBe('opus '.repeat(100))
+    // and one of its bytes changed: the length is as it was, only the checksum tells
+    const bad = openSync(zip, 'r+'), text = entries[1].at + 30 + 'manifest.json'.length
+    writeSync(bad, '[', 0 + text); closeSync(bad)
+    await expect(unpackPortable(zip, tmp())).rejects.toThrow(Damaged)
   })
 
   it('refuses a name twice rather than writing over the first', async () => {
     await expect(unpackPortable(await rawZip([{ name: 'manifest.json' }, { name: 'manifest.json' }]), tmp())).rejects.toThrow()
   })
 
-  it('reports a file that is not a zip as an error', async () => {
-    const f = join(tmp(), 'not.zip')
+  it('reports a file that is not a zip as damaged, and one that is not there or a folder that can not be written as what it is', async () => {
+    const f = join(tmp(), 'not.zip'), good = await rawZip([{ name: 'manifest.json' }])
     writeFileSync(f, 'not a zip at all')
-    await expect(unpackPortable(f, tmp())).rejects.toThrow()
+    for (const read of [unpack, unpackPortable]) {
+      await expect(read(f, tmp())).rejects.toThrow(Damaged)
+      await expect(read(join(tmp(), 'none.zip'), tmp())).rejects.not.toBeInstanceOf(Damaged)
+    }
+    await expect(unpackPortable(good, join(f, 'below a file'))).rejects.not.toBeInstanceOf(Damaged)
   })
 
   it('pack and unpack round-trip on this computer, whichever way it zips', async () => {
@@ -202,7 +210,7 @@ describe.skipIf(process.platform !== 'darwin')('backup zip, Mac and the others',
 
   it('pack is ditto on a Mac, with a sequestered resource folder', async () => {
     const src = sample(), zip = join(tmp(), 'mac.zip')
-    execFileSync('/usr/bin/xattr', ['-w', 'com.yogurt.test', '1', join(src, 'manifest.json')])
+    execFileSync('/usr/bin/xattr', ['-w', 'com.panda.test', '1', join(src, 'manifest.json')])
     await pack(src, zip)
     expect(execFileSync('/usr/bin/unzip', ['-Z1', zip], { encoding: 'utf8' })).toContain('__MACOSX/')
   })

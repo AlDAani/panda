@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CalendarTooBig, getCalendar, MAX_BYTES, TIMEOUT_MS } from '../src/main/calendarLink/get'
 
-// #146: a work calendar with years of history is tens of megabytes; one that is still too big or too slow says so
+// a work calendar with years of history is tens of megabytes; one that is still too big or too slow says so
 const servers: Server[] = []
 afterEach(() => servers.splice(0).forEach((s) => s.close()))
 async function serve(handler: Parameters<typeof createServer>[1]): Promise<string> {

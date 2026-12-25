@@ -7,9 +7,9 @@ import { useDialogFocus } from '../useDialogFocus'
 export const ModalClose = Dialog.Close
 
 /** Shared accessible dialog with restrained motion and safe initial focus. */
-export function Modal({ title, description, children, onCancel, busy = false, closing=false, role = 'dialog', testId, container, className = '' }: {
+export function Modal({ title, description, children, onCancel, busy = false, closing=false, onClosing, role = 'dialog', testId, container, className = '' }: {
   title: string; description?: string; children: ReactNode
-  onCancel: () => void; busy?: boolean; closing?:boolean; role?: 'dialog' | 'alertdialog'; testId?: string
+  onCancel: () => void; busy?: boolean; closing?:boolean; /** it begins to go; onCancel follows once it is gone */ onClosing?: () => void; role?: 'dialog' | 'alertdialog'; testId?: string
   container?: HTMLElement | null
   className?: string
 }) {
@@ -19,8 +19,11 @@ export function Modal({ title, description, children, onCancel, busy = false, cl
   const { popup, popupRef } = useDialogFocus()
   const cancel = useRef(onCancel)
   cancel.current = onCancel
+  const going = useRef(onClosing)
+  going.current = onClosing
   useEffect(() => {
     if (open) return
+    going.current?.()
     // Keep conditionally mounted callers alive until the primitive's exit finishes.
     const timer = setTimeout(() => cancel.current(), reduce ? motion.micro : motion.base)
     return () => clearTimeout(timer)

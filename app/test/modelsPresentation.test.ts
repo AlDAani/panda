@@ -52,7 +52,7 @@ it('offers Remove only for the removable row in a mixed list', () => {
   expect(html).toContain('aria-label="Remove Example model"')
 })
 it('explains removal and offers it only when the current inventory allows it', () => {
-  expect(render([model], model)).toContain('Your current models keep working, and Yogurt downloads this one again if needed.')
+  expect(render([model], model)).toContain('Your current models keep working, and Panda downloads this one again if needed.')
   expect(render([model], model)).toContain('modal-button danger')
   for (const blocked of ['in-use', 'downloading', 'busy'] as const) {
     const html = render([{ ...model, blocked }], model)
@@ -84,9 +84,9 @@ it('renders all locales with translated text and preserved placeholders', () => 
   }
 })
 
-// Eric (PR #416): what's on this computer, and below it what isn't, each with its own Download
+// what's on this computer, and below it what isn't, each with its own Download
 it('lists models on this computer, then the ones that are not, each with Download', () => {
-  vi.stubGlobal('window', { ...globalThis.window, yogurt: { ...(globalThis.window as any)?.yogurt, platform: 'darwin', os: 'darwin' } })
+  vi.stubGlobal('window', { ...globalThis.window, panda: { ...(globalThis.window as any)?.panda, platform: 'darwin', os: 'darwin' } })
   const html = render([model], undefined, [{ id: 'gemma-4-26b-a4b/Q4_0', name: 'Gemma 4 26B', purpose: 'Writes summaries and answers questions.', bytes: 15_600_000_000 }])
   expect(html).toContain('On this Mac')
   expect(html).toContain('Not on this Mac')

@@ -7,7 +7,7 @@ import { createWhisperServer } from '../src/main/asr/server'
 
 describe('cohere-server', () => {
   it('is started through its fork (a utility process in the app) with the model, the address and the threads: no beam and no VAD; -ng keeps it on the processor', async () => {
-    const d = mkdtempSync(join(tmpdir(), 'yogurt-co-')), js = join(d, 'co.js')
+    const d = mkdtempSync(join(tmpdir(), 'panda-co-')), js = join(d, 'co.js')
     // a stand-in: writes down its arguments and answers GET /
     writeFileSync(js, `
       const fs = require('fs'), a = process.argv

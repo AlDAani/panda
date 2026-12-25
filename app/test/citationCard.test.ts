@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { citationCardPassage, citationLineWindow } from '../src/shared/citationCard'
+import { citationCardPassage } from '../src/shared/citationCard'
 import { turns } from '../src/shared/transcript'
 import { SPEAKER_COLORS } from '../src/shared/speakerColors'
 import type { LibrarySource } from '../src/shared/types'
@@ -99,11 +99,5 @@ describe('transcript citation lines', () => {
     expect(card.lines[0].text).toBe('The review is done. It went well.')
     expect(card.lines.every(l => l.speaker === null && l.color === undefined && l.track === 'them')).toBe(true)
     expect(card.lines[1].text).toBe('Jenny: Handoff tomorrow.')
-  })
-  it('trims whole outer lines, preserving the match and its nearest context', () => {
-    expect(citationLineWindow([1, 2, 2, 2, 1], 2)).toEqual({ start: 1, end: 4 })
-    expect(citationLineWindow([2, 8, 2], 1)).toEqual({ start: 1, end: 2 })
-    expect(citationLineWindow([2, 2, 2], 1)).toEqual({ start: 0, end: 3 })
-    expect(citationLineWindow([2, 2, 2, 2], 0)).toEqual({ start: 0, end: 3 })
   })
 })

@@ -66,14 +66,14 @@ describe('silence guesses', () => {
 })
 
 describe('the prompt read back as a speaker label', () => {
-  const prompt = 'Product board. With Eric and Christian Mathiesen.'
+  const prompt = 'Product board. With Owen and Frederik Johannsen.'
   it('takes off names from the prompt that whisper put before real speech as a label', () => {
-    expect(withoutPromptLabel('Eric and Christian Mathiesen: So let me just get', prompt)).toBe('So let me just get')
-    expect(withoutPromptLabel('With Eric and Christian Mathiesen: Hurt to summarize the product board.', prompt)).toBe('Hurt to summarize the product board.')
-    expect(withoutPromptLabel('Christian Mathiesen: okay', prompt)).toBe('okay')
-    expect(withoutPromptLabel('Eric: yeah, let me check', prompt)).toBe('yeah, let me check')
+    expect(withoutPromptLabel('Owen and Frederik Johannsen: So let me just get', prompt)).toBe('So let me just get')
+    expect(withoutPromptLabel('With Owen and Frederik Johannsen: Hurt to summarize the product board.', prompt)).toBe('Hurt to summarize the product board.')
+    expect(withoutPromptLabel('Frederik Johannsen: okay', prompt)).toBe('okay')
+    expect(withoutPromptLabel('Owen: yeah, let me check', prompt)).toBe('yeah, let me check')
   })
-  it('also when whisper shuffles the prompt\'s names and drops its little words (#30)', () => {
+  it('also when whisper shuffles the prompt\'s names and drops its little words', () => {
     const p = 'Weekly sync. With Corinna Weber and Jonas Braun of Acme GmbH.'
     expect(withoutPromptLabel('GmbH, Corinna Weber Jonas Braun: Okay.', p)).toBe('Okay.')
     expect(withoutPromptLabel('Jonas Braun, Corinna Weber: sounds good', p)).toBe('sounds good')
@@ -83,13 +83,13 @@ describe('the prompt read back as a speaker label', () => {
   it('leaves speech alone: a colon that follows words of its own, or names nobody gave it', () => {
     expect(withoutPromptLabel('Here is the plan: ship Friday', prompt)).toBe('Here is the plan: ship Friday')
     expect(withoutPromptLabel('Note: the product board is late', prompt)).toBe('Note: the product board is late')
-    expect(withoutPromptLabel('Eric and Christian Mathiesen joined late', prompt)).toBe('Eric and Christian Mathiesen joined late')
-    expect(withoutPromptLabel('Eric and Christian Mathiesen:', prompt)).toBe('Eric and Christian Mathiesen:')
-    expect(withoutPromptLabel('Eric: hi', '')).toBe('Eric: hi')
+    expect(withoutPromptLabel('Owen and Frederik Johannsen joined late', prompt)).toBe('Owen and Frederik Johannsen joined late')
+    expect(withoutPromptLabel('Owen and Frederik Johannsen:', prompt)).toBe('Owen and Frederik Johannsen:')
+    expect(withoutPromptLabel('Owen: hi', '')).toBe('Owen: hi')
   })
 })
 
-describe("whisper's subtitle credits (#138: Russian ones on a quiet track)", () => {
+describe("whisper's subtitle credits (Russian ones on a quiet track)", () => {
   it('are credit lines in any of the usual languages, whoever they name', () => {
     for (const t of [
       'Редактор субтитров А.Семкин Корректор А.Егорова', 'Редактор субтитров М.Лосева Корректор А.Егорова', 'Корректор А.Кулакова',

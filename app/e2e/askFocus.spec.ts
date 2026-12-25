@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -35,7 +36,7 @@ async function keepsFocus(page: Page, prefix: string) {
 // pieces slow enough that a slow machine still sees an answer while it is being written
 async function launch(name: string) {
   const app = await electron.launch({ args: [main], env: {
-    ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_LLM_MS: '300', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), `yogurt-${name}-`)),
+    ...process.env, PANDA_FAKE: '1', PANDA_FAKE_LLM_MS: '300', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), `panda-${name}-`)),
   } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
@@ -46,7 +47,7 @@ test('the note panel keeps focus in the box through a whole answer', async () =>
   const { app, page } = await launch('ask-focus-panel')
   try {
     const meeting = await app.evaluate(() => (globalThis as any).__fake__.bigMeeting(5)) as string
-    await page.evaluate(id => window.yogurt.nav.go(`/note/${id}`), meeting)
+    await page.evaluate(id => window.panda.nav.go(`/note/${id}`), meeting)
     await expect(page.getByTestId('chat-open')).toBeVisible()
     await page.keyboard.press('Meta+j')
     await keepsFocus(page, 'chat')
@@ -66,13 +67,13 @@ test('Back to latest floats 8px above the box in the panel and on the page', asy
   const { app, page } = await launch('ask-latest-gap')
   try {
     const meeting = await app.evaluate(() => (globalThis as any).__fake__.bigMeeting(5)) as string
-    await page.evaluate(id => window.yogurt.nav.go(`/note/${id}`), meeting)
+    await page.evaluate(id => window.panda.nav.go(`/note/${id}`), meeting)
     await expect(page.getByTestId('chat-open')).toBeVisible()
     await page.keyboard.press('Meta+j')
     const input = page.getByTestId('chat-input')
     await input.fill('Hello'); await input.press('Enter')
     await expect(page.getByTestId('chat-turn')).toHaveAttribute('data-status', 'done', { timeout: 15_000 })
-    const view = await page.evaluate(async id => window.yogurt.conversations.get(await window.yogurt.conversations.current([{ kind: 'meeting', id }])), meeting)
+    const view = await page.evaluate(async id => window.panda.conversations.get(await window.panda.conversations.current([{ kind: 'meeting', id }])), meeting)
     await app.evaluate(({ ipcMain }, view) => {
       ipcMain.removeHandler('conversations:get')
       ipcMain.handle('conversations:get', () => ({ ...view, turns: Array.from({ length: 30 }, (_, i) => ({
@@ -100,10 +101,10 @@ test('the composer shortcut sends the oldest queued question and Stop advances t
   const { app, page } = await launch('ask-queue')
   try {
     const meeting = await app.evaluate(() => (globalThis as any).__fake__.bigMeeting(5)) as string
-    await page.evaluate(id => window.yogurt.nav.go(`/note/${id}`), meeting)
+    await page.evaluate(id => window.panda.nav.go(`/note/${id}`), meeting)
     await page.getByTestId('chat-open').click()
     const input = page.getByTestId('chat-input'), turns = page.getByTestId('chat-turn')
-    const mac = await page.evaluate(() => window.yogurt.os === 'darwin')
+    const mac = await page.evaluate(() => window.panda.os === 'darwin')
     const cue = page.getByRole('button', { name: mac ? 'Queued · ⌘↩ to send now' : 'Queued · Ctrl+Enter to send now', exact: true })
     await input.fill('What was decided?')
     await input.press('Enter')

@@ -1,4 +1,5 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { renameNow } from '../heldFile'
 
 /**
  * The meetings whose voices were told apart, in a small file in the profile, each with the grouping it was done with
@@ -19,7 +20,7 @@ export function passedMeetings(file: string) {
       if (done.get(id) === version) return
       done.set(id, version)
       // write-then-rename, so a crash never leaves half a file
-      try { writeFileSync(file + '.tmp', JSON.stringify(Object.fromEntries(done))); renameSync(file + '.tmp', file) } catch (e) { console.warn('voices: could not note that a meeting was told apart', e) }
+      try { writeFileSync(file + '.tmp', JSON.stringify(Object.fromEntries(done))); renameNow(file + '.tmp', file) } catch (e) { console.warn('voices: could not note that a meeting was told apart', e) }
     },
   }
 }

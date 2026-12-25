@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { hookPreferences } from '../src/main/preferences'
 import { beginReminderOnboarding, loadSettings, updateSettings, type Settings } from '../src/main/settings'
 import type { Access, PermissionStatus } from '../src/main/permissions'
@@ -11,13 +11,13 @@ vi.mock('electron', () => ({ app: { getPreferredSystemLanguages: () => ['en-US']
   ipcMain: { handle: (channel: string, fn: Function) => handlers.set(channel, fn) }, BrowserWindow: {}, nativeTheme: {} }))
 const dirs: string[] = []
 afterEach(() => { dirs.splice(0).forEach(dir => rmSync(dir, { recursive: true, force: true })); handlers.clear() })
-const directory = () => { const dir = mkdtempSync(join(tmpdir(), 'yogurt-rollout-')); dirs.push(dir); return dir }
+const directory = () => { const dir = mkdtempSync(join(tmpdir(), 'panda-rollout-')); dirs.push(dir); return dir }
 const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!({}, ...args)
 
 function fixture(existing?: Settings, os?: string) {
   const dir = directory(), file = join(dir, 'settings.json')
   if (existing) updateSettings(file, existing)
-  beginReminderOnboarding(file)
+  beginReminderOnboarding(file, join(dirname(file), 'panda.db'))
   let connected = true, result: Access = 'granted'
   const status: PermissionStatus = { mic: 'unknown', systemAudio: 'unknown', calendar: 'granted', notifications: 'unknown', accessibility: 'unknown' }
   const permissions = {
@@ -36,25 +36,25 @@ function fixture(existing?: Settings, os?: string) {
     mode: () => prefs.read().meetingReminders,
     plan: () => invoke('onboarding:plan'), grant: () => invoke('permissions:request', 'notifications'), done: (answer?: { openAtLogin: boolean }) => invoke('onboarding:done', answer),
     choose: (value: string) => invoke('settings:meeting-reminders', value),
-    reopen: () => { beginReminderOnboarding(file); prefs = hookPreferences(deps) },
+    reopen: () => { beginReminderOnboarding(file, join(dir, 'panda.db')); prefs = hookPreferences(deps) },
   }
 }
 
 it('marks only a profile with neither settings nor a notes database, before other startup writes', () => {
   const file = join(directory(), 'settings.json')
   expect(existsSync(file)).toBe(false)
-  beginReminderOnboarding(file)
+  beginReminderOnboarding(file, join(dirname(file), 'panda.db'))
   expect(loadSettings(file)).toEqual({ reminderOnboarding: 'pending', tellSpeakersApart: true, dictation: { showWords: true } })
   updateSettings(file, { introSeen: true })
-  beginReminderOnboarding(file)
+  beginReminderOnboarding(file, join(dirname(file), 'panda.db'))
   expect(loadSettings(file)).toEqual({ reminderOnboarding: 'pending', tellSpeakersApart: true, dictation: { showWords: true }, introSeen: true })
 })
 
 it.each(['empty', 'malformed', 'notes'] as const)('does not mistake an existing %s profile for a fresh install', existing => {
   const dir = directory(), file = join(dir, 'settings.json')
-  if (existing === 'notes') writeFileSync(join(dir, 'yogurt.db'), 'fixture only')
+  if (existing === 'notes') writeFileSync(join(dir, 'panda.db'), 'fixture only')
   else writeFileSync(file, existing === 'empty' ? '{}' : '{broken')
-  beginReminderOnboarding(file)
+  beginReminderOnboarding(file, join(dirname(file), 'panda.db'))
   expect(loadSettings(file).reminderOnboarding).toBeUndefined()
   // an existing profile keeps "Show what you're saying" as it was: off unless turned on
   expect(loadSettings(file).dictation).toBeUndefined()
@@ -126,12 +126,6 @@ it.each(['off', 'on-call', 'before-calendar'])('an explicit %s choice wins acros
   await f.plan(); await f.grant(); await f.choose(choice)
   f.reopen(); await f.plan(); await f.grant(); await f.done()
   expect(f.mode()).toBe(choice)
-})
-
-it.each([true, false])('the legacy detection choice %s also cancels automatic enrollment', async on => {
-  const f = fixture()
-  await f.plan(); await f.grant(); invoke('settings:detect-meetings', on); await f.done()
-  expect(f.mode()).toBe(on ? 'on-call' : 'off')
 })
 
 it.each(['off', 'on-call', 'before-calendar'])('a %s choice during a pending calendar read always wins', async choice => {

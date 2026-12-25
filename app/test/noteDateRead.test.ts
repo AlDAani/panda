@@ -44,7 +44,7 @@ function setup(day: ReturnType<typeof vi.fn>, onClose = vi.fn()) {
   vi.useFakeTimers()
   vi.setSystemTime(at)
   vi.stubGlobal('requestAnimationFrame', vi.fn())
-  vi.stubGlobal('window', { yogurt: { capabilities: { calendar: true }, calendar: { day, onChange: () => () => {}, onEventsChange: (cb: () => void) => { eventsChanged = cb; return () => {} } } }, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {} })
+  vi.stubGlobal('window', { panda: { capabilities: { calendar: true }, calendar: { day, onChange: () => () => {}, onEventsChange: (cb: () => void) => { eventsChanged = cb; return () => {} } } }, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {} })
   h.details = undefined
   function cardFor(m: Meeting) {
     const cardState = h.values
@@ -341,7 +341,7 @@ it('offers calendar linking on supported systems and keeps the calendar marker o
   expect(find(ready, node => node.props?.className === 'note-date-chip-dot').props.style.backgroundColor).toBe('#438879')
   expect(find(ready, node => node.type === CalendarDays)).toBeUndefined()
   expect(find(header(unlinked), node => node.type === CalendarDays)).toBeDefined()
-  vi.stubGlobal('window', { yogurt: { capabilities: { calendar: false } } })
+  vi.stubGlobal('window', { panda: { capabilities: { calendar: false } } })
   const created = header(unlinked)
   expect(find(created, node => node.type === Clock)?.props['aria-hidden']).toBe('true')
   expect(created.props['aria-label']).toMatch(/^Created /)

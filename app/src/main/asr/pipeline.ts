@@ -73,7 +73,7 @@ export function createPipeline(p: {
   let paused = false
   /**
    * Per track, the start of the first chunk that got no lines (failed, dropped or skipped while paused). The transcript
-   * is not finished there: everything on the track from that point is read again from the saved recording (#156).
+   * is not finished there: everything on the track from that point is read again from the saved recording.
    */
   const gaps: Partial<Record<Track, number>> = {}
   const gap = (track: Track, startMs: number) => { gaps[track] = Math.min(gaps[track] ?? Infinity, startMs) }
@@ -115,7 +115,7 @@ export function createPipeline(p: {
   const midOf = (w: LiveWord) => (w.startMs + w.endMs) / 2
 
   const spell = (t: string) => { try { return p.respell?.(t) ?? t } catch { return t } }
-  // the mic is always the person using Yogurt
+  // the mic is always the person using Panda
   const speakerOf = (l: Line) => { if (l.track === 'me') return 'me'; try { return segmentSpeaker(p.nameOf?.(l.startMs, l.endMs)) } catch { return null } }
   const out = (l: Line, hidden = false): Out => ({ meetingId: p.meetingId, track: l.track, startMs: l.startMs, endMs: l.endMs, text: spell(l.text), speaker: speakerOf(l), ...(hidden ? { hidden: true } : {}) })
   const give = (lines: Line[]) => {

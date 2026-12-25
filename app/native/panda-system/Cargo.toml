@@ -1,0 +1,44 @@
+# panda-system: what panda-mac answers for call detection, on Windows.
+# Same subcommands and JSON as app/native/panda-mac, so detectSignals.ts reads either.
+[package]
+name = "panda-system"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+# pick dependency versions this compiler can build
+resolver = "3"
+license = "MIT"
+publish = false
+
+[dependencies]
+serde_json = "=1.0.140"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "=0.52.0"
+windows = { version = "=0.58.0", features = [
+  "Foundation",
+  "Foundation_Collections",
+  "Media_Control",
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_System_Ole",
+  "Win32_Media_Audio",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Threading",
+  "Win32_UI_Accessibility",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

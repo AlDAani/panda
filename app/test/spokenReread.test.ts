@@ -47,7 +47,7 @@ beforeEach(() => {
   vi.resetAllMocks(); hooks.values = []; hooks.refs = []; spoken = 'en'
   canReread.mockResolvedValue(true); transcribe.mockResolvedValue(true)
   pick.mockImplementation(async (value: Spoken) => { spoken = value; return true })
-  vi.stubGlobal('window', { yogurt: { transcript: { canReread }, settings: { setSpoken: vi.fn().mockResolvedValue(undefined) } } })
+  vi.stubGlobal('window', { panda: { transcript: { canReread }, settings: { setSpoken: vi.fn().mockResolvedValue(undefined) } } })
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -108,7 +108,7 @@ it('never asks after the language setting fails to save', async () => {
   expect(canReread).not.toHaveBeenCalled()
   hooks.state = 0; hooks.ref = 0; hooks.values = ['en']
   const toast = vi.spyOn(toasts, 'add').mockReturnValue('error')
-  vi.mocked(window.yogurt.settings.setSpoken).mockRejectedValue(new Error('Disk full'))
+  vi.mocked(window.panda.settings.setSpoken).mockRejectedValue(new Error('Disk full'))
   const [, save] = useSpoken()
   expect(await save('ja')).toBe(false)
   expect(hooks.values[0]).toBe('en')

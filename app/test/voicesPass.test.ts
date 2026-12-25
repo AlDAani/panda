@@ -22,7 +22,7 @@ afterEach(() => {
   stores.splice(0).forEach((s) => s.close())
   dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
 })
-const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'yogurt-voices-')); dirs.push(d); return d }
+const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'panda-voices-')); dirs.push(d); return d }
 const until = (check: () => void) => vi.waitFor(check, { timeout: 5000, interval: 10 })
 const wait = (ms = 5) => new Promise((r) => setTimeout(r, ms))
 
@@ -30,7 +30,7 @@ const wait = (ms = 5) => new Promise((r) => setTimeout(r, ms))
 const twoVoices: TellApart = async (request) => ({ turns: request.spans.map((s, i) => ({ ...s, voice: i % 2 })), voices: 2 })
 
 function setup(o: { source?: string; tellApart?: TellApart; on?: () => boolean; model?: () => string | undefined; recording?: () => boolean; smallMac?: boolean; summaryWaitMs?: number; speakers?: Array<string | null>; room?: Array<string | null>; passed?: Map<string, number>; audio?: (track: string) => string | null; stopped?: (id: string) => boolean } = {}) {
-  const store = openStore(join(tmp(), 'yogurt.db'))
+  const store = openStore(join(tmp(), 'panda.db'))
   stores.push(store)
   const m = store.createMeeting({ title: 'Sync', startedAt: 1, endedAt: 2, eventId: null, app: null, attendees: [], state: 'stopped', ...(o.source ? { source: o.source } : {}) })
   const speakers = o.speakers ?? [null, null, null, null]
@@ -45,7 +45,7 @@ function setup(o: { source?: string; tellApart?: TellApart; on?: () => boolean; 
   const tellApart: TellApart = (request, signal) => { asked.push(request); return (o.tellApart ?? twoVoices)(request, signal) }
   const voices = hookVoices({
     store, queue, on: o.on ?? (() => true), model: o.model ?? (() => '/models/voices/voice.onnx'),
-    trackFile: (_id, track) => (o.audio ? o.audio(track) : `/meetings/${track}.ogg`), helper: () => '/bin/yogurt-audio', tellApart,
+    trackFile: (_id, track) => (o.audio ? o.audio(track) : `/meetings/${track}.ogg`), helper: () => '/bin/panda-audio', tellApart,
     passed: { version: (id) => passed.get(id), add: (id, version) => { passed.set(id, version) } }, meetings: () => store.meetings({ limit: 50 }).map((x) => x.id), touched: touchedMeetings(store.db),
     changed: (id) => changed.push(id), log: (s) => logs.push(s), summaryWaitMs: o.summaryWaitMs, after: (id) => after.push(id), stopped: o.stopped,
   })
@@ -57,7 +57,7 @@ function setup(o: { source?: string; tellApart?: TellApart; on?: () => boolean; 
 describe('telling the voices of a finished meeting apart', () => {
   // on call audio one voice can sound like two: numbering the lines the call app didn't name put Speaker 1 and Speaker 2
   // beside people it had named. A call that names people is left to its names.
-  // #230: Zoom marked nobody talking all call, but showed who was unmuted. Each voice spoke while one person was
+  // Zoom marked nobody talking all call, but showed who was unmuted. Each voice spoke while one person was
   // unmuted far more than usual, so it takes that name rather than a number.
   it('names a voice after the one person unmuted while it spoke, when the call app marked nobody talking', async () => {
     const halves: TellApart = async () => ({ turns: [{ startMs: 0, endMs: 25_000, voice: 0 }, { startMs: 25_000, endMs: 52_000, voice: 1 }], voices: 2 })
@@ -424,8 +424,8 @@ describe("the credit the voice model's licence asks for, and the code that runs 
 
 describe("where the worker finds sherpa-onnx's libraries", () => {
   it('next to the addon, outside app.asar in a packaged app', () => {
-    const resolve = (id: string) => `/opt/Yogurt/resources/app.asar/node_modules/${id}`
-    expect(nativeDir('linux', 'x64', resolve)).toBe('/opt/Yogurt/resources/app.asar.unpacked/node_modules/sherpa-onnx-linux-x64')
+    const resolve = (id: string) => `/opt/Panda/resources/app.asar/node_modules/${id}`
+    expect(nativeDir('linux', 'x64', resolve)).toBe('/opt/Panda/resources/app.asar.unpacked/node_modules/sherpa-onnx-linux-x64')
     expect(nativeDir('win32', 'x64', resolve)).toMatch(/sherpa-onnx-win-x64$/)
     expect(nativeDir('linux', 'x64', () => { throw new Error('not installed') })).toBeUndefined()
   })
@@ -464,7 +464,7 @@ describe('on a call the voices never number anyone: the call app names people, o
   })
 })
 
-// #328: an uploaded recording is one file with no call behind it (a voice memo of a room), stored on the other side's
+// an uploaded recording is one file with no call behind it (a voice memo of a room), stored on the other side's
 // track. It is told apart with numbers like a room on one microphone, not left alone like a call.
 describe('an uploaded audio file', () => {
   it('gets its voices numbered, though its lines sit on the other side\'s track', async () => {

@@ -1,29 +1,53 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { APP_ICON_ALTERNATES } from '../src/shared/appIcon'
+// @ts-expect-error plain script, no types
+import { WIN_HELPERS } from '../scripts/winHelpers.mjs'
+import { ASSET, WINDOWS_ASSET } from '../src/shared/updateRules'
 
-// Windows checks the file out with CRLF line endings
+// Windows may check the file out with other line endings
 const config = readFileSync(join(__dirname, '../electron-builder.yml'), 'utf8').replaceAll('\r\n', '\n')
+/** what one system's part of the file says */
+const block = (name: string) => config.match(new RegExp(`^${name}:\\n((?:  .*\\n|\\n)*)`, 'm'))?.[1] ?? ''
 
-it('declares the companion Bonjour service alongside its Local Network explanation', () => {
-  expect(config).toContain('NSLocalNetworkUsageDescription:')
-  expect(config).toMatch(/NSBonjourServices:\n      - _yogurt\._tcp\n/)
+it('announces nothing on the local network, and says why it may connect there: an AI server the person typed in', () => {
+  expect(config).not.toMatch(/NSBonjourServices|_tcp/)
+  expect(config).toMatch(/^    NSLocalNetworkUsageDescription: .*AI server.*only if you enter its address/m)
 })
 
-it('registers yogurt:// links for the Mac app and the Linux AppImage', () => {
-  expect(config).toMatch(/^protocols:\n  - name: Yogurt\n    schemes: \[yogurt\]$/m)
+it('a Mac app and a Windows installer are built, each under the name its updater downloads', () => {
+  expect(config).not.toMatch(/^(?:linux|appImage|deb|dmg|appx|portable|squirrelWindows):/m)
+  expect(block('mac')).toContain('artifactName: Panda-mac-${arch}.${ext}')
+  expect(ASSET).toBe('Panda-mac-arm64.zip')
+  const windows = block('win').match(/^  artifactName: (.+)$/m)?.[1]
+  expect(windows).toBe('Panda-windows-${arch}-setup.${ext}')
+  expect(windows!.replace('${arch}', 'x64').replace('${ext}', 'exe')).toBe(WINDOWS_ASSET)
+  expect(block('win')).toMatch(/^  target:\n    - target: nsis\n      arch: \[x64\]$/m)
+  expect(config).toMatch(/^appId: io\.github\.aldaani\.panda$/m)
 })
 
-it('uninstalling on Windows never deletes the profile: it holds every meeting', () => {
-  expect(config).toMatch(/^nsis:\n(?:  .*\n)*  deleteAppDataOnUninstall: false$/m)
+it('the Windows installer is for one person, asks no admin, and uninstalling never deletes the profile: it holds every meeting', () => {
+  for (const line of ['oneClick: false', 'perMachine: false', 'allowElevation: false', 'packElevateHelper: false', 'deleteAppDataOnUninstall: false']) expect(block('nsis')).toMatch(new RegExp(`^  ${line}$`, 'm'))
   expect(config).not.toMatch(/deleteAppDataOnUninstall: true/)
+  // an icon named Panda on a desktop that is being shared gives away what Full stealth hides
+  expect(block('nsis')).toMatch(/^  createDesktopShortcut: false$/m)
 })
 
-it('Windows and Linux builds have fixed file names, like the Mac one', () => {
-  expect(config).toContain('artifactName: Yogurt-mac-${arch}.${ext}')
-  expect(config).toContain('artifactName: Yogurt-windows-${arch}.${ext}')
-  expect(config).toContain('artifactName: Yogurt-linux-${arch}.${ext}')
+it("the Windows package carries its own helpers, which the common list does not name, and what only it needs", () => {
+  const win = block('win')
+  const named = win.match(/from: resources\/bin, to: bin, filter: \[(.+)\]/)?.[1].split(', ')
+  expect(named?.sort()).toEqual([...WIN_HELPERS, '"*.dll"'].sort())
+  for (const line of ['from: resources/dict, to: dict', 'from: resources/app-icons, to: app-icons', 'from: resources/licenses-windows, to: licenses']) expect(win).toContain(line)
+  expect(config.split(/^win:$/m)[0]).not.toMatch(/\.exe|\.dll|licenses-windows/)
+})
+
+it('a Windows build needs no certificate, and with one its libraries are signed too', () => {
+  expect(block('win')).toContain('signExts: [".dll", ".node"]')
+  expect(config).not.toMatch(/azure|certificateFile|publisherName|forceCodeSigning/i)
+})
+
+it('registers panda:// links', () => {
+  expect(config).toMatch(/^protocols:\n  - name: Panda\n    schemes: \[panda\]$/m)
 })
 
 it('ships the compact and titled Mac tray templates at both display scales', () => {
@@ -37,22 +61,8 @@ it('ships the compact and titled Mac tray templates at both display scales', () 
   }
 })
 
-it('ships every app icon choice for the Dock and for windows', () => {
-  const block = (name: string) => config.match(new RegExp(`^${name}:\\n((?:  .*\\n|\\n)*)`, 'm'))?.[1] ?? ''
-  expect(config.split(/^electronFuses:$/m)[0]).toContain('{ from: resources/app-icons, to: app-icons }')
-  expect(block('mac')).toContain('icon: build/AppIcon.icon')
-  expect(existsSync(join(__dirname, '../build/AppIcon.icon/icon.json'))).toBe(true)
-  for (const name of ['dynamic-light', 'dynamic-dark', ...Object.keys(APP_ICON_ALTERNATES)]) {
-    expect(existsSync(join(__dirname, '../resources/app-icons', `${name}.png`))).toBe(true)
-    expect(existsSync(join(__dirname, '../src/renderer/src/assets/app-icons', `${name}.png`))).toBe(true)
-  }
-  expect(block('win')).toContain('icon: build/icon.png')
-  expect(block('linux')).toContain('icon: build/icons')
-})
-
-it("only Windows and Linux carry the colour tray icons (the Mac's package keeps its own files)", () => {
-  const block = (name: string) => config.match(new RegExp(`^${name}:\\n((?:  .*\\n|\\n)*)`, 'm'))?.[1] ?? ''
-  for (const os of ['win', 'linux']) expect(block(os)).toContain('filter: ["tray-color*.png", "tray-recording*.png"]')
+it("only Windows carries the colour icons of its notification area, at the sizes it takes them in", () => {
+  expect(block('win')).toContain('filter: ["tray-color*.png", "tray-recording*.png"]')
   expect(config.split(/^win:$/m)[0]).not.toContain('tray-color')
   for (const state of ['color', 'recording']) for (const theme of ['', '-dark']) for (const [scale, size] of [['', 16], ['@2x', 32]] as const) {
     const png = readFileSync(join(__dirname, '../resources', `tray-${state}${theme}${scale}.png`))
@@ -60,27 +70,39 @@ it("only Windows and Linux carry the colour tray icons (the Mac's package keeps 
   }
 })
 
-it("every system carries the speed check's clip: Windows and Linux time their speech models on it, and a Mac tries Parakeet on it before using it", () => {
-  // in the list every system's package gets (a system's own extra resources are added to it)
-  expect(config.split(/^electronFuses:$/m)[0]).toContain('{ from: resources/speed, to: speed }')
+it('has one icon, in the bundle, in the Windows program and in the pictures its windows take', () => {
+  expect(block('mac')).toMatch(/^  icon: build\/icon\.icns$/m)
+  expect(existsSync(join(__dirname, '../build/icon.icns'))).toBe(true)
+  expect(block('win')).toMatch(/^  icon: build\/icon\.png$/m)
+  const png = readFileSync(join(__dirname, '../build/icon.png'))
+  // electron-builder makes the .ico from it and wants at least 256
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1024, 1024])
+  expect(readdirSync(join(__dirname, '../resources/app-icons')).sort()).toEqual(['dynamic-dark.png', 'dynamic-light.png'])
 })
 
-it('platform packaging runs before signing through the shared afterPack hook', () => {
+it("carries the speed check's clip: Parakeet is tried on it before it is used", () => {
+  expect(config).toContain('{ from: resources/speed, to: speed }')
+})
+
+it('the afterPack hook runs, before signing', () => {
   expect(config).toMatch(/^afterPack: scripts\/after-pack\.cjs$/m)
 })
 
-it("sherpa-onnx's addon and libraries (telling speakers apart) are kept outside app.asar on every system, each with only its own build", () => {
+it('leaves out the packages that carry no licence text and are not needed, and the source llama.cpp was built from', () => {
+  for (const os of ['mac', 'win']) {
+    expect(block(os)).toContain('"!**/node_modules/@reflink/**"')
+    expect(block(os)).toContain('"!**/node_modules/node-llama-cpp/llama/gitRelease.bundle"')
+  }
+})
+
+it("sherpa-onnx's addon and libraries (telling speakers apart) are kept outside app.asar, on each system with only its own build", () => {
   const unpack = config.match(/^asarUnpack:\n((?:  .*\n)*)/m)?.[1] ?? ''
   expect(unpack).toContain('"**/node_modules/sherpa-onnx-node/**"')
   expect(unpack).toContain('"**/node_modules/sherpa-onnx-*/**"')
-  const block = (name: string) => config.match(new RegExp(`^${name}:\\n((?:  .*\\n|\\n)*)`, 'm'))?.[1] ?? ''
-  const dropped = (os: string) => block(os).match(/"!\*\*\/node_modules\/sherpa-onnx-\{([^}]+)\}\*\/\*\*"/)?.[1].split(',') ?? []
-  const keeps = { mac: 'darwin-arm64', win: 'win-x64', linux: 'linux-x64' }
-  for (const [os, own] of Object.entries(keeps)) {
-    expect(dropped(os).length).toBeGreaterThan(0)
+  for (const [os, own] of Object.entries({ mac: 'darwin-arm64', win: 'win-x64' })) {
+    const dropped = block(os).match(/"!\*\*\/node_modules\/sherpa-onnx-\{([^}]+)\}\*\/\*\*"/)?.[1].split(',') ?? []
+    expect(dropped.length).toBeGreaterThan(0)
     // nothing dropped is a prefix of the build this system needs, and the loader package itself (sherpa-onnx-node) stays
-    for (const d of dropped(os)) { expect(own.startsWith(d)).toBe(false); expect('node'.startsWith(d)).toBe(false) }
+    for (const d of dropped) { expect(own.startsWith(d)).toBe(false); expect('node'.startsWith(d)).toBe(false) }
   }
-  // a Windows release signs the addon and its DLLs (Code Integrity blocks unsigned ones, #99)
-  expect(block('win')).toContain('signExts: [".dll", ".node"]')
 })

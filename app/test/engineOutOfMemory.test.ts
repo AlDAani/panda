@@ -22,7 +22,7 @@ const OOM = 'vk::Device::allocateMemory: ErrorOutOfDeviceMemory'
 beforeEach(() => { procs.length = 0; vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {}); vi.spyOn(console, 'info').mockImplementation(() => {}) })
 afterEach(() => { vi.restoreAllMocks() })
 
-describe('the graphics card running out of memory (#165)', () => {
+describe('the graphics card running out of memory', () => {
   it('knows Vulkan and CUDA running out of memory, and nothing else', () => {
     expect(outOfGraphicsMemory(OOM)).toBe(true)
     expect(outOfGraphicsMemory('VK_ERROR_OUT_OF_DEVICE_MEMORY')).toBe(true)
@@ -41,7 +41,7 @@ describe('the graphics card running out of memory (#165)', () => {
   })
 })
 
-describe('the notes engine when the card runs out of memory (#165)', () => {
+describe('the notes engine when the card runs out of memory', () => {
   const load = async (e: InstanceType<typeof UtilityEngine>, layers: number, file = 'C:\\m\\gemma-4-e4b.gguf') => {
     const l = e.load(file, 32768, 8192)
     const p = procs.at(-1)!
@@ -64,7 +64,7 @@ describe('the notes engine when the card runs out of memory (#165)', () => {
     expect(saved).toEqual([{ model: 'gemma-4-e4b.gguf', layers: 21 }])
     // the card stays on: only fewer layers
     const second = await load(e, 21)
-    expect(second.env?.YOGURT_ENGINE_GPU).toBeUndefined()
+    expect(second.env?.PANDA_ENGINE_GPU).toBeUndefined()
     expect(second.last('load').gpuLayers).toBe(21)
   })
 

@@ -72,7 +72,7 @@ export function AskConversation({ id, openMeetingId, pendingDraftKey, initial, l
   const [targetResults, setTargetResults] = useState<{ query: string; items: ContextTarget[] }>()
   // The bare list, kept so the picker opens already filled instead of flashing Loading.
   const bare = useRef<ContextTarget[]>(undefined)
-  const prefetch = () => { if (!bare.current) void window.yogurt.conversations.targets('').then(items => { bare.current = items }).catch(() => {}) }
+  const prefetch = () => { if (!bare.current) void window.panda.conversations.targets('').then(items => { bare.current = items }).catch(() => {}) }
   const [expanded, setExpanded] = useState(false)
   const [scopeExpanded, setScopeExpanded] = useState(false)
   const chips = chat ? attachContext(chat.chips, chat.draftChips) : []
@@ -123,15 +123,15 @@ export function AskConversation({ id, openMeetingId, pendingDraftKey, initial, l
       edited.current = true
       drafts.set(id, pending)
       drafts.delete(pendingDraftKey!)
-      void window.yogurt.conversations.draft(id, pending).then(() => {
+      void window.panda.conversations.draft(id, pending).then(() => {
         if (drafts.get(id) === pending) drafts.delete(id)
       }).catch(() => { if (active) setError(true) })
     }
-    const off = window.yogurt.conversations.onChange(v => { if (v.id === id) { revision++; setReadFailed(false); setChat(v) } })
+    const off = window.panda.conversations.onChange(v => { if (v.id === id) { revision++; setReadFailed(false); setChat(v) } })
     const load = (first = false) => {
       setReadFailed(false)
       const request = ++revision
-      void window.yogurt.conversations.get(id).then(v => {
+      void window.panda.conversations.get(id).then(v => {
         if (!active) return
         if (!v) throw new Error('Conversation not found')
         if (request !== revision) return
@@ -146,8 +146,8 @@ export function AskConversation({ id, openMeetingId, pendingDraftKey, initial, l
         }
       })
     }
-    const offMeetings = window.yogurt.meetings.onChange(() => load())
-    const offFolders = window.yogurt.folders.onChange(() => load())
+    const offMeetings = window.panda.meetings.onChange(() => load())
+    const offFolders = window.panda.folders.onChange(() => load())
     retryRead.current = () => load(true)
     load(true)
     return () => { active = false; off(); offMeetings(); offFolders() }
@@ -156,7 +156,7 @@ export function AskConversation({ id, openMeetingId, pendingDraftKey, initial, l
     let active = true
     if (query === undefined) { setTargetResults(undefined); setSelected(0); setExpanded(false); return }
     // Keep the last completed search visible until the replacement is ready.
-    void window.yogurt.conversations.targets(query).then(items => {
+    void window.panda.conversations.targets(query).then(items => {
       if (!active) return
       if (!query) bare.current = items
       setTargetResults({ query, items }); setSelected(0); setExpanded(false)
@@ -165,7 +165,7 @@ export function AskConversation({ id, openMeetingId, pendingDraftKey, initial, l
   }, [query, !!selector, chat?.chips, chat?.draftChips])
   // about exactly one meeting: main reads it in now, so the first question only reads itself
   const single = chips.length === 1 && chips[0].kind === 'meeting' ? chips[0].id : undefined
-  const warm = () => { if (single && !recordingWait) window.yogurt.conversations.warm(id) }
+  const warm = () => { if (single && !recordingWait) window.panda.conversations.warm(id) }
   useEffect(warm, [id, single, recordingWait])
   useEffect(() => { document.getElementById(`${prefix}-context-${selected}`)?.scrollIntoView({ block: 'nearest' }) }, [selected, targets])
   useLayoutEffect(() => {
@@ -197,7 +197,7 @@ export function AskConversation({ id, openMeetingId, pendingDraftKey, initial, l
   const sendNext = () => {
     if (!next || active?.status !== 'answering') return
     input.current?.focus({ preventScroll: true })
-    window.yogurt.conversations.stop(id, next.id)
+    window.panda.conversations.stop(id, next.id)
   }
   const [announceId, setAnnounceId] = useState<number>()
   useEffect(() => { if (active) setAnnounceId(active.id) }, [active?.id])
@@ -212,7 +212,7 @@ export function AskConversation({ id, openMeetingId, pendingDraftKey, initial, l
     setText(value)
     if (id || pendingDraftKey) drafts.set(id || pendingDraftKey!, value)
     if (!id) return
-    void window.yogurt.conversations.draft(id, value).then(() => { if (drafts.get(id) === value) drafts.delete(id) }).catch(() => setError(true))
+    void window.panda.conversations.draft(id, value).then(() => { if (drafts.get(id) === value) drafts.delete(id) }).catch(() => setError(true))
   }
   const detectMention = (value: string, caret: number) => {
     if (recordingWait) return
@@ -226,7 +226,7 @@ export function AskConversation({ id, openMeetingId, pendingDraftKey, initial, l
   }, [recordingWait])
   const context = async (chips: ContextTarget[]) => {
     setChanging(true); setError(false)
-    try { await window.yogurt.conversations.context(id, chips) }
+    try { await window.panda.conversations.context(id, chips) }
     catch { setError(true); throw new Error('Context was not saved') }
     finally { setChanging(false) }
   }
@@ -242,7 +242,7 @@ export function AskConversation({ id, openMeetingId, pendingDraftKey, initial, l
   const remove = async (targets: ContextTarget[]) => {
     if (busy) return
     setChanging(true); setError(false)
-    try { for (const chip of targets) await window.yogurt.conversations.removeContext(id, chip) }
+    try { for (const chip of targets) await window.panda.conversations.removeContext(id, chip) }
     catch { setError(true) }
     finally { setChanging(false) }
   }
@@ -255,7 +255,7 @@ export function AskConversation({ id, openMeetingId, pendingDraftKey, initial, l
   // Sending from the box (Enter, the send button or a starter) keeps the person in it; the button turns into Stop and starters go. A disabled field would drop focus, so it is read-only while saving.
   const keepTyping = () => { const from = document.activeElement; if (from === document.body || from?.closest('.ask-box, .ask-starters')) input.current?.focus({ preventScroll: true }) }
   const submit = (q: string) => {
-    void window.yogurt.conversations.ask(id, q, panel ? openMeetingId : undefined).then(made => {
+    void window.panda.conversations.ask(id, q, panel ? openMeetingId : undefined).then(made => {
       if (!made) throw new Error('Question was not saved')
       if (typeof made !== 'string') return
       setText(''); drafts.delete(id)
@@ -265,7 +265,7 @@ export function AskConversation({ id, openMeetingId, pendingDraftKey, initial, l
   const regenerate = (turnId: number) => {
     if (busy || loadError || readFailed) return
     setSending(true); setError(false)
-    void window.yogurt.conversations.regenerate(id, turnId).then(result => {
+    void window.panda.conversations.regenerate(id, turnId).then(result => {
       if (!result) throw new Error('Answer was not regenerated')
     }).catch(() => setError(true)).finally(() => setSending(false))
   }
@@ -311,7 +311,7 @@ export function AskConversation({ id, openMeetingId, pendingDraftKey, initial, l
   }
   const fresh = () => {
     if (!chat || changing) return
-    void window.yogurt.conversations.current(attachContext(chat.chips, chat.draftChips), true).then(onSelect).catch(() => setError(true))
+    void window.panda.conversations.current(attachContext(chat.chips, chat.draftChips), true).then(onSelect).catch(() => setError(true))
   }
   const startersHidden = !panel && (!!text || !!selector)
   const suggestions = unsent && !chat?.waitsForTranscript && (landing || panel) && (!panel || !text) && <div data-testid={panel ? 'chat-suggestions' : 'chat-starters'} aria-hidden={startersHidden || undefined} data-instant={!!selector || undefined} inert={startersHidden} className={`ask-starters${panel ? '' : ' ask-home-starters'}`}>
@@ -424,7 +424,7 @@ export function AskConversation({ id, openMeetingId, pendingDraftKey, initial, l
               </Popover.Positioner>
             </Popover.Portal>
           </Popover.Root>
-          {answering ? <ActionTooltip><button type="button" data-testid={`${prefix}-stop`} className="ask-toolbar-button ask-stop" aria-label={chat?.waitsForModel ? t('Cancel question') : t('Stop')} onClick={() => { keepTyping(); window.yogurt.conversations.stop(id) }}><Square size={10} fill="currentColor" /></button></ActionTooltip>
+          {answering ? <ActionTooltip><button type="button" data-testid={`${prefix}-stop`} className="ask-toolbar-button ask-stop" aria-label={chat?.waitsForModel ? t('Cancel question') : t('Stop')} onClick={() => { keepTyping(); window.panda.conversations.stop(id) }}><Square size={10} fill="currentColor" /></button></ActionTooltip>
             : <ActionTooltip><button type="submit" data-testid={`${prefix}-send`} className="ask-toolbar-button ask-send" disabled={busy || !text.trim()} aria-label={t('Ask')}><span className="orb-material" aria-hidden="true" /><ArrowUp size={16} /></button></ActionTooltip>}
         </div>
         </div>
@@ -466,17 +466,17 @@ function Turn({ turn, chat, panel, onSource, onRetry, retryDisabled }: TurnProps
         </Tooltip.Trigger>
         <ActionTooltipPopup label={t('Regenerate')} />
       </Tooltip.Root>
-      {turn.scope && <AnswerScope chips={turn.scope} />}<span role="status" className={failed ? 'text-danger' : 'sr-only'}>{failed ? t("Yogurt couldn't copy.") : copied ? t('Copied') : ''}</span>
+      {turn.scope && <AnswerScope chips={turn.scope} />}<span role="status" className={failed ? 'text-danger' : 'sr-only'}>{failed ? t("Panda couldn't copy.") : copied ? t('Copied') : ''}</span>
     </div>}
     {turn.status === 'stopped' && <p className="text-xs text-muted">{answer ? t('Stopped') : t('Stopped before answering')}</p>}
     {turn.fallback && turn.status === 'done' && <p data-testid="chat-answer-fallback" className="mt-2 text-[12px] text-muted">{turn.fallback}</p>}
-    {turn.status === 'failed' && <InlineError testId="chat-answer-error"><span>{t("Yogurt couldn't answer that.")}{turn.error && <> {turn.error}</>}</span><button type="button" className="workspace-button" disabled={retryDisabled} onClick={onRetry}>{t('Try again')}</button></InlineError>}
+    {turn.status === 'failed' && <InlineError testId="chat-answer-error"><span>{t("Panda couldn't answer that.")}{turn.error && <> {turn.error}</>}</span><button type="button" className="workspace-button" disabled={retryDisabled} onClick={onRetry}>{t('Try again')}</button></InlineError>}
   </>
 }
 
 function WaitingTurn({ chat, classic = false }: { chat: ConversationView; classic?: boolean }) {
-  if (chat.waitsForModel) return <NotesModelWait downloading={percent => <p role="status" className="text-sm text-muted">{t("Your question is waiting for Yogurt's AI to download.")} <span className="whitespace-nowrap">{percent}</span></p>}><p role="status" className="text-sm text-muted">{t('Getting ready to answer. Yogurt is still setting up.')}</p></NotesModelWait>
-  return <p className="chat-progress" role="status">{chat.waitsForMeeting ? t('Yogurt will answer once the meeting ends.') : <><ThinkingDots />{classic ? <ClassicStepText /> : <StepText />}</>}</p>
+  if (chat.waitsForModel) return <NotesModelWait downloading={percent => <p role="status" className="text-sm text-muted">{t("Your question is waiting for Panda's AI to download.")} <span className="whitespace-nowrap">{percent}</span></p>}><p role="status" className="text-sm text-muted">{t('Getting ready to answer. Panda is still setting up.')}</p></NotesModelWait>
+  return <p className="chat-progress" role="status">{chat.waitsForMeeting ? t('Panda will answer once the meeting ends.') : <><ThinkingDots />{classic ? <ClassicStepText /> : <StepText />}</>}</p>
 }
 
 function StepText() {
@@ -495,10 +495,10 @@ function ClassicTurn({ turn, chat, panel, onSource, onRetry, retryDisabled }: Tu
     {answer && <div data-testid={`${prefix}-answer`} dir="auto" data-streaming={live || undefined} className={`note-prose chat-answer${live ? ' stream-caret' : ''}`}><AnswerText md={answer} live={live} sources={turn.sources} onSource={onSource} /></div>}
     {answer && !live && <div className="chat-answer-actions"><button className="text-action chat-copy-action" data-testid="chat-copy-answer" aria-label={copied ? t('Copied') : t('Copy answer')} onClick={() => {
       void navigator.clipboard.writeText(turn.answer).then(() => { setCopied(true); setFailed(false) }).catch(() => setFailed(true))
-    }}><Swap show={copied ? 'done' : 'copy'} options={{ copy: <Copy className="flex-none" size={13} />, done: <Check size={13} /> }} /><SwapText text={copied ? t('Copied') : t('Copy')} /></button>{turn.scope && <AnswerScope chips={turn.scope} />}<span role="status" className={failed ? 'text-danger' : 'sr-only'}>{failed ? t("Yogurt couldn't copy.") : copied ? t('Copied') : ''}</span></div>}
+    }}><Swap show={copied ? 'done' : 'copy'} options={{ copy: <Copy className="flex-none" size={13} />, done: <Check size={13} /> }} /><SwapText text={copied ? t('Copied') : t('Copy')} /></button>{turn.scope && <AnswerScope chips={turn.scope} />}<span role="status" className={failed ? 'text-danger' : 'sr-only'}>{failed ? t("Panda couldn't copy.") : copied ? t('Copied') : ''}</span></div>}
     {turn.status === 'stopped' && <p className="text-xs text-muted">{answer ? t('Stopped') : t('Stopped before answering')}</p>}
     {turn.fallback && turn.status === 'done' && <p data-testid="chat-answer-fallback" className="mt-2 text-[12px] text-muted">{turn.fallback}</p>}
-    {turn.status === 'failed' && <InlineError testId="chat-answer-error"><span>{t("Yogurt couldn't answer that.")}{turn.error && <> {turn.error}</>}</span><button type="button" className="workspace-button" disabled={retryDisabled} onClick={onRetry}>{t('Try again')}</button></InlineError>}
+    {turn.status === 'failed' && <InlineError testId="chat-answer-error"><span>{t("Panda couldn't answer that.")}{turn.error && <> {turn.error}</>}</span><button type="button" className="workspace-button" disabled={retryDisabled} onClick={onRetry}>{t('Try again')}</button></InlineError>}
   </>
 }
 

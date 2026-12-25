@@ -4,10 +4,10 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 // A chosen mic that is unplugged during a recording gives way to the Mac's own. When it is plugged in again the
-// recording goes back to it (#363: it stayed on the Mac's mic, which is off with the lid closed, so the person's side
-// was silence). This runs the recorder's decision (yogurt-audio mic-back: "USING LEFT HERE..." lines in, - for none;
+// recording goes back to it (it stayed on the Mac's mic, which is off with the lid closed, so the person's side
+// was silence). This runs the recorder's decision (panda-audio mic-back: "USING LEFT HERE..." lines in, - for none;
 // the mic to go back to, or -, per line out).
-const bin = join(import.meta.dirname, '../resources/bin/yogurt-audio')
+const bin = join(import.meta.dirname, '../resources/bin/panda-audio')
 const run = existsSync(bin) && process.platform === 'darwin'
 
 function back(lines: string[]): string[] {

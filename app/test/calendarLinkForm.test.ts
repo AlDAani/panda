@@ -38,7 +38,7 @@ const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve()
 function agenda(day=vi.fn().mockResolvedValue({status:'granted',events:[]})) {
  vi.useFakeTimers({now:new Date(2026,11,10,10)})
  const changes=new Set<()=>void>(),eventsChanged=new Set<()=>void>()
- vi.stubGlobal('window',{addEventListener:vi.fn(),removeEventListener:vi.fn(),yogurt:{
+ vi.stubGlobal('window',{addEventListener:vi.fn(),removeEventListener:vi.fn(),panda:{
   settings:{get:async()=>({myName:'Me'})},meetings:{onChange:()=>()=>{}},
   calendar:{day,onChange:(fn:()=>void)=>{changes.add(fn);return()=>changes.delete(fn)},onEventsChange:(fn:()=>void)=>{eventsChanged.add(fn);return()=>eventsChanged.delete(fn)}},
  }})
@@ -94,7 +94,7 @@ it('reads the Agenda every five minutes, while changes and focus can refresh it 
  expect(h.day).toHaveBeenCalledTimes(4)
 })
 it.each(['', 'not a calendar', 'ftp://example.com/calendar.ics', 'javascript:alert(1)'])('does not submit an invalid calendar address %j',async url=>{
- const addLink=vi.fn();vi.stubGlobal('window',{yogurt:{calendar:{addLink}}})
+ const addLink=vi.fn();vi.stubGlobal('window',{panda:{calendar:{addLink}}})
  const h=harness(()=>CalendarLinkForm({only:'other',onConnected:vi.fn()}))
  h.get('calendar-link-input').props.onChange({target:{value:url}});h.run()
  expect(h.get('calendar-link-connect').props.disabled).toBe(true)
@@ -128,25 +128,25 @@ it('labels the address and collapses without discarding a draft on Cancel or Esc
 })
 it('holds dismissal during connection and keeps a failed address for correction',async()=>{
  let finish!:(value:unknown)=>void;const addLink=vi.fn(()=>new Promise(resolve=>{finish=resolve})),cancel=vi.fn(),connected=vi.fn(),busy=vi.fn()
- vi.stubGlobal('window',{yogurt:{calendar:{addLink}}})
+ vi.stubGlobal('window',{panda:{calendar:{addLink}}})
  const h=harness(()=>CalendarLinkForm({only:'other',onConnected:connected,onCancel:cancel,onBusyChange:busy}))
  h.get('calendar-link-input').props.onChange({target:{value:'https://calendar.example/private'}});h.run()
  h.get('calendar-link-form').props.onSubmit({preventDefault(){}});h.run()
  expect(h.type('fieldset').props.disabled).toBe(true);expect(busy).toHaveBeenLastCalledWith(true)
  h.get('calendar-link-form').props.onKeyDown({key:'Escape',preventDefault(){},stopPropagation(){}});expect(cancel).not.toHaveBeenCalled()
  finish({ok:false,error:'not-calendar'});await Promise.resolve();h.run()
- expect(h.get('calendar-link-error').props.children).toContain("isn't a calendar")
+ expect(h.get('calendar-link-error').props.children).toContain("isn’t a calendar")
  expect(h.get('calendar-link-input').props.value).toBe('https://calendar.example/private');expect(busy).toHaveBeenLastCalledWith(false);expect(connected).not.toHaveBeenCalled()
 })
-it('says plainly when a calendar is too big to read, not that it could not be reached (#146)',async()=>{
+it('says plainly when a calendar is too big to read, not that it could not be reached',async()=>{
  let finish:(v:unknown)=>void=()=>{}
- vi.stubGlobal('window',{yogurt:{calendar:{addLink:vi.fn(()=>new Promise(r=>{finish=r}))}}})
+ vi.stubGlobal('window',{panda:{calendar:{addLink:vi.fn(()=>new Promise(r=>{finish=r}))}}})
  const h=harness(()=>CalendarLinkForm({only:'other',onConnected:vi.fn()}))
  h.get('calendar-link-input').props.onChange({target:{value:'https://example.com/cal.ics'}});h.run()
  h.get('calendar-link-form').props.onSubmit({preventDefault(){}});h.run()
  finish({ok:false,error:'too-big'});await Promise.resolve();await Promise.resolve();h.run()
- expect(h.get('calendar-link-error').props.children).toBe('This calendar is too big for Yogurt to read.')
- expect(h.get('calendar-link-error').props.children).not.toContain("couldn't reach")
+ expect(h.get('calendar-link-error').props.children).toBe('This calendar is too big for Panda to read.')
+ expect(h.get('calendar-link-error').props.children).not.toContain("couldn’t reach")
 })
 it('uses the same keyboard dismissal in setup while keeping its existing extra action',()=>{
  const cancel=vi.fn(),h=harness(()=>CalendarLinkForm({variant:'onboarding',extra:'Not now',onConnected:vi.fn(),onCancel:cancel}))
@@ -156,7 +156,7 @@ it('uses the same keyboard dismissal in setup while keeping its existing extra a
 })
 it.each([false,true])('restores Add focus after collapse and retains the mounted form (link platform %s)',async link=>{
  const view={status:'granted',calendars:[{id:'work',name:'Work',source:'Calendar',enabled:true}],hideEventsWithoutCallLink:false}
- vi.stubGlobal('window',{yogurt:{capabilities:{calendarLink:link},calendar:{list:async()=>view}},addEventListener:vi.fn(),removeEventListener:vi.fn()})
+ vi.stubGlobal('window',{panda:{capabilities:{calendarLink:link},calendar:{list:async()=>view}},addEventListener:vi.fn(),removeEventListener:vi.fn()})
  const h=harness(CalendarSettings);await Promise.resolve();h.run()
  h.get('calendar-link-add').props.onClick();h.run();expect(h.get('calendar-link-add').props['aria-expanded']).toBe(true)
  expect(h.type(CalendarLinkForm).props.autoFocus).toBe(true)
@@ -173,7 +173,7 @@ it.each([false,true])('restores Add focus after collapse and retains the mounted
 })
 it.each(['win32', 'linux'])('keeps focus on Meetings when an empty calendar form appears in Settings on %s', async platform => {
  const view = { status: 'notDetermined', calendars: [], hideEventsWithoutCallLink: false }
- vi.stubGlobal('window', { yogurt: { capabilities: capabilities(platform), calendar: { list: async () => view } }, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+ vi.stubGlobal('window', { panda: { capabilities: capabilities(platform), calendar: { list: async () => view } }, addEventListener: vi.fn(), removeEventListener: vi.fn() })
  let connect = false
  const settings = harness(() => CalendarSettings({ connect }))
  await Promise.resolve()
@@ -197,17 +197,17 @@ it.each(['win32', 'linux'])('keeps focus on Meetings when an empty calendar form
  expect(settings.focus).toHaveBeenCalledWith({ preventScroll: true })
 })
 it('translates the shorter instruction, validation and privacy line in all locales',()=>{
- for(const {id} of LOCALES){setLanguage(id);for(const key of ['Copy the private iCal address from your calendar settings.','Enter an https:// or webcal:// calendar address.', 'Yogurt saves the address on this computer.','Add a calendar by link',"Calendars from the Mac's Calendar app appear above automatically."]){expect(t(key).trim()).not.toBe('');if(id!=='en')expect(t(key)).not.toBe(key)}}
+ for(const {id} of LOCALES){setLanguage(id);for(const key of ['Copy the private iCal address from your calendar settings.','Enter an https:// or webcal:// calendar address.', 'Panda saves the address on this computer.','Add a calendar by link',"Calendars from the Mac's Calendar app appear above automatically."]){expect(t(key).trim()).not.toBe('');if(id!=='en')expect(t(key)).not.toBe(key)}}
 })
 
 it.each([false,true])('keeps per-calendar controls without a bulk disconnect (link-only %s)',async link=>{
  const view={status:'granted',calendars:[{id:'link:sample',name:'Team calendar',source:'calendar.example.com',enabled:true,link:true}],hideEventsWithoutCallLink:false}
  const setEnabled=vi.fn(async()=>true),removeLink=vi.fn(async()=>true)
- vi.stubGlobal('window',{yogurt:{capabilities:{calendarLink:link},calendar:{list:async()=>view,setEnabled,removeLink}},addEventListener:vi.fn(),removeEventListener:vi.fn()})
+ vi.stubGlobal('window',{panda:{capabilities:{calendarLink:link},calendar:{list:async()=>view,setEnabled,removeLink}},addEventListener:vi.fn(),removeEventListener:vi.fn()})
  const h=harness(CalendarSettings);await Promise.resolve();h.run()
  expect(h.get('calendar-disconnect')).toBeUndefined();expect(h.get('calendar-disconnect-all')).toBeUndefined()
  expect(h.all().some(e=>e.props.children==='Add a calendar by link')).toBe(true)
- expect(h.all().some(e=>e.props.children==="Calendars from the Mac's Calendar app appear above automatically.")).toBe(!link)
+ expect(h.all().some(e=>e.props.children==="Calendars from the Mac’s Calendar app appear above automatically.")).toBe(!link)
  h.type(Checkbox).props.onChange({target:{checked:false}});await Promise.resolve();h.run()
  expect(setEnabled).toHaveBeenCalledWith('link:sample',false);expect(removeLink).not.toHaveBeenCalled()
  h.get('calendar-link-remove').props.onClick({preventDefault(){}});await Promise.resolve();h.run()
@@ -219,7 +219,7 @@ it('keeps other calendars enabled while one saves and rolls back only the failed
  const view={status:'granted',calendars:['Work','Community'].map((name,i)=>({id:String(i),name,source:'Calendar',enabled:true})),hideEventsWithoutCallLink:false}
  const setEnabled=vi.fn((id:string)=>id==='0'?new Promise<boolean>((_,no)=>{reject=no}):Promise.resolve(true))
  const list=vi.fn(async()=>view)
- vi.stubGlobal('window',{yogurt:{capabilities:{},calendar:{list,setEnabled}},addEventListener:vi.fn(),removeEventListener:vi.fn()})
+ vi.stubGlobal('window',{panda:{capabilities:{},calendar:{list,setEnabled}},addEventListener:vi.fn(),removeEventListener:vi.fn()})
  const h=harness(CalendarSettings);await Promise.resolve();h.run()
  const choices=()=>h.all().filter(e=>e.type===Checkbox)
  choices()[0].props.onChange({target:{checked:false}});h.run()

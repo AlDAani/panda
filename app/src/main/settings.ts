@@ -1,6 +1,6 @@
-import type { AppIcon } from '../shared/appIcon'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { effective } from '../shared/visibility'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { heldFile, heldNow, renameNow, START_TRIES } from './heldFile'
 import { isLocale } from '../shared/i18n'
 import { spokenOf, type Spoken } from '../shared/spoken'
 import { isRecordingIndicator, type RecordingIndicator, type TranscriptionTiming, type SummaryTiming } from '../shared/types'
@@ -28,7 +28,7 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   notesAi?: import('../shared/notesAi').NotesAi & { key?: string }
   /** The optional bigger notes model stays off until explicitly downloaded again. */
   notesUpgradeSkipped?: boolean
-  /** no screen sets this: "whisper" turns Parakeet off and transcribes as before it existed (also YOGURT_ASR=whisper) */
+  /** no screen sets this: "whisper" turns Parakeet off and transcribes as before it existed (also PANDA_ASR=whisper) */
   asr?: string
   /** a meeting was in a language Parakeet doesn't cover: the bigger whisper for this computer is kept (and fetched where it is missing) */
   asrWhisperWanted?: boolean
@@ -36,9 +36,9 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   asrReread?: string[]
   /** meetings read without Cohere while it was still downloading: read again from their recordings once it is in (asr/reread.ts) */
   asrRereadCohere?: string[]
-  /** Windows and Linux: the notes engine found the graphics card with Vulkan, not its default (CUDA) build (#32) */
+  /** Windows and Linux: the notes engine found the graphics card with Vulkan, not its default (CUDA) build */
   notesGpuBackend?: 'vulkan'
-  /** Windows and Linux: the most layers this notes model may put on the graphics card, after it ran out of memory with more (#165); 0: the processor */
+  /** Windows and Linux: the most layers this notes model may put on the graphics card, after it ran out of memory with more; 0: the processor */
   notesGpuLayers?: { model: string; layers: number }
   /** home's Finish setup was put away while these were missing; it comes back only when something else is */
   setupDismissed?: import('./permissions').PermissionKind[]
@@ -55,8 +55,6 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   showRecordingPill?: boolean
   /** the Dock icon; on unless turned off */
   showInDock?: boolean
-  /** The running Mac Dock icon; Dynamic follows the system appearance. */
-  appIcon?: AppIcon
   /** Legacy notification registration fields; current access is read from macOS. */
   notificationsAsked?: boolean
   notificationsAskedFor?: string[]
@@ -78,7 +76,7 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   /** beta (shared/beta.ts): after a meeting the speakers are told apart by voice (voices/); off unless turned on */
   tellSpeakersApart?: boolean
   /** Beta Ask, off unless enabled in Settings. */
-  /** Credit on copied summaries and saved Markdown; on unless turned off. */
+  /** Credit on copied summaries and saved Markdown; off unless turned on. */
   includeRecordingCredit?: boolean
   /** keep audio after its transcript and summary are saved; on unless turned off */
   keepRecordings?: boolean
@@ -91,7 +89,7 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   recordingShortcut?: string
   /** An optional global binding that brings the main window forward; absent means off. */
   openShortcut?: string
-  /** Calendars excluded from Yogurt's agenda and meeting detection. Others stay visible. */
+  /** Calendars excluded from Panda's agenda and meeting detection. Others stay visible. */
   hiddenCalendarIds?: string[]
   /** Hide events without a call link; off unless enabled. */
   hideEventsWithoutCallLink?: boolean
@@ -100,7 +98,7 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   heardAs?: Array<{ from: string; to: string }>
   /** Settings → Dictation: off until turned on; the shortcut as an Electron accelerator (shared/dictation.ts) */
   dictation?: { on?: boolean; shortcut?: string; pasteDeferred?: boolean; playSounds?: boolean; pasteAutomatically?: boolean; restoreClipboard?: boolean; muteOthers?: boolean; showWords?: boolean }
-  /** the language people speak in meetings: English only unless 'multi' or another language's code (shared/spoken.ts) */
+  /** the language people speak in meetings: 'multi' unless one was picked (shared/spoken.ts) */
   spoken?: Spoken
   /** the default for newly written summaries; the meeting's language when left out */
   summaryLanguage?: string
@@ -111,20 +109,18 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   autoExportAsked?: string
   /** each meeting's recording goes to the folder too, next to its Markdown; off unless turned on */
   autoExportAudio?: boolean
-  /** new versions download by themselves; on unless turned off */
-  autoUpdate?: boolean
-  /** when the updater last fetched latest*.yml (ms): checks happen about once a day (updates.ts) */
-  lastUpdateCheck?: number }
+  /** looks for new versions by itself; on unless turned off. Nothing is downloaded without a press (updater.ts) */
+  autoUpdate?: boolean }
 
 /**
  * A missing welcome flag is not a fresh install; a profile with either settings or notes is already in use. A fresh
  * install also starts with dictation's "Show what you're saying" on; people who already use dictation keep their choice.
  */
-export function beginReminderOnboarding(file: string): void {
-  if (!existsSync(file) && !existsSync(join(dirname(file), 'yogurt.db'))) updateSettings(file, { reminderOnboarding: 'pending', tellSpeakersApart: true, dictation: { showWords: true } })
+export function beginReminderOnboarding(file: string, database: string): void {
+  if (!existsSync(file) && !existsSync(database)) updateSettings(file, { reminderOnboarding: 'pending', tellSpeakersApart: true, dictation: { showWords: true } })
 }
 
-/** "English only" unless Multi-language or another language was picked */
+/** Multi-language unless one language was picked */
 export const spokenSetting = (s: Settings): Spoken => spokenOf(s.spoken)
 
 export const transcriptionTimingSetting = (s: Settings): TranscriptionTiming =>
@@ -139,7 +135,7 @@ export const meetingRemindersSetting = (s: Settings): MeetingReminders =>
   s.meetingReminders === 'off' || s.meetingReminders === 'on-call' || s.meetingReminders === 'before-calendar'
     ? s.meetingReminders : s.detectMeetingsAutomatically === false ? 'off' : 'on-call'
 export const detectsMeetings = (s: Settings): boolean => meetingRemindersSetting(s) !== 'off'
-export const includesRecordingCredit = (s: Settings): boolean => s.includeRecordingCredit !== false
+export const includesRecordingCredit = (s: Settings): boolean => s.includeRecordingCredit === true
 /** "Tell speakers apart", in Settings → General: on when stored on. A new profile starts with it on
  * (beginReminderOnboarding); a profile from before it left Beta keeps what it had, off unless turned on. */
 export const tellsSpeakersApart = (s: Settings): boolean => s.tellSpeakersApart === true
@@ -150,11 +146,13 @@ export const keepsRecording = (s: Settings, endedAt: number | null): boolean =>
 
 export const autoUpdateOn = (s: Settings): boolean => s.autoUpdate !== false
 
-/** The Dock icon and the menu bar icon, as the person sees them. A Mac may hide both: opening Yogurt again (Spotlight,
- * Applications) brings its window back. */
+/** The Dock icon and the menu bar icon, as the person sees them. A Mac may hide both: opening Panda again (Spotlight,
+ * Applications) brings its window back. On Windows they are the taskbar button and the notification area icon. */
 export type Visibility = { showInMenuBar: boolean; showInDock: boolean; recordingIndicator: RecordingIndicator }
 export function visibilityOf(s: Settings, os: string = process.platform): Visibility {
-  const showInMenuBar = s.showInMenuBar !== false
+  s = effective(s)
+  // Windows has neither Spotlight nor a second way in: one of the two places stays
+  const showInMenuBar = s.showInMenuBar !== false || (os === 'win32' && s.showInDock === false)
   const choice = isRecordingIndicator(s.recordingIndicator) ? s.recordingIndicator : s.showRecordingPill === false ? 'off' : 'pill'
   return { showInMenuBar, showInDock: s.showInDock !== false, recordingIndicator: choice === 'notch' && os !== 'darwin' ? 'pill' : choice }
 }
@@ -168,21 +166,54 @@ export function migrateVisibility(file: string, s: Settings, os: string): Visibi
   return visible
 }
 
-export function loadSettings(path: string): Settings {
-  try { return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {} } catch { return {} }
+/** What each file last said, for the moments when another program has it open (Windows): without it Panda would show itself as if nothing had been chosen */
+const known = new Map<string, string>()
+/**
+ * While Panda starts, a held file is waited for as long as by keepBroken: the first start on a PC writes the settings and
+ * replaces them at once, which is when a scanner looks at them. Later a moment has to do, for the app stands still meanwhile.
+ */
+let tries: number | undefined
+export const settingsPatient = (on: boolean) => { tries = on ? START_TRIES : undefined }
+/** saved: undefined, there is a file, and what is in it can't be told; use: what to go by then */
+function readSettings(path: string): { saved?: Settings; use: Settings } {
+  try {
+    const text = heldNow(() => readFileSync(path, 'utf8'), undefined, tries), saved: Settings = JSON.parse(text) ?? {}
+    known.set(path, text)
+    return { saved, use: saved }
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { saved: {}, use: {} }
+    return { use: heldFile(e) ? JSON.parse(known.get(path) ?? '{}') : {} }
+  }
 }
+export const loadSettings = (path: string): Settings => readSettings(path).use
+/** Only what the file says now; undefined when that can't be told */
+export const savedSettings = (path: string): Settings | undefined => readSettings(path).saved
+/** keepBroken has read the file, so what it says is known from the first look on */
+export const settingsKnown = (path: string, text: string) => { known.set(path, text) }
 export function saveSettings(path: string, s: Settings) {
   // write-then-rename so a crash mid-save never leaves a half-written file
-  writeFileSync(path + '.tmp', JSON.stringify(s, null, 2))
-  renameSync(path + '.tmp', path)
+  heldNow(() => writeFileSync(path + '.tmp', JSON.stringify(s, null, 2)), undefined, tries)
+  renameNow(path + '.tmp', path, undefined, undefined, tries)
 }
 
-/** Merge a patch into the saved settings; undefined values remove a key. */
+/**
+ * Merge a patch into the saved settings; undefined values remove a key. Over settings that can't be read nothing is
+ * written, or the patch would be all that is left of them: the next start sets them aside (discreet.ts, keepBroken).
+ */
 export function updateSettings(path: string, patch: Partial<Settings>): Settings {
-  const next = { ...loadSettings(path), ...patch }
+  const { saved, use } = readSettings(path), next = { ...use, ...patch }
+  if (saved) saveSettings(path, next)
+  else console.warn('PANDA', 'the settings can not be read, so this is not saved:', Object.keys(patch).join(', '))
+  return next
+}
+/** The same for a choice that Panda acts on at once: not saved, it is an error, or Panda would do one thing while the file and Settings say another. */
+export function chooseSettings(path: string, patch: Partial<Settings>): Settings {
+  const { saved } = readSettings(path)
+  if (!saved) throw new Error(`the settings can not be read, so this is not saved: ${Object.keys(patch).join(', ')}`)
+  const next = { ...saved, ...patch }
   saveSettings(path, next)
   return next
 }
 
-/** The language picked in Settings; the computer's when none (or one Yogurt no longer has) */
+/** The language picked in Settings; the computer's when none (or one Panda no longer has) */
 export const localeOf = (s: Settings, system: string): string => (isLocale(s.language) ? s.language : system)

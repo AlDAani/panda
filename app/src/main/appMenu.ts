@@ -1,11 +1,12 @@
 import { app, BrowserWindow, ipcMain, Menu, type BaseWindow, type MenuItemConstructorOptions } from 'electron'
 import { onLanguage, t } from '../shared/i18n'
+import { say } from '../shared/say'
 import { quitByUser } from './quitByUser'
 
 /**
- * The Mac's menu bar for Yogurt: Electron's own menu, with every label in the interface language
+ * The Mac's menu bar for Panda: Electron's own menu, with every label in the interface language
  * (Electron's are English only). The roles keep what each item does and its shortcut. Quit is the person's own,
- * so an AI app won't start Yogurt again until they open it (#147).
+ * so an AI app won't start Panda again until they open it.
  */
 type PageUndo = (direction: 'undo' | 'redo', window: BaseWindow | undefined) => void
 const undoItems = (os: string, pageUndo?: PageUndo): MenuItemConstructorOptions[] => (['undo', 'redo'] as const).map(role => ({
@@ -13,11 +14,13 @@ const undoItems = (os: string, pageUndo?: PageUndo): MenuItemConstructorOptions[
   ...(pageUndo ? { id: `page-${role}`, accelerator: role === 'undo' ? 'CommandOrControl+Z' : os === 'darwin' ? 'Shift+Command+Z' : 'Ctrl+Y', click: (_item, window) => pageUndo(role, window) } : { role }),
 }))
 
-export function appMenuTemplate(name = app.name, sidebar?: { open: boolean | null; toggle(): void }, reopen?: () => void, os = 'darwin', hide?: () => void, pageUndo?: PageUndo, settings?: () => void): MenuItemConstructorOptions[] {
+export function appMenuTemplate(name = app.name, sidebar?: { open: boolean | null; toggle(): void }, reopen?: () => void, os = 'darwin', hide?: () => void, pageUndo?: PageUndo, settings?: () => void, updates?: () => void): MenuItemConstructorOptions[] {
   if (os !== 'darwin') return pcMenuTemplate(sidebar, os, pageUndo)
   return [
     { label: name, submenu: [
       { role: 'about', label: t('About {app}', { app: name }) },
+      // always there and always called the same: what comes of it is said in the window
+      { id: 'check-updates', label: say('Check for Updates…', 'Проверить обновления…'), click: updates },
       { type: 'separator' },
       { id: 'settings', label: t('Settings…'), accelerator: 'Command+,', click: settings },
       { type: 'separator' },
@@ -31,7 +34,7 @@ export function appMenuTemplate(name = app.name, sidebar?: { open: boolean | nul
     ] },
     { label: t('File'), submenu: [
       // With no visible renderer, these app-local shortcuts only bring the retained window back.
-      ...(reopen ? ['N', 'J'].map(key => ({ id: `reopen-${key}`, label: t('Open Yogurt'), accelerator: `Command+${key}`, visible: false, acceleratorWorksWhenHidden: true, click: reopen })) : []),
+      ...(reopen ? ['N', 'J'].map(key => ({ id: `reopen-${key}`, label: t('Open Panda'), accelerator: `Command+${key}`, visible: false, acceleratorWorksWhenHidden: true, click: reopen })) : []),
       { role: 'close', label: t('Close Window') },
     ] },
     { label: t('Edit'), submenu: [
@@ -74,7 +77,7 @@ function pcMenuTemplate(sidebar: { open: boolean | null; toggle(): void } | unde
   return [
     { label: t('File'), submenu: [
       { role: 'close', label: t('Close Window'), accelerator: 'Ctrl+W' },
-      { id: 'quit', label: t('Quit {app}', { app: 'Yogurt' }), accelerator: 'Ctrl+Q', click: () => quitByUser() },
+      { id: 'quit', label: t('Quit {app}', { app: 'Panda' }), accelerator: 'Ctrl+Q', click: () => quitByUser() },
     ] },
     { label: t('Edit'), submenu: [
       ...undoItems(os, pageUndo),
@@ -108,15 +111,15 @@ function pcMenuTemplate(sidebar: { open: boolean | null; toggle(): void } | unde
 /** Sets the menu, and sets it again when the interface language changes */
 type Hideable = Pick<BrowserWindow, 'isDestroyed' | 'isVisible' | 'hide'>
 /**
- * Command+H. While the recording pill would float over other apps, only Yogurt's windows hide so the pill shows:
- * hiding the whole app hid the pill too, and showing it again un-hid the app, window and all (#315).
+ * Command+H. While the recording pill would float over other apps, only Panda's windows hide so the pill shows:
+ * hiding the whole app hid the pill too, and showing it again un-hid the app, window and all.
  */
-export function hideYogurt<W extends Hideable>(d: { pill(): boolean; windows(): W[]; isPill(w: W): boolean; appHide(): void }) {
+export function hidePanda<W extends Hideable>(d: { pill(): boolean; windows(): W[]; isPill(w: W): boolean; appHide(): void }) {
   if (!d.pill()) return d.appHide()
   for (const w of d.windows()) if (!w.isDestroyed() && w.isVisible() && !d.isPill(w)) w.hide()
 }
 
-export function installAppMenu(mainWindow: () => BrowserWindow | undefined, reopen?: () => void, os = 'darwin', hide?: () => void, settings?: () => void) {
+export function installAppMenu(mainWindow: () => BrowserWindow | undefined, reopen?: () => void, os = 'darwin', hide?: () => void, settings?: () => void, updates?: () => void) {
   let open: boolean | null = null
   let pageUndoActive = false
   const pageUndo: PageUndo = (direction, window) => {
@@ -129,7 +132,7 @@ export function installAppMenu(mainWindow: () => BrowserWindow | undefined, reop
     const window = mainWindow()
     if (open !== null && window && !window.isDestroyed()) window.webContents.send('sidebar:toggle')
   }
-  const set = () => Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(app.name, { open, toggle }, reopen && !mainWindow()?.isVisible() ? reopen : undefined, os, hide, pageUndoActive ? pageUndo : undefined, settings)))
+  const set = () => Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(app.name, { open, toggle }, reopen && !mainWindow()?.isVisible() ? reopen : undefined, os, hide, pageUndoActive ? pageUndo : undefined, settings, updates)))
   ipcMain.on('page-undo:active', (event, value: unknown) => {
     if (event.sender !== mainWindow()?.webContents || typeof value !== 'boolean' || value === pageUndoActive) return
     pageUndoActive = value; set()

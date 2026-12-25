@@ -3,7 +3,10 @@ import { DirectionProvider } from '@base-ui/react/direction-provider'
 import type { ReactNode, RefObject } from 'react'
 import { dirOf, language } from '../../../shared/i18n'
 
-/** Keep the popup's existing focus and presence logic, but paint outside the page's stacking context. */
+/**
+ * Keep the popup's existing focus and presence logic, but paint outside the page's stacking context. Over a dialog it is
+ * on the dialogs' own layer (setup.css, .app-modal): made after its dialog it lies above it, and a later one covers both.
+ */
 export function PopupLayer({ anchor, side = 'bottom', align = 'end', offset = 8, children }: {
   anchor: RefObject<HTMLElement | null>; side?: 'top' | 'bottom'; align?: 'start' | 'end'; offset?: number; children: ReactNode
 }) {
@@ -11,7 +14,7 @@ export function PopupLayer({ anchor, side = 'bottom', align = 'end', offset = 8,
     <Popover.Portal>
       <Popover.Positioner anchor={anchor} side={side} align={align} sideOffset={offset} collisionPadding={12}
         collisionAvoidance={{ fallbackAxisSide: 'none' }}
-        positionMethod="fixed" className={`popup-layer ${anchor.current?.closest('[aria-modal="true"]') ? 'z-[110]' : 'z-[80]'} no-drag data-[anchor-hidden]:invisible`}>
+        positionMethod="fixed" className={`popup-layer ${anchor.current?.closest('[aria-modal="true"]') ? 'z-[101]' : 'z-[80]'} no-drag data-[anchor-hidden]:invisible`}>
         {children}
       </Popover.Positioner>
     </Popover.Portal>

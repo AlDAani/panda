@@ -1,11 +1,12 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { hookRecordingShortcut } from '../src/main/recordingShortcut'
+import { hookOpenShortcut } from '../src/main/openShortcut'
 import { loadSettings, updateSettings } from '../src/main/settings'
-import { systemShortcut } from '../src/shared/dictation'
+import { altGr, DEFAULT_SHORTCUT, firstKeys, sameShortcut, systemShortcut } from '../src/shared/dictation'
 
 // Mocks only: a real global shortcut is never registered here
 const ipc = vi.hoisted(() => ({ handlers: new Map<string, (...args: any[]) => any>(), keys: new Map<string, () => void>(), taken: new Set<string>(), owner: vi.fn(), send: vi.fn() }))
@@ -68,7 +69,7 @@ it('starts a recording when idle and stops it while recording or paused, one tog
   expect(ipc.keys.size).toBe(0)
 })
 
-it.each(['darwin', 'win32'])('refuses dictation, mic and Open Yogurt keys, including aliases, on %s', os => {
+it.each(['darwin', 'win32'])('refuses dictation, mic and Open Panda keys, including aliases, on %s', os => {
   platform = os
   const { call, d, saved } = fixture()
   call('set', 'F9')
@@ -131,9 +132,14 @@ it('marks system and typing shortcuts on Mac and Windows', () => {
   for (const ok of ['CommandOrControl+Shift+R', 'CommandOrControl+Control+R', 'Control+Alt+R', 'F9', 'Shift+F9']) expect(systemShortcut(ok, true)).toBe(false)
   // one modifier: every app's own (⌘C), a typed character (⌥E, ⇧A), the input switch (⌃Space); ⌥⇧ types characters too
   for (const no of ['CommandOrControl+C', 'Alt+E', 'Shift+A', 'Control+Space', 'Alt+Shift+K', 'CommandOrControl+Shift+4', 'CommandOrControl+Control+Q', 'Shift+Command+4', 'Ctrl+Cmd+Q', 'Escape']) expect(systemShortcut(no, true)).toBe(true)
-  for (const ok of ['CommandOrControl+Shift+R', 'CommandOrControl+Alt+Shift+R', 'F9']) expect(systemShortcut(ok, false)).toBe(false)
+  for (const ok of ['CommandOrControl+Shift+R', 'CommandOrControl+Alt+Shift+Space', 'F9']) expect(systemShortcut(ok, false)).toBe(false)
   // Ctrl+Alt is AltGr on many keyboards (it types @ or €); the Windows key's combinations and Alt+F4 are Windows' own
   for (const no of ['CommandOrControl+Alt+Q', 'Super+Shift+S', 'Alt+F4', 'Alt+Tab', 'CommandOrControl+V', 'Alt+Ctrl+Q', 'Win+Shift+S', 'Super+F9']) expect(systemShortcut(no, false)).toBe(true)
+})
+
+it('knows AltGr, which types a character, from Ctrl+Alt with a key that types none', () => {
+  for (const keys of ['CommandOrControl+Alt+E', 'Alt+Ctrl+2', 'Control+Alt+[', "Control+Alt+'", 'CommandOrControl+Alt+Shift+E', 'Shift+Alt+Ctrl+L']) { expect(altGr(keys, false)).toBe(true); expect(altGr(keys, true)).toBe(false); expect(systemShortcut(keys, false)).toBe(true) }
+  for (const keys of ['', 'Fn', 'F9', 'Control+Alt+F10', 'CommandOrControl+Alt+Space', 'CommandOrControl+Shift+E', 'Control+Alt+Shift+F10', 'Alt+Shift+E']) expect(altGr(keys, false)).toBe(false)
 })
 
 it('is not offered on Linux, like dictation', async () => {
@@ -141,4 +147,29 @@ it('is not offered on Linux, like dictation', async () => {
   const { call } = fixture()
   expect(await call('set', 'CommandOrControl+Shift+R')).toEqual({ available: false, shortcut: '', taken: false })
   expect(ipc.keys.size).toBe(0)
+})
+
+it('the keys a new profile starts with work on each computer, and are not dictation’s', () => {
+  expect(firstKeys('darwin')).toEqual({ record: 'Control+Alt+R', open: 'Control+Alt+P' })
+  expect(firstKeys('win32')).toEqual({ record: 'Control+Alt+F10', open: 'Control+Alt+F11' })
+  for (const os of ['darwin', 'win32']) {
+    const mac = os === 'darwin', { record, open } = firstKeys(os)
+    for (const keys of [record, open]) { expect(systemShortcut(keys, mac)).toBe(false); expect(sameShortcut(keys, DEFAULT_SHORTCUT, mac)).toBe(false) }
+    expect(sameShortcut(record, open, mac)).toBe(false)
+  }
+})
+it('off a Mac a saved shortcut that is refused there is said to be taken, not left dead in silence', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'refused-shortcut-')), settingsFile = join(dir, 'settings.json')
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }))
+  writeFileSync(settingsFile, JSON.stringify({ recordingShortcut: 'Control+Alt+R', openShortcut: 'Control+Alt+P' }))
+  const hook = () => {
+    const both = [hookRecordingShortcut({ settingsFile, recording: () => null, start() {}, stop() {} }), hookOpenShortcut({ settingsFile, open() {} })]
+    const taken = ['recording', 'open'].map((name) => ipc.handlers.get(`${name}-shortcut:settings`)!().taken)
+    for (const s of both) s.stop()
+    return taken
+  }
+  platform = 'win32'; expect(hook()).toEqual([true, true])
+  platform = 'darwin'; expect(hook()).toEqual([false, false])
+  // there they are not offered at all, so there is nothing to say
+  platform = 'linux'; expect(hook()).toEqual([false, false])
 })

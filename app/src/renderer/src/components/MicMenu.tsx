@@ -18,7 +18,7 @@ const FELL_BACK_MS = 8000
 /** Both picker shapes keep the saved choice and the same retry action on failure. */
 async function chooseMicrophone(id: string | null, reload: () => Promise<unknown>) {
   try {
-    if (!await window.yogurt.audio.setMic(id)) throw new Error('Microphone unavailable')
+    if (!await window.panda.audio.setMic(id)) throw new Error('Microphone unavailable')
     toasts.close('microphone-save-error')
   } catch {
     retryToast('microphone-save-error', t("Couldn't change the microphone."), 'microphone-save-retry', () => chooseMicrophone(id, reload))
@@ -40,13 +40,13 @@ export function MicMenu({ recording, paused, placement = 'above', compact = fals
   const menu = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const shown = useRef<MicsView | undefined>(undefined)
-  const load = useCallback(() => window.yogurt.audio.mics().then((v) => { shown.current = v; setView(v) }).catch(() => {}), [])
+  const load = useCallback(() => window.panda.audio.mics().then((v) => { shown.current = v; setView(v) }).catch(() => {}), [])
 
   useEffect(() => {
     void load()
     window.addEventListener('focus', load)
     const timer = recording ? setInterval(load, RECORDING_REFRESH_MS) : undefined
-    const off = window.yogurt.audio.onMics(({ fellBack }) => {
+    const off = window.panda.audio.onMics(({ fellBack }) => {
       if (fellBack) setLost(shown.current?.using ?? '')
       void load()
     })
@@ -132,13 +132,13 @@ export function MicrophoneSubmenu({ onClose }: { onClose?: () => void } = {}) {
   const mountTrigger = useCallback((element: HTMLElement | null) => { trigger.current = element }, [])
   useEffect(() => {
     let active = true
-    const load = () => { void window.yogurt.audio.mics().then(value => { if (active) setView(value) }).catch(() => {}) }
+    const load = () => { void window.panda.audio.mics().then(value => { if (active) setView(value) }).catch(() => {}) }
     load()
-    const off = window.yogurt.audio.onMics(load), timer = setInterval(load, OPEN_REFRESH_MS)
+    const off = window.panda.audio.onMics(load), timer = setInterval(load, OPEN_REFRESH_MS)
     return () => { active = false; off(); clearInterval(timer) }
   }, [])
   const choose = async (id: string | null) => {
-    await chooseMicrophone(id, async () => setView(await window.yogurt.audio.mics()))
+    await chooseMicrophone(id, async () => setView(await window.panda.audio.mics()))
   }
   const Root = onClose ? Menu.Root : Menu.SubmenuRoot
   const Trigger = onClose ? Menu.Trigger : Menu.SubmenuTrigger

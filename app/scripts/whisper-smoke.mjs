@@ -7,7 +7,7 @@
 //     --wav a.wav,b.wav [--expect word,word] [--runs 3] [--label name] [--silence] [--unicode-dir] [--threads N]
 //     [--engine parakeet] [--cpu]
 // --engine parakeet: the program is parakeet-server and the model a Parakeet one (the same launcher and request; it has
-// no beam, so both columns are the same reading). --cpu: on the processor alone, as the app runs Parakeet on Windows and Linux.
+// no beam, so both columns are the same reading). --cpu: on the processor alone, as the app runs Parakeet on Windows.
 // --expect: words the first clip must contain. --silence: also send 3 s of silence, which crashed the server with VAD on
 // before native/whisper-server.patch. --unicode-dir: first copy the program's folder, the model and the VAD model under a
 // folder named like a Windows user called José (and a few more scripts), as an installed copy and its models would be.

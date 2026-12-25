@@ -52,8 +52,8 @@ it('reflects native fullscreen state on the document without exposing window con
     ipc.emit('window:fullscreen', {}, true)
     ipc.emit('window:fullscreen', {}, false)
     expect(toggleAttribute.mock.calls).toEqual([['data-fullscreen', true], ['data-fullscreen', false]])
-    expect(expose).toHaveBeenCalledOnce()
-    expect(expose.mock.calls[0][1]).not.toHaveProperty('window')
+    expect(expose.mock.calls.map(([name]) => name)).toEqual(['panda'])
+    for (const [, api] of expose.mock.calls) expect(api).not.toHaveProperty('window')
   } finally {
     vi.unstubAllGlobals()
     vi.doUnmock('electron')

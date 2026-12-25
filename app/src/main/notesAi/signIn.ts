@@ -1,11 +1,11 @@
-import { spawn } from 'node:child_process'
+import { spawn } from '../childProcess'
 import { chmodSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, posix } from 'node:path'
 
 /**
  * "Open Claude Code to sign in": a terminal window running Claude Code (it asks to sign in when it starts) or
- * `codex login`. Yogurt never sees the sign-in. Linux without a terminal it knows gets the command to run instead.
+ * `codex login`. Panda never sees the sign-in. Linux without a terminal it knows gets the command to run instead.
  */
 type Command = { file: string; args: string[]; script?: string; windowsVerbatimArguments?: boolean } | { manual: string }
 
@@ -22,7 +22,7 @@ export function signInCommand(o: { platform: NodeJS.Platform; kind: 'claude' | '
 /** opens it; returns the command to run by hand when there is no terminal to open */
 export function openSignIn(kind: 'claude' | 'codex', file: string): string | undefined {
   const terminal = ['/usr/bin/x-terminal-emulator', '/usr/local/bin/x-terminal-emulator'].find((p) => existsSync(p))
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-sign-in-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-sign-in-'))
   const c = signInCommand({ platform: process.platform, kind, file, dir, terminal, comSpec: process.env.ComSpec })
   if ('manual' in c) return c.manual
   if (c.script) { writeFileSync(c.args.at(-1)!, c.script); chmodSync(c.args.at(-1)!, 0o755) }

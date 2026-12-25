@@ -1,7 +1,8 @@
+import { sayOn } from '../../shared/say'
 import { commandKey, forOs, shortcutKey, shortcutLabel, type OsWords } from '../../shared/platform'
 
 // Use the native platform when the bridge is available.
-const os = (): string => globalThis.window?.yogurt?.os ?? 'darwin'
+const os = (): string => globalThis.window?.panda?.os ?? 'darwin'
 /** Shortcuts are written the Mac's way in the code (⌘K); this shows them as this computer writes them (Ctrl+K off a Mac) */
 export const keys = (mac: string): string => shortcutLabel(mac, os())
 /** ⌘ held on a Mac, Ctrl on Windows and Linux */
@@ -19,3 +20,5 @@ keyboard?.addEventListener?.('layoutchange', readLayout)
 export const pressed = (e: { key: string; code: string }): string => shortcutKey(e, layout)
 /** A sentence in this computer's words: the Mac's, or Windows' and Linux's (the keys stay plain t() literals) */
 export const osWords = (w: OsWords): string => forOs(w, os())
+/** The same for the app's own two languages: [English, Russian] */
+export const osSay = (mac: readonly [string, string], pc: readonly [string, string]): string => sayOn(os(), { mac, pc })

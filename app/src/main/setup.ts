@@ -1,10 +1,12 @@
-import { asrCandidates, parakeetKeepsUp, pick, pickAsr, pickBySpeed, speedKey, type Catalog, type CatalogAsr, type Choice, type Hardware } from '@yogurt/picker'
+import { asrCandidates, parakeetKeepsUp, pick, pickAsr, pickBySpeed, speedKey, type Catalog, type CatalogAsr, type Choice, type Hardware } from '@panda/picker'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, join, posix, win32 } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { ChecksumError, DiskSpaceError, ensureFile, fileNameFor, isVerified, partialDownloadGB, type DownloadDeps } from './downloader'
+import { dropNow, heldNow } from './heldFile'
 import type { SetupState } from '../shared/types'
 import { t } from '../shared/i18n'
+import { say } from '../shared/say'
 import { tooSlow, tooWeak } from './localCheck'
 import type { Spoken } from '../shared/spoken'
 
@@ -13,7 +15,7 @@ export type SpeedResult = { key: string; model: string | null; rtf: Record<strin
   /** times on the processor alone, for models too slow on the graphics */ cpuRtf?: Record<string, number | null>
   /** the model kept up on the processor, not the graphics: whisper stays there */ cpu?: boolean
   /** none keeps up live: meetings are transcribed from the recording after they end */ afterMeeting?: boolean
-  /** the model kept is weak outside English: this better one reads meetings in other languages after they end (#107) */ multi?: { model: string; cpu?: boolean }
+  /** the model kept is weak outside English: this better one reads meetings in other languages after they end */ multi?: { model: string; cpu?: boolean }
   /** Parakeet's time on the processor (null: out of time); not there: not timed yet */ parakeet?: number | null
   /** false: Parakeet keeps up, so the whisper models were not timed (model is the small one that hears languages); they are once a bigger whisper is wanted */ whisperTimed?: boolean }
 /** Windows and Linux: time a speech model on this computer (null: it ran out of time), and keep what was found */
@@ -30,6 +32,8 @@ export type SetupDeps = {
   getCatalog(): Promise<Catalog>
   /** speech and notes models live in folders inside this one */
   modelsDir: string
+  /** whose paths modelsDir is one of; this computer's when left out */
+  os?: string
   download: DownloadDeps
   /** fake mode only: treat every file as having this hash */
   sha256Override?: string
@@ -66,7 +70,7 @@ export type ParakeetDeps = {
 }
 
 /** Where the models ended up, for the parts of the app that use them; llm once the first notes model is in (after ready) */
-export type Installed = { asr: string; /** whisper runs on the processor: it kept up there and not on the graphics */ asrCpu?: true; /** whisper can't keep up live here: meetings are transcribed after they end */ asrAfterMeeting?: true; /** asr is weak outside English: meetings in other languages are read with this one after they end (#107) */ asrMulti?: string; /** asrMulti runs on the processor */ asrMultiCpu?: true; /** smaller speech models already on disk, best first: one takes over when the processor is too slow for asr (#156) */ smallerAsr?: string[]
+export type Installed = { asr: string; /** whisper runs on the processor: it kept up there and not on the graphics */ asrCpu?: true; /** whisper can't keep up live here: meetings are transcribed after they end */ asrAfterMeeting?: true; /** asr is weak outside English: meetings in other languages are read with this one after they end */ asrMulti?: string; /** asrMulti runs on the processor */ asrMultiCpu?: true; /** smaller speech models already on disk, best first: one takes over when the processor is too slow for asr */ smallerAsr?: string[]
   /** Parakeet's model, once it is downloaded, checked and (Windows and Linux) fast enough: it reads the languages it covers, asr the rest */ parakeet?: string
   /** with parakeet: the small whisper that hears which language a track is in (asr itself until a bigger one is there) */ lid?: string
   /** Cohere Transcribe, once downloaded: it reads the languages it is best at (asr/routes.ts) */ cohere?: string
@@ -74,7 +78,7 @@ export type Installed = { asr: string; /** whisper runs on the processor: it kep
 
 /**
  * The speech model for a meeting in this spoken language: English only reads with asr as always; Multi-language with
- * asrMulti where there is one, from the recording after the meeting (#107: base kept up live, but is poor outside English).
+ * asrMulti where there is one, from the recording after the meeting (base kept up live, but is poor outside English).
  */
 export function asrFor(i: Installed, spoken: Spoken): { path: string; cpu: boolean; afterMeeting: boolean } {
   if (spoken !== 'en' && i.asrMulti) return { path: i.asrMulti, cpu: !!i.asrMultiCpu, afterMeeting: true }
@@ -91,7 +95,7 @@ export function friendly(err: unknown): string {
   if (err instanceof DiskSpaceError) return t('The download needs {gb} GB more free space.', { gb: err.needGB })
   if (err instanceof ChecksumError) return t('The downloaded file is damaged.')
   const msg = err instanceof Error ? err.message : String(err)
-  // refused, not dropped: a firewall, proxy, VPN or country block. Trying again never helps (#233)
+  // refused, not dropped: a firewall, proxy, VPN or country block. Trying again never helps
   if (/HTTP (401|403|407)\b/.test(msg)) return t('Your network is blocking the download. Try another Wi-Fi, or turn off your VPN or proxy.')
   if (/fetch failed|ENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|net::ERR|network|socket|HTTP \d|receiving data/i.test(msg)) {
     return t('Download interrupted. Check your connection.')
@@ -178,7 +182,11 @@ export class SetupController {
   }
 
   private removeFiles(path: string) {
-    for (const suffix of ['.ok', '.part', '']) rmSync(path + suffix, { force: true })
+    for (const suffix of ['.ok', '.part', '']) heldNow(() => rmSync(path + suffix, { force: true }))
+  }
+  /** a speech model that is too slow here: whether it can be deleted right now changes nothing for the ones that are used */
+  private dropFiles(path: string) {
+    try { this.removeFiles(path) } catch (err) { console.warn('ASR', 'a model that is not used could not be deleted', err) }
   }
 
   private elsewhere() { return this.deps.notesElsewhere?.() ?? false }
@@ -425,8 +433,21 @@ export class SetupController {
     if (this._state.phase === 'ready' && this.backgroundFailed) this.downloadUpgrade()
   }
 
+  /**
+   * What went wrong, for the person. The Windows installer lets them keep the models on any drive, and one that is not
+   * connected, or has another letter now, fails like any folder that can't be made: trying again helps only once it is back.
+   */
+  private why(err?: unknown): string | undefined {
+    const dir = this.deps.modelsDir, { root } = ((this.deps.os ?? process.platform) === 'win32' ? win32 : posix).parse(dir)
+    if (!root || existsSync(root)) return err === undefined ? undefined : friendly(err)
+    return say(`The folder for the AI models, ${dir}, can’t be reached. Connect that drive and try again.`, `Папка для моделей ИИ недоступна: ${dir}. Подключите этот диск и попробуйте снова.`)
+  }
+
   private async run() {
     this.set({ phase: 'checking', fraction: 0 })
+    // before the time it takes to look at the computer, and before anything is downloaded
+    const away = this.why()
+    if (away) { console.warn('MODELS', 'the drive of the models folder is not there'); return this.set({ phase: 'error', fraction: 0, message: away }) }
     try {
       const [hw, catalog] = await Promise.all([this.deps.getHardware(), this.deps.getCatalog()])
       const llm = pick(hw, catalog.models)
@@ -528,7 +549,7 @@ export class SetupController {
               if (!ok) {
                 console.warn('ASR', speed ? "Parakeet does not keep up live on this computer's processor: whisper is picked as before" : 'Parakeet did not read the test clip on this computer: whisper is picked as before')
                 // too slow here for good (the speed check remembers); a Mac tries again at the next start
-                if (speed) this.removeFiles(model)
+                if (speed) this.dropFiles(model)
               }
             }
           }
@@ -587,7 +608,7 @@ export class SetupController {
       if (this.deps.cohereWanted?.()) this.wantCohere()
     } catch (err) {
       console.error('setup failed', err)
-      this.set({ phase: 'error', fraction: this._state.fraction, message: friendly(err) })
+      this.set({ phase: 'error', fraction: this._state.fraction, message: this.why(err)! })
     }
   }
 
@@ -615,14 +636,14 @@ export class SetupController {
       if (t.gpuOff && !onCpu) { gpuOff = true; ranOnCpu.add(m.id) }
       console.log(`speed check: ${m.id}${onCpu ? ' on the processor' : ''} took ${t.rtf === null ? 'too long' : `${t.rtf.toFixed(2)} x`} the clip's length`)
       return t.rtf
-    // small may lag a little behind live: base and tiny are very weak outside English (#107). With graphics, a model too
+    // small may lag a little behind live: base and tiny are very weak outside English. With graphics, a model too
     // slow there is timed on the processor too (turbo never: 4 to 9 times too slow there); a built-in Radeon can be slower
     // base and tiny (last resort) are weak outside English: a better one that reads recordings after the meeting is kept too
     }, { lagsOk: (m) => m.id.startsWith('whisper-small'), cpuToo: (m) => graphics && !m.gpuOnly && !ranOnCpu.has(m.id) && !corrupt.has(m.id), weak: (m) => !!m.lastResort })
     // the smallest fallback may be one that downloaded corrupted: then the smallest that did not
     const model = r.model && !corrupt.has(r.model.id) ? r.model : [...candidates].reverse().find((c) => paths.has(c.id) && !corrupt.has(c.id)) ?? null
     const multi = model === r.model && r.multi && paths.has(r.multi.model.id) ? r.multi : undefined
-    for (const [id, p] of paths) if (id !== model?.id && id !== multi?.model.id && p !== o.keep) rmSync(p, { force: true })
+    for (const [id, p] of paths) if (id !== model?.id && id !== multi?.model.id && p !== o.keep) dropNow(p)
     return { path: model && paths.get(model.id), multiPath: multi && paths.get(multi.model.id), result: { model: model?.id ?? null, rtf: r.rtf, ...(r.cpuRtf ? { cpuRtf: r.cpuRtf } : {}), ...(gpuOff ? { gpuOff } : {}), ...(r.cpu && model === r.model ? { cpu: true } : {}), ...(r.afterMeeting || model !== r.model ? { afterMeeting: true } : {}), ...(multi ? { multi: { model: multi.model.id, ...(multi.cpu ? { cpu: true } : {}) } } : {}) } }
   }
 
@@ -648,7 +669,7 @@ export class SetupController {
         if (speed) { const saved = speed.load(); if (saved?.key === a.key) speed.save({ ...saved, parakeet: r }) }
         if (!parakeetKeepsUp(r)) {
           console.warn('ASR', speed ? "Parakeet does not keep up live on this computer's processor: whisper keeps reading every language" : 'Parakeet did not read the test clip on this computer: whisper keeps reading every language')
-          if (speed) this.removeFiles(model)
+          if (speed) this.dropFiles(model)
           return
         }
         if (!speed) this.markTested(pk.item)
@@ -692,7 +713,7 @@ export class SetupController {
   }
 
   /**
-   * The first notes model downloads while Yogurt already records: it is tried until it lands (meetings recorded
+   * The first notes model downloads while Panda already records: it is tried until it lands (meetings recorded
    * meanwhile get their notes then), or until another AI is chosen for the notes.
    */
   private fetchNotes(first: Item): Promise<void> {
@@ -730,7 +751,7 @@ export class SetupController {
             const timer = setTimeout(wake, waits[Math.min(i, waits.length - 1)])
             stop.signal.addEventListener('abort', wake)
             this.retryNotes = wake
-            this.set({ ...this._state, notesError: friendly(err), notesDownloading: undefined, notesEtaSec: undefined })
+            this.set({ ...this._state, notesError: this.why(err), notesDownloading: undefined, notesEtaSec: undefined })
           })
         }
       }
@@ -761,7 +782,7 @@ export class SetupController {
     })()
   }
 
-  /** The bigger notes model downloads while Yogurt is already usable. Failing here is not an error screen. */
+  /** The bigger notes model downloads while Panda is already usable. Failing here is not an error screen. */
   private startBackground(item: Item): Promise<void> {
     if (this._state.notesUpgradeSkipped || this.upgradeChange || this.paths?.recommendedLlm) return Promise.resolve()
     if (this.upgradeAbort) return this.upgradeDownload!
@@ -789,7 +810,7 @@ export class SetupController {
       if (abort.signal.aborted) return
       this.backgroundFailed = true
       console.warn('the bigger notes model did not download', err)
-      this.set({ ...this._state, notesUpgradeDownloading: undefined, notesUpgradeEtaSec: undefined, notesUpgradeError: friendly(err) })
+      this.set({ ...this._state, notesUpgradeDownloading: undefined, notesUpgradeEtaSec: undefined, notesUpgradeError: this.why(err) })
     }).finally(() => { this.upgradeAbort = undefined })
     return this.upgradeDownload
   }

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { statfs } from 'node:fs/promises'
+import { dropNow, renameSoon } from './heldFile'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -97,7 +98,7 @@ export async function fetchResumable(url: string, path: string, onProgress: (p: 
   const have = existsSync(part) ? statSync(part).size : 0
   const res = await fetchFn(url, { headers: have ? { Range: `bytes=${have}-` } : {}, signal })
   // asked for bytes past the end: the part is already the whole file
-  if (res.status === 416) { renameSync(part, path); return }
+  if (res.status === 416) { await renameSoon(part, path); return }
   if (!res.ok || !res.body) throw new Error(`Download failed: HTTP ${res.status}`)
   const resumed = res.status === 206 && have > 0
   const start = resumed ? have : 0
@@ -112,7 +113,7 @@ export async function fetchResumable(url: string, path: string, onProgress: (p: 
     onProgress({ fraction: total ? Math.min(1, done / total) : 0, etaSec: total && rate > 0 ? Math.round((total - done) / rate / 1000) : 0 })
   })
   await pipeline(body, createWriteStream(part, { flags: resumed ? 'a' : 'w' }), { signal })
-  renameSync(part, path)
+  await renameSoon(part, path)
 }
 
 /**
@@ -161,7 +162,7 @@ export async function ensureFile(opts: EnsureOpts, deps: DownloadDeps = realDeps
   const path = join(opts.dir, fileName)
   if (isVerified(opts.dir, fileName, opts.sha256)) return path
   // already here without its marker (put there by hand, or a marker lost): checked once, then kept. A blocked
-  // download (HTTP 403 behind a proxy) must not stop setup when the right file is in place (#233)
+  // download (HTTP 403 behind a proxy) must not stop setup when the right file is in place
   if (existsSync(path) && (await deps.hashFile(path)) === opts.sha256) {
     opts.signal?.throwIfAborted()
     writeFileSync(marker(opts.dir, fileName), opts.sha256)
@@ -188,7 +189,7 @@ export async function ensureFile(opts: EnsureOpts, deps: DownloadDeps = realDeps
       writeFileSync(marker(opts.dir, fileName), opts.sha256)
       return path
     }
-    rmSync(path, { force: true })
+    dropNow(path)
   }
   throw new ChecksumError(`Download of ${fileName} was corrupted twice`)
 }

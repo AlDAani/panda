@@ -128,11 +128,32 @@ export function SettingsChoices({ id, value, items, onValueChange, preview, ...p
   </fieldset>
 }
 
-export function SettingsDetailLink({ section, detail, label, description, value }: { section: SettingsSection; detail: SettingsDetail; label: string; description: string; value: string | null | undefined }) {
+/** One of several, each with a line that says what it does. The heading above names it: the element with the id `${id}-label`. */
+export function SettingsRadios({ id, value, items, onValueChange }: {
+  id: string; value: string | undefined; items: { value: string; label: string; description: string }[]; onValueChange(value: string): void
+}) {
+  const name = useId()
+  // search finds the heading, once, and not each choice; focus sent here goes on to the chosen one
+  return <fieldset id={id} data-testid={id} aria-labelledby={`${id}-label`} className="settings-modes" data-settings-skip
+    onFocus={event => { if (event.target === event.currentTarget) event.currentTarget.querySelector<HTMLInputElement>('input:checked')?.focus() }}>
+    {items.map(item => {
+      const own = `${id}-${item.value}`
+      return <label key={item.value} className="settings-row settings-mode">
+        <input type="radio" id={own} data-testid={own} name={name} value={item.value} checked={item.value === value} aria-labelledby={`${own}-name`} aria-describedby={`${own}-text`} onChange={() => onValueChange(item.value)} />
+        <span className="settings-row-copy">
+          <span id={`${own}-name`} className="settings-label">{item.label}</span>
+          <span id={`${own}-text`} className="settings-description">{item.description}</span>
+        </span>
+      </label>
+    })}
+  </fieldset>
+}
+
+export function SettingsDetailLink({ section, detail, label, description, words, value }: { section: SettingsSection; detail: SettingsDetail; label: string; description: string; /** what else it is looked for by */ words?: string; value: string | null | undefined }) {
   const id = `settings-${section}-${detail}`
   const current = value === null ? null : value ?? t('Loading…')
-  return <SettingsDisclosure className="settings-detail-link" aria-label={label} aria-describedby={`${id}-description${current === null ? '' : ` ${id}-value`}`} data-settings-open={detail} data-testid={`settings-open-${detail}`} onClick={() => window.yogurt.nav.go(settingsDetailRoute(section, detail))}>
-    <span className="settings-row-copy"><span className="settings-label block truncate" onMouseEnter={titleOnOverflow}>{label}</span><span id={`${id}-description`} className="settings-description block">{description}</span></span>
+  return <SettingsDisclosure className="settings-detail-link" aria-label={label} aria-describedby={`${id}-description${current === null ? '' : ` ${id}-value`}`} data-settings-open={detail} data-testid={`settings-open-${detail}`} onClick={() => window.panda.nav.go(settingsDetailRoute(section, detail))}>
+    <span className="settings-row-copy"><span className="settings-label block truncate" data-settings-keywords={words} onMouseEnter={titleOnOverflow}>{label}</span><span id={`${id}-description`} className="settings-description block">{description}</span></span>
     {current !== null && <span id={`${id}-value`} className="settings-detail-value" onMouseEnter={titleOnOverflow}><bdi>{current}</bdi></span>}
   </SettingsDisclosure>
 }

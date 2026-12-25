@@ -1,23 +1,24 @@
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { userDataDir } from './paths'
 import { basename, dirname, join } from 'node:path'
-import type { Hardware } from '@yogurt/picker'
+import type { Hardware } from '@panda/picker'
 import { DiskSpaceError, type DownloadDeps } from './downloader'
 import type { Helper } from './calendar'
 import { PERMISSION_KINDS, SETTINGS_URL } from './permissions'
 import type { Reading } from './detectSignals'
 import type { Store } from './store'
+import type { PandaUpdate } from '../shared/updateRules'
 
 let releaseAudioMetadata: (() => void) | undefined, audioMetadataGate: Promise<void> | undefined
 let audioMetadataReleased = false
 /** Deterministic CI ordering for a transcript click before the player's metadata is available. */
 export function waitForFakeAudioMetadata(): Promise<void> | undefined {
-  if (process.env.YOGURT_FAKE_AUDIO_METADATA_GATE !== '1' || audioMetadataReleased) return
+  if (process.env.PANDA_FAKE_AUDIO_METADATA_GATE !== '1' || audioMetadataReleased) return
   return audioMetadataGate ??= new Promise<void>(resolve => { releaseAudioMetadata = resolve })
 }
 
 /** Fake mode: the same Mac every time, so tests don't depend on the one they run on */
-/** a fake Mac; with YOGURT_FAKE_PLATFORM the same machine says it runs Windows or Linux (so their speed check runs) */
+/** a fake Mac; with PANDA_FAKE_PLATFORM the same machine says it runs Windows or Linux (so their speed check runs) */
 export const fakeHardware = async (platform = 'darwin'): Promise<Hardware> => ({
   os: platform as Hardware['os'], arch: 'arm64', cpuModel: 'Apple M2 Max', totalRamGB: 34.4, freeDiskGB: 500, gpu: { kind: 'unified', name: 'Apple M2 Max', vramGB: 0 },
 })
@@ -43,8 +44,8 @@ export const fakeDownloadDeps = (opts: { freeDiskGB?: number; stepMs?: number; n
 
 // ---- calendar and meeting detection (fake mode only) ----
 
-/** Fake mode: Calendar access as YOGURT_FAKE_CALENDAR says (granted unless told notDetermined or denied); asking grants it unless denied */
-let calendar = process.env.YOGURT_FAKE_CALENDAR ?? 'granted'
+/** Fake mode: Calendar access as PANDA_FAKE_CALENDAR says (granted unless told notDetermined or denied); asking grants it unless denied */
+let calendar = process.env.PANDA_FAKE_CALENDAR ?? 'granted'
 /** tests: the calendar's events as given, instead of the usual two (null: the usual) */
 let eventsOverride: unknown[] | null = null
 export const setFakeCalendar = (o: { status?: string; events?: unknown[] | null }) => {
@@ -52,40 +53,40 @@ export const setFakeCalendar = (o: { status?: string; events?: unknown[] | null 
   if (o.events !== undefined) eventsOverride = o.events
 }
 /**
- * Fake mode: microphone, call audio and notifications as YOGURT_FAKE_PERMISSIONS says (granted unless told unknown or denied).
- * Asking turns unknown into granted; denied stays denied. Calendar follows YOGURT_FAKE_CALENDAR.
+ * Fake mode: microphone, call audio and notifications as PANDA_FAKE_PERMISSIONS says (granted unless told unknown or denied).
+ * Asking turns unknown into granted; denied stays denied. Calendar follows PANDA_FAKE_CALENDAR.
  */
-const startAs = (process.env.YOGURT_FAKE_PERMISSIONS ?? 'granted') as FakeAccess
+const startAs = (process.env.PANDA_FAKE_PERMISSIONS ?? 'granted') as FakeAccess
 type FakeAccess = 'granted' | 'denied' | 'unknown' | 'restricted'
-/** YOGURT_FAKE_MIC, YOGURT_FAKE_NOTIFICATIONS and YOGURT_FAKE_AX override one of them (restricted: a managed Mac) */
+/** PANDA_FAKE_MIC, PANDA_FAKE_NOTIFICATIONS and PANDA_FAKE_AX override one of them (restricted: a managed Mac) */
 export const fakeAccess: Record<'mic' | 'systemAudio' | 'notifications' | 'accessibility', FakeAccess> = {
-  mic: (process.env.YOGURT_FAKE_MIC as FakeAccess) ?? startAs, systemAudio: startAs, notifications: (process.env.YOGURT_FAKE_NOTIFICATIONS as FakeAccess) ?? startAs,
-  // YOGURT_FAKE_AX: Accessibility on its own (names from the fake Zoom call need it)
-  accessibility: (process.env.YOGURT_FAKE_AX as FakeAccess) ?? startAs,
+  mic: (process.env.PANDA_FAKE_MIC as FakeAccess) ?? startAs, systemAudio: startAs, notifications: (process.env.PANDA_FAKE_NOTIFICATIONS as FakeAccess) ?? startAs,
+  // PANDA_FAKE_AX: Accessibility on its own (names from the fake Zoom call need it)
+  accessibility: (process.env.PANDA_FAKE_AX as FakeAccess) ?? startAs,
 }
-/** YOGURT_FAKE_PLAYER=1: Music is running, and the Mac hasn't asked about controlling it yet */
-let playerAsked = process.env.YOGURT_FAKE_PLAYER !== '1'
+/** PANDA_FAKE_PLAYER=1: Music is running, and the Mac hasn't asked about controlling it yet */
+let playerAsked = process.env.PANDA_FAKE_PLAYER !== '1'
 /**
- * YOGURT_FAKE_SETTINGS_MS: the person turns a permission on in System Settings this long after Yogurt opens it there
+ * PANDA_FAKE_SETTINGS_MS: the person turns a permission on in System Settings this long after Panda opens it there
  * (fake mode opens nothing). Unset: it stays as it is until a test changes it.
  */
 export function fakeSettingsOpened(url: string) {
-  const ms = process.env.YOGURT_FAKE_SETTINGS_MS, kind = PERMISSION_KINDS.find((k) => SETTINGS_URL[k] === url)
+  const ms = process.env.PANDA_FAKE_SETTINGS_MS, kind = PERMISSION_KINDS.find((k) => SETTINGS_URL[k] === url)
   if (ms === undefined || !kind) return
   setTimeout(() => { if (kind === 'calendar') calendar = 'granted'; else fakeAccess[kind] = 'granted' }, Number(ms))
 }
-/** YOGURT_FAKE_ANSWER=deny: the person says no to the Mac's prompts */
-const answer: FakeAccess = process.env.YOGURT_FAKE_ANSWER === 'deny' ? 'denied' : 'granted'
+/** PANDA_FAKE_ANSWER=deny: the person says no to the Mac's prompts */
+const answer: FakeAccess = process.env.PANDA_FAKE_ANSWER === 'deny' ? 'denied' : 'granted'
 const ask = (k: keyof typeof fakeAccess) => { if (fakeAccess[k] === 'unknown') fakeAccess[k] = answer }
 export const askFakeNotifications = () => { ask('notifications'); return fakeAccess.notifications }
-/** fake mode: every media-pause, media-resume and media-auth the helper was asked for; YOGURT_FAKE_MUSIC=1 has Music playing */
+/** fake mode: every media-pause, media-resume and media-auth the helper was asked for; PANDA_FAKE_MUSIC=1 has Music playing */
 export const mediaCalls: string[][] = []
-/** also on disk, so a test can see what happened while Yogurt quit */
+/** also on disk, so a test can see what happened while Panda quit */
 const logMedia = (args: string[]) => { mediaCalls.push(args); try { appendFileSync(join(userDataDir(), 'fake-media.log'), args.join(' ') + '\n') } catch { /* tests only */ } }
-let musicPlaying = process.env.YOGURT_FAKE_MUSIC === '1'
+let musicPlaying = process.env.PANDA_FAKE_MUSIC === '1'
 const standupAt = Date.now() + 5 * 60_000
 
-/** Fake mode: the Mac's microphones, as yogurt-mac mic-devices lists them; the built-in one is the Mac's input */
+/** Fake mode: the Mac's microphones, as panda-mac mic-devices lists them; the built-in one is the Mac's input */
 export type FakeMic = { uid: string; name: string; default: boolean }
 const FAKE_MICS: FakeMic[] = [
   { uid: 'BuiltInMicrophoneDevice', name: 'MacBook Pro Microphone', default: true },
@@ -133,8 +134,8 @@ export const fakeHelper: Helper = async (args) => {
     case 'media-auth': mediaCalls.push(args); playerAsked = true; return { players: [] }
     case 'mic-auth': ask('mic'); return {}
     case 'audio-auth': ask('systemAudio'); return {}
-    // like the Mac: asking only puts Yogurt in the list unless YOGURT_FAKE_AX_PROMPT=grant; it is turned on in System Settings
-    case 'ax-auth': if (process.env.YOGURT_FAKE_AX_PROMPT === 'grant') ask('accessibility'); return { trusted: fakeAccess.accessibility === 'granted' }
+    // like the Mac: asking only puts Panda in the list unless PANDA_FAKE_AX_PROMPT=grant; it is turned on in System Settings
+    case 'ax-auth': if (process.env.PANDA_FAKE_AX_PROMPT === 'grant') ask('accessibility'); return { trusted: fakeAccess.accessibility === 'granted' }
     case 'media-pause': { logMedia(args); const paused = musicPlaying ? ['com.apple.Music'] : []; musicPlaying = false; return { paused } }
     case 'media-resume': logMedia(args); if (args.includes('com.apple.Music')) musicPlaying = true; return { resumed: args.slice(1) }
     default: return {}
@@ -144,12 +145,12 @@ export const fakeHelper: Helper = async (args) => {
 /** Fake mode: every prompt whisper and the notes model were given, for tests to read (prompts()) */
 export const fakePrompts = { whisper: [] as string[], notes: [] as string[], /** what was read in ahead of a prompt */ preloads: [] as string[], /** the language whisper was told for each chunk ('auto': detect) */ languages: [] as string[], /** who read each chunk: parakeet, or whisper */ engines: [] as string[] }
 
-/** Fake mode: a clock tests can move forward, so "30 seconds without the mic" does not take 30 seconds. YOGURT_FAKE_CALL_GONE_MS shortens the wait before a recording stops by itself when its call ends */
+/** Fake mode: a clock tests can move forward, so "30 seconds without the mic" does not take 30 seconds. PANDA_FAKE_CALL_GONE_MS shortens the wait before a recording stops by itself when its call ends */
 let skew = 0
 export const fakeNow = () => Date.now() + skew
 
 /**
- * The hook the end-to-end tests drive, reachable from the test as globalThis.__fake__. Installed only under YOGURT_FAKE=1.
+ * The hook the end-to-end tests drive, reachable from the test as globalThis.__fake__. Installed only under PANDA_FAKE=1.
  *   signals({ micApps, events })  pretend the Mac said this, then look at it right away
  *   advance(ms)                   move the clock forward
  *   silence(ms | null)            confirmed live quiet time; null restores real audio observation
@@ -170,9 +171,12 @@ export const fakeNow = () => Date.now() + skew
  *   micDevices(list | null)       the Mac's mics are now these ({uid, name, default}; null: the usual three)
  *   chatMeetings()                two finished meetings with transcripts and notes, indexed for chat across meetings (their ids)
  *   messyMeeting()                a finished meeting said the way people talk: um, uh, stutters, an mm-hmm mid-sentence (its id)
+ *   people([id, people])          who was in that meeting, all at once
+ *   update(state | undefined)     an update in this state (a Partial of PandaUpdate); what is pressed is only noted, in main().updateActions, which starts anew
+ *   breakShortcut([which, on])    the shortcut that opens Panda ('open') or records ('record') counts as taken by another app
  *   prompts()                     what whisper and the notes model were given so far
  */
-export function installFakeHooks(h: { silence(ms: number | null): Promise<void>; signals(r: Reading): Promise<void>; advance(ms: number): Promise<void>; widget(): unknown; main(): unknown; go(route: string): void; crashCapture(): void; warn(code: string): void; bigMeeting(n: number): string; manyMeetings(o: number | { n: number; clean?: boolean }): void; calendarChanged(): void; tray(): string[]; trayClick(id: string): void; trayAccelerators(): Record<string, string | undefined>; permissions(): Promise<unknown>; notice(): unknown; noticeClick(): void; chatMeetings(): Promise<string[]>; messyMeeting(): string }) {
+export function installFakeHooks(h: { silence(ms: number | null): Promise<void>; signals(r: Reading): Promise<void>; advance(ms: number): Promise<void>; widget(): unknown; main(): unknown; go(route: string): void; crashCapture(): void; warn(code: string): void; bigMeeting(n: number): string; manyMeetings(o: number | { n: number; clean?: boolean }): void; calendarChanged(): void; tray(): string[]; trayClick(id: string): void; trayAccelerators(): Record<string, string | undefined>; permissions(): Promise<unknown>; notice(): unknown; noticeClick(): void; chatMeetings(): Promise<string[]>; messyMeeting(): string; update(v?: Partial<PandaUpdate>): void; breakShortcut(which: 'open' | 'record', on: boolean): void }) {
   // kept: hooks other modules added before these
   ;(globalThis as Record<string, unknown>).__fake__ = {
     ...((globalThis as Record<string, unknown>).__fake__ as object | undefined),
@@ -200,6 +204,8 @@ export function installFakeHooks(h: { silence(ms: number | null): Promise<void>;
     noticeClick: h.noticeClick,
     chatMeetings: h.chatMeetings,
     messyMeeting: h.messyMeeting,
+    update: h.update,
+    breakShortcut: ([which, on]: ['open' | 'record', boolean]) => h.breakShortcut(which, on),
     calendarEvents: (events: unknown[] | null) => { setFakeCalendar({ events }); h.calendarChanged() },
     calendarStatus: (status: string) => setFakeCalendar({ status }),
     micDevices: (list: FakeMic[] | null) => setFakeMics(list),
@@ -239,7 +245,7 @@ export function manyMeetings(store: Store, n: number, clean = false) {
 
 /**
  * A preview's library (preview.ts): forty finished meetings, each with its short line in the list, and one that ended
- * a minute ago with its summary still to write. Yogurt writes that one as it opens (Summarizing), and Resume
+ * a minute ago with its summary still to write. Panda writes that one as it opens (Summarizing), and Resume
  * recording is offered on it for ten minutes after its end.
  */
 export function previewMeetings(store: Store) {

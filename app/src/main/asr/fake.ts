@@ -44,7 +44,7 @@ let quickWords = 0, rewritten = false
  * it: with a capital and a full stop.
  */
 export async function fakeDictation(samples: Float32Array, quick = false): Promise<string> {
-  const words = 'please send the quarterly report to frigade before thursday and book the design review for next week'.split(' ')
+  const words = 'please send the quarterly report to falcony before thursday and book the design review for next week'.split(' ')
   const spoken = samples.reduce((n, x) => n + (Math.abs(x) > 0.02 ? 1 : 0), 0)
   const text = words.slice(0, Math.max(2, Math.min(words.length, Math.round(spoken / 16000 * 3)))).join(' ')
   if (!quick) return text

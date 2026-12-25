@@ -1,0 +1,267 @@
+# The Windows installer. A Mac can't build it, so GitHub's computer does, and tries it: gh workflow run windows.yml, or a push
+# to the branch windows-build. The installer and what it was built from are kept with the run as panda-windows; nothing is
+# published. A release takes it from there: pnpm release --windows-run <number of the run> (app/scripts/release.mjs).
+# It needs no secret. With a certificate in the secrets WINDOWS_CSC_LINK and WINDOWS_CSC_KEY_PASSWORD the installer is signed.
+name: Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-build]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  # libopus 1.3.1's CMakeLists asks for CMake 3.1; CMake 4 needs this to configure it
+  CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+
+jobs:
+  # release.mjs goes by this name, and by the artifact's (app/scripts/updateWin.mjs)
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      VULKAN_SDK_VERSION: 1.4.341.1
+      VULKAN_SDK_SHA256: bcf2d75aa9556889ab974858666e20b3655b6055a0db704ccb47279ff33b5bfe
+      # the commits the app's own catalog uses
+      WHISPER_URL: https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1
+      PARAKEET_URL: https://huggingface.co/ggml-org/parakeet-GGUF/resolve/35156454d1a39de06863303dd209fd2bed6ee079
+      UNPACKED: app/dist/next.noindex/win-unpacked
+      INSTALLER: app/dist/windows/Panda-windows-x64-setup.exe
+    steps:
+      # tests compare texts, and the build's name goes by whether anything here differs from the commit
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # said once: electron-vite's own files beside the sources would look like changes
+      - run: echo "PANDA_BUILD=$(git rev-parse --short=8 HEAD)" >> "$GITHUB_ENV"
+      - name: Rust build cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/native/*/target
+          key: helpers-windows-${{ hashFiles('app/native/*/Cargo.lock', 'app/native/*/rust-toolchain.toml') }}
+      - name: Vulkan SDK (cached)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/vulkansdk-dl
+          key: vulkansdk-windows-${{ env.VULKAN_SDK_VERSION }}
+      - name: Vulkan SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/vulkansdk-dl" && cd "$RUNNER_TEMP/vulkansdk-dl"
+          v=$VULKAN_SDK_VERSION; f=vulkansdk-windows-X64-$v.exe
+          [ -f "$f" ] || curl -sSfL --retry 3 -o "$f" "https://sdk.lunarg.com/sdk/download/$v/windows/$f"
+          echo "$VULKAN_SDK_SHA256  $f" | sha256sum -c -
+          ./"$f" --root "C:\\VulkanSDK\\$v" --accept-licenses --default-answer --confirm-command install
+          echo "VULKAN_SDK=C:\\VulkanSDK\\$v" >> "$GITHUB_ENV"
+          echo "C:\\VulkanSDK\\$v\\Bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+
+      - name: Helpers
+        timeout-minutes: 90
+        run: node app/scripts/native.mjs
+      - name: Rust tests
+        run: |
+          for crate in panda-audio-win panda-system panda-mcp-relay; do
+            echo "::group::$crate"
+            (cd "app/native/$crate" && cargo test --release --locked)
+            echo "::endgroup::"
+          done
+      - name: The helpers answer
+        timeout-minutes: 10
+        run: |
+          cd app/native
+          node panda-mcp-relay/smoke/smoke.mjs ../resources/bin/panda-mcp.exe
+          node panda-audio-win/smoke/smoke.mjs ../resources/bin/panda-audio.exe basic
+          pwsh -File panda-system/smoke/windows.ps1 ../resources/bin/panda-system.exe
+      - name: Types
+        run: pnpm -r typecheck
+      - name: Unit tests
+        timeout-minutes: 30
+        run: pnpm -r test
+      - name: Code
+        run: pnpm -C app exec electron-vite build
+      - name: Installer
+        id: installer
+        timeout-minutes: 45
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+        run: |
+          # not set is something else than empty
+          [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
+          node app/scripts/build.mjs --pack
+          cd app/dist/windows
+          sha256sum Panda-windows-x64-setup.exe | tee Panda-windows-x64-setup.exe.sha256
+          { echo '### Panda for Windows'; echo '```'; cat Panda-windows-x64-setup.exe.sha256 windows-build.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # kept before it is tried, so there is something to look at when a check below fails; release.mjs takes it only when none did
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: panda-windows
+          path: app/dist/windows
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: The packaged notes engine starts
+        timeout-minutes: 5
+        run: pnpm -C app exec electron scripts/engine-smoke.cjs dist/next.noindex/win-unpacked/resources/app.asar
+      - name: Speech models (cached)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/models
+          key: speech-models-tiny.en-parakeet-v3-q8_0
+      - name: Speech models
+        run: |
+          mkdir -p "$RUNNER_TEMP/models" && cd "$RUNNER_TEMP/models"
+          get() { echo "$2  $1" | sha256sum -c - >/dev/null 2>&1 || curl -sSfL --retry 3 -o "$1" "$3/$1"; echo "$2  $1" | sha256sum -c -; }
+          get ggml-tiny.en.bin 921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f "$WHISPER_URL"
+          get ggml-parakeet-tdt-0.6b-v3-q8_0.bin 4d64e9e96c2792186d072fde0034df0ad670cf680a2f53069052ead827fd600e "$PARAKEET_URL"
+      - name: The packaged helpers work, and transcribe
+        timeout-minutes: 25
+        run: |
+          jfk=app/native/.whisper-build/samples/jfk.wav; vad="$UNPACKED/resources/vad/ggml-silero-v6.2.0.bin"
+          whisper="$UNPACKED/resources/bin/whisper-server.exe"; parakeet="$UNPACKED/resources/bin/parakeet-server.exe"
+          "$whisper" --help > "$RUNNER_TEMP/help.txt" 2>&1 || true
+          grep -i 'loaded CPU backend' "$RUNNER_TEMP/help.txt"
+          node app/scripts/helpers-smoke.mjs --resources "$UNPACKED/resources"
+          # --unicode-dir: from a folder that has the name of someone called José, as an installed copy may be
+          node app/scripts/whisper-smoke.mjs --bin "$whisper" --vad "$vad" --model "$RUNNER_TEMP/models/ggml-tiny.en.bin" \
+            --wav "$jfk,app/e2e/fixtures/meeting-me.wav" --expect country,ask --silence --unicode-dir --runs 1 --label tiny.en
+          # the way the app starts it here: on the processor alone
+          node app/scripts/whisper-smoke.mjs --engine parakeet --cpu --bin "$parakeet" --model "$RUNNER_TEMP/models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin" \
+            --wav "$jfk" --expect country,ask --silence --unicode-dir --runs 1 --label parakeet
+          node app/scripts/speed-check-smoke.mjs --bin "$whisper" --vad "$vad" --model "$RUNNER_TEMP/models/ggml-tiny.en.bin" --store "$RUNNER_TEMP/speech-speed.json" \
+            --parakeet-bin "$parakeet" --parakeet "$RUNNER_TEMP/models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin"
+      - name: Installs without a window, starts, and leaves the meetings behind when it is uninstalled
+        timeout-minutes: 20
+        run: node app/scripts/windows-install-check.mjs "$INSTALLER" "$RUNNER_TEMP/seen/silent"
+      - name: Updates itself, and stays as it was when the installer fails
+        timeout-minutes: 30
+        run: node app/scripts/windows-update-check.mjs "$INSTALLER" "$RUNNER_TEMP/seen/update"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Installs page by page, and over itself
+        timeout-minutes: 30
+        run: |
+          python -m pip install --quiet pywinauto==0.6.9 pillow==11.1.0
+          python app/scripts/windows-installer-check.py "$INSTALLER" "$RUNNER_TEMP/seen/pages"
+      # the cases that hold on every system. Windows are shown: hidden ones pause animation frames here
+      - name: End-to-end tests
+        if: ${{ !cancelled() && steps.installer.outcome == 'success' }}
+        timeout-minutes: 45
+        env:
+          PANDA_BACKGROUND: '0'
+        run: pnpm -C app exec playwright test --grep @everywhere
+      - name: Keep the pictures and the logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: panda-windows-seen
+          path: |
+            ${{ runner.temp }}/seen
+            app/test-results
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # What only a computer with sound can show: that both sides are recorded, and that Panda's own signals play. On a virtual
+  # sound card (VB-CABLE: a speaker whose sound comes back as a microphone), whose driver is not ours: in a job of its own, so
+  # a failure there does not hold the installer back. Look at it before a release.
+  sound:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: Rust build cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/native/*/target
+          key: helpers-windows-sound-${{ hashFiles('app/native/*/Cargo.lock', 'app/native/*/rust-toolchain.toml') }}
+      # the sounds are looked for beside the folder of the program
+      - name: Recorder and system helper
+        shell: bash
+        run: |
+          mkdir -p app/resources/bin
+          for crate in panda-audio-win:panda-audio panda-system:panda-system; do
+            (cd "app/native/${crate%%:*}" && cargo build --release --locked)
+            cp "app/native/${crate%%:*}/target/release/${crate##*:}.exe" app/resources/bin/
+          done
+      - name: Virtual sound card
+        env:
+          # VB-CABLE driver pack 43 (2016), the file sound-ci-helpers installs, checked here by hash
+          VBCABLE_SHA256: 66fd0a4d9f4896ff41632b7e3d53892c085c4561f53e8ae8d0f0bc10eedd1cdd
+        run: |
+          git clone --quiet https://github.com/LABSN/sound-ci-helpers "$env:RUNNER_TEMP/sch"
+          git -C "$env:RUNNER_TEMP/sch" checkout --quiet e9d6ba52163a3283714a68412036ddf33f78d49c
+          $zip = "$env:RUNNER_TEMP/vbcable.zip"
+          Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:VBCABLE_SHA256) { throw 'VB-CABLE download changed' }
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP/vbcable"
+          certutil -addstore TrustedPublisher "$env:RUNNER_TEMP/sch/windows/vbcable.cer"
+          & "$env:RUNNER_TEMP/sch/windows/devcon.exe" install "$env:RUNNER_TEMP/vbcable/vbMmeCable64_win7.inf" VBAudioVACWDM
+          Set-Service AudioEndpointBuilder -StartupType Automatic; Start-Service AudioEndpointBuilder
+          Set-Service Audiosrv -StartupType Automatic; Start-Service Audiosrv
+          Start-Sleep 5
+          Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
+      - name: A microphone turned off in Windows' privacy settings
+        run: node app/native/panda-audio-win/smoke/smoke.mjs app/resources/bin/panda-audio.exe denied
+      - name: Let desktop apps use the microphone
+        run: |
+          $k = 'Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
+          foreach ($p in "HKLM:\$k", "HKCU:\$k", "HKCU:\$k\NonPackaged") {
+            New-Item -Path $p -Force | Out-Null
+            Set-ItemProperty -Path $p -Name Value -Value Allow
+          }
+      - name: Both sides are heard, the computer's sound from another app
+        run: |
+          node app/native/panda-audio-win/smoke/smoke.mjs x tone "$env:RUNNER_TEMP/tone.wav"
+          $p = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "(New-Object Media.SoundPlayer '$env:RUNNER_TEMP/tone.wav').PlaySync()"
+          Start-Sleep 2
+          try { node app/native/panda-audio-win/smoke/smoke.mjs app/resources/bin/panda-audio.exe live } finally { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
+      - name: The same with every app but Panda recorded (PANDA_AUDIO_LOOPBACK=process)
+        env:
+          PANDA_AUDIO_LOOPBACK: process
+        run: |
+          $p = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "(New-Object Media.SoundPlayer '$env:RUNNER_TEMP/tone.wav').PlaySync()"
+          Start-Sleep 2
+          try { node app/native/panda-audio-win/smoke/smoke.mjs app/resources/bin/panda-audio.exe live } finally { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node app/native/panda-audio-win/smoke/smoke.mjs app/resources/bin/panda-audio.exe excluded
+      - name: The protocol, with devices present
+        run: node app/native/panda-audio-win/smoke/smoke.mjs app/resources/bin/panda-audio.exe basic
+      - name: The signals of a recording play
+        run: |
+          foreach ($cue in 'rec-start', 'rec-stop', 'rec-trouble', 'rec-call') {
+            app/resources/bin/panda-system.exe dictation-sound $cue
+            if ($LASTEXITCODE -ne 0) { throw "$cue was not played" }
+          }

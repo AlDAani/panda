@@ -31,6 +31,18 @@ const MAC_APPS: CallApp[] = [
   { id: 'com.microsoft.edgemac', name: 'Edge', browser: true },
   { id: 'org.mozilla.firefox', name: 'Firefox', browser: true },
   { id: 'com.brave.Browser', name: 'Brave', browser: true },
+  { id: 'Band.Desktop', name: 'Band' },
+  { id: 'Mattermost.Desktop', name: 'Mattermost' },
+  { id: 'org.telegram.desktop', name: 'Telegram' },
+  { id: 'com.tdesktop.Telegram', name: 'Telegram' },
+  { id: 'ru.keepcoder.Telegram', name: 'Telegram' },
+  { id: 'org.whispersystems.signal-desktop', name: 'Signal' },
+  { id: 'com.viber.osx', name: 'Viber' },
+  { id: 'com.vk.messages', name: 'VK' },
+  { id: 'ru.yandex.desktop.yandex-browser', name: 'Yandex', browser: true },
+  { id: 'com.operasoftware.Opera', name: 'Opera', browser: true },
+  { id: 'com.vivaldi.Vivaldi', name: 'Vivaldi', browser: true },
+  { id: 'org.chromium.Chromium', name: 'Chromium', browser: true },
 ]
 // Non-child bundle IDs used by known audio helpers; ownership still needs a running app.
 const MAC_HELPERS: Record<string, string> = {
@@ -43,7 +55,7 @@ const MAC_HELPERS: Record<string, string> = {
 }
 const named = (name: string, ids: string[], browser?: boolean): CallApp[] => ids.map((id) => ({ id, name, ...(browser ? { browser } : {}) }))
 /**
- * yogurt-system names an app by its program on Windows (lowercase .exe; Edge WebView2 already resolved to the app that
+ * panda-system names an app by its program on Windows (lowercase .exe; Edge WebView2 already resolved to the app that
  * owns it) and on Linux by its Flatpak or portal id, else its program. Google Meet is a browser call everywhere.
  */
 const APPS_BY_OS: Record<string, CallApp[]> = {
@@ -52,8 +64,12 @@ const APPS_BY_OS: Record<string, CallApp[]> = {
     ...named('Zoom', ['zoom.exe']), ...named('Teams', ['ms-teams.exe', 'teams.exe']),
     ...named('Webex', ['webex.exe', 'ciscocollabhost.exe', 'atmgr.exe', 'webexmta.exe']), ...named('Slack', ['slack.exe']),
     ...named('Discord', ['discord.exe']), ...named('WhatsApp', ['whatsapp.exe', 'whatsapp.root.exe']),
+    ...named('Telegram', ['telegram.exe']), ...named('Signal', ['signal.exe']), ...named('Viber', ['viber.exe']), ...named('VK', ['vk.exe', 'vk мессенджер.exe']),
+    ...named('Mattermost', ['mattermost.exe']), ...named('Band', ['band.exe']), ...named('Telemost', ['yandextelemost.exe']),
     ...named('Chrome', ['chrome.exe'], true), ...named('Edge', ['msedge.exe'], true), ...named('Firefox', ['firefox.exe'], true),
     ...named('Brave', ['brave.exe'], true), ...named('Arc', ['arc.exe'], true), ...named('Opera', ['opera.exe'], true), ...named('Vivaldi', ['vivaldi.exe'], true),
+    // browser.exe is Yandex Browser's program
+    ...named('Yandex', ['browser.exe'], true),
   ],
   linux: [
     ...named('Zoom', ['zoom', 'us.zoom.Zoom']), ...named('Teams', ['teams-for-linux', 'com.github.IsmaelMartinez.teams_for_linux']),
@@ -68,34 +84,37 @@ const HELPERS_BY_OS: Record<string, Record<string, string>> = {
   win32: { 'cpthost.exe': 'zoom.exe', 'zoomwebviewhost.exe': 'zoom.exe' },
   linux: {},
 }
-/** Yogurt's own recorder holds the mic while it records; yogurt-system lists it like any app off a Mac */
-const OWN_BY_OS: Record<string, string[]> = { darwin: [], win32: ['yogurt-audio.exe', 'yogurt.exe'], linux: ['yogurt-audio', 'yogurt', 'Yogurt'] }
+/** Panda's own recorder holds the mic while it records; panda-system lists it like any app off a Mac */
+const OWN_BY_OS: Record<string, string[]> = { darwin: [], win32: ['panda-audio.exe', 'panda.exe'], linux: ['panda-audio', 'panda', 'Panda'] }
 let APPS = MAC_APPS
 let HELPERS = MAC_HELPERS
 let OWN: string[] = []
+let byProgram = false
 /** The call apps of this computer (index.ts, once); a Mac's are the default */
 export function useCallApps(platform: string) {
   APPS = APPS_BY_OS[platform] ?? MAC_APPS
   HELPERS = HELPERS_BY_OS[platform] ?? MAC_HELPERS
   OWN = OWN_BY_OS[platform] ?? []
+  byProgram = platform === 'win32'
 }
-/** Yogurt's own recorder (or Yogurt) on the mic: never a call */
-export const isOwnMicApp = (bundleId: string): boolean => OWN.includes(bundleId)
 const appOf = (bundleId: string) => {
+  // never a call
   if (OWN.includes(bundleId)) return undefined
   const id = Object.entries(HELPERS).find(([helper]) => bundleId === helper || bundleId.startsWith(helper + '.'))?.[1] ?? bundleId
   return APPS.find((a) => id === a.id || id.startsWith(a.id + '.'))
 }
+/** Windows: programs on the mic that no list here knows, for the log: a call app that is missing shows there. */
+export const unknownOnMic = (micApps: readonly MicApp[]): string[] => (byProgram ? micApps.map((m) => m.bundleId).filter((id) => !appOf(id) && !OWN.includes(id)) : [])
 /** Candidate owner to check with NSRunningApplication, never inferred from a process name. */
 export const callAppId = (bundleId: string): string | null => appOf(bundleId)?.id ?? null
 /**
  * Other apps whose running proves a call app's helper is in a call: macOS 26 answers a FaceTime call from its banner,
- * the Phone app runs the call, and the FaceTime app never starts (#380)
+ * the Phone app runs the call, and the FaceTime app never starts
  */
 const ALSO_OWNED_BY: Record<string, string[]> = { 'com.apple.FaceTime': ['com.apple.mobilephone'] }
 /**
  * The apps that run a call app's calls when its sound comes from a shared service (FaceTime's avconferenced): asked
- * about all through a recording of it, since one of them quitting is the hang-up (#380)
+ * about all through a recording of it, since one of them quitting is the hang-up
  */
 export const callRunners = (app: string | null): string[] => (app === 'FaceTime' ? ['com.apple.FaceTime', ...ALSO_OWNED_BY['com.apple.FaceTime']] : [])
 /** Every owner to check with NSRunningApplication: the call app, and the others that run its calls */
@@ -110,16 +129,12 @@ const micApp = (bundleId: string, runningApps: readonly string[] = []) => {
 /** Helpers count only while their owning app is running. Direct app mic holders prove their own presence. */
 export const callAppName = (bundleId: string, runningApps?: readonly string[]): string | null => micApp(bundleId, runningApps)?.name ?? null
 
-/** A call app (a browser too) holds the mic: hide when sharing takes that as a call, with no calendar or card involved */
-export const callOnMic = (r: { micApps: readonly MicApp[]; runningApps?: readonly string[] }): boolean =>
-  r.micApps.some((m) => callAppName(m.bundleId, r.runningApps) !== null)
-
 /**
  * Services the system starts for an app rather than the app itself: from their process the call names reader finds no
- * app and no window. Safari's sound and pages run in WebKit's (#392).
+ * app and no window. Safari's sound and pages run in WebKit's.
  */
 const SHARED_SERVICE = /^com\.apple\.WebKit\./
-/** The processes of a call app on the mic now, its helpers too: with two Zoom meetings open, the one being recorded (#98) */
+/** The processes of a call app on the mic now, its helpers too: with two Zoom meetings open, the one being recorded */
 export const micPids = (micApps: readonly MicApp[], runningApps: readonly string[] | undefined, app: string): number[] =>
   micApps.flatMap((m) => (m.pid !== undefined && !SHARED_SERVICE.test(m.bundleId) && callAppName(m.bundleId, runningApps) === app ? [m.pid] : []))
 
@@ -129,7 +144,7 @@ export const tabTitleApp = (bundleId: string): string | null => {
   return a?.browser ? a.id : null
 }
 
-const WEB_CALL = /\b(meet|teams|zoom)\b/i
+const WEB_CALL = /\b(meet|teams|zoom|webex|jitsi|telemost|ktalk|jazz|dion)\b|телемост|контур[ .]?толк|мтс линк|vk звонки|видеовстреча/i
 
 /** the event this moment belongs to: starts within 10 minutes either way, not over; one with a call link first */
 export function matchEvent(events: CalEvent[], now: number): CalEvent | null {
@@ -138,7 +153,7 @@ export function matchEvent(events: CalEvent[], now: number): CalEvent | null {
   return near[0] ?? null
 }
 
-/** Should Yogurt offer to take notes now? A call app using the mic is the trigger; a meeting on the calendar alone waits for the call. */
+/** Should Panda offer to take notes now? A call app using the mic is the trigger; a meeting on the calendar alone waits for the call. */
 export function decide(s: Signals, now: number, recent: Dismissals): Prompt | null {
   if (s.recording) return null
   const event = matchEvent(s.events, now)

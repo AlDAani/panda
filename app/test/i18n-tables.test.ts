@@ -1,13 +1,17 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { LOCALES, type Entry } from '../src/shared/i18n'
+import { THINKING_WORDS } from '../src/shared/agentAskStep'
+import { BETA_FEATURES } from '../src/shared/beta'
+import { FOLDER_COLORS, FOLDER_ICONS } from '../src/shared/folderAppearance'
 // @ts-expect-error plain JS script
 import { i18nKeys } from '../scripts/i18n-keys.mjs'
 
 const keys: string[] = i18nKeys()
 // Keep the previous search, recording-indicator and microphone tooltip translations alongside their replacements.
-const retainedLabels = ['Meetings with {name}', 'Mute', 'Mute my mic in Yogurt', 'Show Yogurt in the menu bar to hide the pill.', 'Show floating recording pill', 'Unmute', 'Unmute my mic in Yogurt']
+const retainedLabels = ['Meetings with {name}', 'Mute', 'Mute my mic in Panda', 'Show Panda in the menu bar to hide the pill.', 'Show floating recording pill', 'Unmute', 'Unmute my mic in Panda']
 const dir = join(__dirname, '../src/shared/locales')
 const load = (id: string): Record<string, Entry> => JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8'))
 const blanks = (s: string) => [...new Set(s.match(/\{\w+\}/g) ?? [])].sort()
@@ -57,13 +61,13 @@ it('translates summary cancellation and its restart state in every locale', () =
 it('translates the app location choice and removes the old Mac toggle labels', () => {
   for (const { id } of LOCALES) {
     const table = load(id)
-    for (const key of ['Show Yogurt in', 'Menu bar and Dock', 'Menu bar only', 'Dock only', 'Neither', 'To bring Yogurt back, open it from Spotlight or Applications, or use the Open Yogurt shortcut in Keyboard shortcuts. To quit, press ⌘Q in its window.']) {
+    for (const key of ['Show Panda in', 'Menu bar and Dock', 'Menu bar only', 'Dock only', 'Neither', 'To bring Panda back, open it from Spotlight or Applications, or use the Open Panda shortcut in Keyboard shortcuts. To quit, press ⌘Q in its window.']) {
       expect(keys).toContain(key)
       expect(table[key]).toBeTypeOf('string')
       expect(table[key]).not.toBe('')
       if (id !== 'en') expect(table[key]).not.toBe(key)
     }
-    for (const key of ['Show Yogurt in the menu bar', 'Show Yogurt in the Dock']) {
+    for (const key of ['Show Panda in the menu bar', 'Show Panda in the Dock']) {
       expect(keys).not.toContain(key)
       expect(table).not.toHaveProperty(key)
     }
@@ -71,14 +75,14 @@ it('translates the app location choice and removes the old Mac toggle labels', (
 })
 
 it('translates the background indicator and retires the Off hints in every locale', () => {
-  const retired = ['Show Yogurt in the menu bar to turn this off.', 'When off, the Dock icon shows you’re recording.', 'When off, the taskbar icon shows you’re recording.', 'Appears while you record with Yogurt in the background.']
+  const retired = ['Show Panda in the menu bar to turn this off.', 'When off, the Dock icon shows you’re recording.', 'When off, the taskbar icon shows you’re recording.', 'Appears while you record with Panda in the background.']
   for (const key of retired) expect(keys).not.toContain(key)
   for (const { id } of LOCALES) {
     const table = load(id)
     for (const key of retired) expect(table).not.toHaveProperty(key)
-    for (const key of ['Appears only when you’re recording and Yogurt is in the background.', 'The Notch option uses your MacBook’s built-in screen.', 'Yogurt is recording']) {
+    for (const key of ['Appears only when you’re recording and Panda is in the background.', 'The Notch option uses your MacBook’s built-in screen.', 'Panda is recording']) {
       expect(keys).toContain(key)
-      if (id === 'en' && key === 'Yogurt is recording') continue // The existing English label uses the key fallback.
+      if (id === 'en' && key === 'Panda is recording') continue // The existing English label uses the key fallback.
       expect(table[key]).toBeTypeOf('string')
       expect(table[key]).not.toBe('')
       if (id !== 'en') expect(table[key]).not.toBe(key)
@@ -267,8 +271,8 @@ describe.each(LOCALES.filter((l) => l.id !== 'en'))('$english', ({ id }) => {
 })
 
 it('translates recording deletion and retention in every locale', () => {
-  for (const { id } of LOCALES) for (const old of ['Delete recording', 'Delete recording?', "Yogurt couldn't delete the recording.", 'Keep recordings after meetings', 'Turn off to delete audio after the transcript and summary are saved.', 'Only applies to meetings that finish from now on.']) expect(load(id)[old]).toBeUndefined()
-  for (const { id } of LOCALES) for (const key of ["Recording deleted", "Settings", "Delete audio", "Delete audio?", "The audio is deleted for good. Your transcript and notes stay.", "Keep the audio until the transcript is saved.", "Yogurt couldn't delete the audio.", "Keep audio recordings after meetings", "When off, new meetings' audio is deleted once the summary is saved."]) {
+  for (const { id } of LOCALES) for (const old of ['Delete recording', 'Delete recording?', "Panda couldn't delete the recording.", 'Keep recordings after meetings', 'Turn off to delete audio after the transcript and summary are saved.', 'Only applies to meetings that finish from now on.']) expect(load(id)[old]).toBeUndefined()
+  for (const { id } of LOCALES) for (const key of ["Recording deleted", "Settings", "Delete audio", "Delete audio?", "The audio is deleted for good. Your transcript and notes stay.", "Keep the audio until the transcript is saved.", "Panda couldn't delete the audio.", "Keep audio recordings after meetings", "When off, new meetings' audio is deleted once the summary is saved."]) {
     expect(keys).toContain(key)
     expect(load(id)[key]).toBeTypeOf('string')
     if (id !== 'en' && !(id === 'fil' && key === 'Settings')) expect(load(id)[key]).not.toBe(key)
@@ -378,7 +382,7 @@ it('translates both citation destinations in every locale', () => {
 })
 
 it('translates each active Ask wording in every locale', () => {
-  for (const { id } of LOCALES) for (const key of ['Thinking…', 'Loading the model…', 'Writing the answer…', 'Stirring…', 'Swirling…', 'Culturing…', 'Churning…', 'Whisking…', 'Folding in…', 'Blending…', 'Straining…', 'Thickening…', 'Setting…', 'Chilling…', 'Spooning…', 'Layering…', 'Topping…', 'Smoothing…', 'Fermenting…', 'Summaries were shortened to fit.', 'There were no meetings from {from} to {to}.', 'These meetings do not have summaries yet.', 'There are too many meetings in this period. Try a shorter period.']) {
+  for (const { id } of LOCALES) for (const key of ['Thinking…', 'Loading the model…', 'Writing the answer…', 'Stirring…', 'Swirling…', 'Churning…', 'Whisking…', 'Folding in…', 'Blending…', 'Thickening…', 'Setting…', 'Chilling…', 'Layering…', 'Topping…', 'Smoothing…', 'Summaries were shortened to fit.', 'There were no meetings from {from} to {to}.', 'These meetings do not have summaries yet.', 'There are too many meetings in this period. Try a shorter period.']) {
     expect(keys).toContain(key)
     expect(load(id)[key]).toBeTypeOf('string')
     expect(load(id)[key]).not.toBe('')
@@ -387,13 +391,13 @@ it('translates each active Ask wording in every locale', () => {
 })
 
 it('removes the retired Ask waiting words from every locale', () => {
-  for (const { id } of LOCALES) for (const key of ['Considering…', 'Working through it…']) expect(load(id)[key]).toBeUndefined()
+  for (const { id } of LOCALES) for (const key of ['Considering…', 'Working through it…', 'Culturing…', 'Straining…', 'Spooning…', 'Fermenting…']) expect(load(id)[key]).toBeUndefined()
 })
 
 it('translates both spoken-language confirmation states in every locale', () => {
   for (const key of ['Transcribe again in {language}?', 'Transcribe again with Auto?',
-    'Yogurt can listen to this recording again using the new language setting.',
-    'Yogurt will transcribe this recording again after you stop. New words use the new language now.']) {
+    'Panda can listen to this recording again using the new language setting.',
+    'Panda will transcribe this recording again after you stop. New words use the new language now.']) {
     expect(keys).toContain(key)
     for (const { id } of LOCALES) {
       expect(load(id)[key]).toBeTypeOf('string')
@@ -406,9 +410,9 @@ it('translates both spoken-language confirmation states in every locale', () => 
 
 it('keeps numeric Trash toast counts attached to their nouns in every locale', () => {
   for (const { id } of LOCALES) {
-    for (const key of ['{count} meetings moved to Trash', '{count} meetings moved to Trash.', '{live} links are still live.']) {
+    for (const key of ['{count} meetings moved to Trash', '{count} meetings moved to Trash.']) {
       for (const text of forms(load(id)[key])) {
-        if (/\{(?:count|live)\}/.test(text)) expect(text, `${id}: ${text}`).toMatch(/\{(?:count|live)\}(?:\u00a0|\u2060|টি\u00a0)/)
+        if (text.includes('{count}')) expect(text, `${id}: ${text}`).toMatch(/\{count\}(?:\u00a0|\u2060|টি\u00a0)/)
       }
     }
   }
@@ -441,6 +445,43 @@ it('translates the reason a meeting waits for a dictation in every locale', () =
     expect(value).not.toBe('')
     if (id !== 'en') expect(value).not.toBe(key)
     // not the wording of another wait
-    for (const other of ['Waiting', 'Waiting for recording to stop', 'Waiting for the speech model', 'Waiting for the summary…']) expect(value).not.toBe(load(id)[other])
+    for (const other of ['Waiting', 'Waiting for recording to stop', 'Waiting for the speech model']) expect(value).not.toBe(load(id)[other])
   }
+})
+
+// scripts/i18n-keys.mjs finds a text where it is written. One that reaches t() through a variable is only found when it
+// is marked there with msg(), and the tables would lose it at the next prune.
+it('every text that reaches t() through a variable is marked where it is written', () => {
+  const src = join(__dirname, '../src')
+  const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && !f.endsWith('.d.ts'))
+  const computed: string[] = [], within: string[] = []
+  for (const f of files) {
+    const file = ts.createSourceFile(f, readFileSync(join(src, f), 'utf8'), ts.ScriptTarget.Latest, true, f.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+    const texts = (n: ts.Node): void => { if (ts.isStringLiteralLike(n)) within.push(n.text); ts.forEachChild(n, texts) }
+    const visit = (n: ts.Node): void => {
+      const text = ts.isCallExpression(n) && ['t', 'tx', 'msg'].includes(n.expression.getText()) ? n.arguments[0] : undefined
+      if (text && !ts.isStringLiteralLike(text)) { computed.push(`${relative(src, join(src, f)).replaceAll('\\', '/')}: ${text.getText()}`); texts(text) }
+      ts.forEachChild(n, visit)
+    }
+    visit(file)
+  }
+  // a new line here needs its texts looked at below
+  expect([...new Set(computed)].sort()).toEqual([
+    'renderer/src/components/FolderAppearance.tsx: FOLDER_COLORS[color]',
+    'renderer/src/components/FolderAppearance.tsx: FOLDER_ICONS[icon]',
+    'renderer/src/components/ModelsSettings.tsx: model.purpose',
+    'renderer/src/i18n.tsx: text',
+    'renderer/src/screens/Settings.tsx: description',
+    'renderer/src/screens/Settings.tsx: title',
+    'renderer/src/settingsSections.ts: f.title',
+    'renderer/src/useThinkingWord.ts: word',
+    "renderer/src/windows/Prompt.tsx: start ? 'Not now' : 'Close'",
+  ])
+  const reached = [...within, ...Object.values(FOLDER_COLORS), ...Object.values(FOLDER_ICONS), ...THINKING_WORDS, 'Thinking…', ...BETA_FEATURES.flatMap((f) => [f.title, f.description])]
+  expect(reached.length).toBeGreaterThan(40)
+  expect(reached.filter((text) => !keys.includes(text))).toEqual([])
+  // what a model is for (main/models.ts) is marked line by line
+  const models = readFileSync(join(src, 'main/models.ts'), 'utf8')
+  expect(models.match(/purpose: msg\(/g)!.length).toBeGreaterThan(4)
+  expect(models).not.toMatch(/purpose: ['"`](?!['"`])|return ['"`][A-Z]/)
 })

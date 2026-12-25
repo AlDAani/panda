@@ -60,8 +60,8 @@ it.each([
   ['clipboard', 'Couldn’t copy. Try again.'],
   ['microphone-blocked', 'Allow microphone access to dictate.'],
   ['microphone-device', 'Check your microphone and try again.'],
-  ['model', 'Finish speech model setup in Yogurt.'],
-  ['read', "Couldn't hear that. Try again."],
+  ['model', 'Finish speech model setup in Panda.'],
+  ['read', "Couldn’t hear that. Try again."],
 ] as const)('keeps the recovery message for %s', (problem, message) => {
   const html = pill({ state: 'error', problem, maxWidth: 320 })
   expect(html).toContain('max-width:320px')

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn } from './childProcess'
 import { createInterface } from 'node:readline'
 
 /** one running line-based helper: its lines, its end, and how to end it */
@@ -10,15 +10,15 @@ export const BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 16_000]
 export const MAX_FAILURES = 5
 /** a run this long was fine: the next end starts the waits over */
 const LONG_RUN_MS = 60_000
-/** without a watcher, how often a one-off mic-apps may run: each one is a new Core Audio client (#143) */
+/** without a watcher, how often a one-off mic-apps may run: each one is a new Core Audio client */
 export const SLOW_POLL_MS = { idle: 20_000, recording: 5_000 }
 /** a watcher just started prints at once; a read waits this long for it */
 const FIRST_LINE_MS = 2_000
 
 /**
- * Which apps are on the mic, from one long-lived yogurt-mac mic-watch that prints a line whenever it changes.
+ * Which apps are on the mic, from one long-lived panda-mac mic-watch that prints a line whenever it changes.
  * Starting a helper every few seconds made coreaudiod and powerd run out of room after about an hour, and the
- * displays never woke again (#143). A watcher that keeps ending is started again with growing waits, then given up on
+ * displays never woke again. A watcher that keeps ending is started again with growing waits, then given up on
  * for a slow poll.
  */
 export function createMicWatch(d: { start: () => HelperWatchProc; poll: () => Promise<unknown>; recording: () => boolean }) {
@@ -102,9 +102,9 @@ export function createMicWatch(d: { start: () => HelperWatchProc; poll: () => Pr
   }
 }
 
-/** A long-lived helper with line output; closing stdin ends it, including when Yogurt crashes. */
+/** A long-lived helper with line output; closing stdin ends it, including when Panda crashes. */
 export const spawnHelperWatch = (binary: () => string, command: 'mic-watch' | 'calendar-watch' | 'settings-watch') => (): HelperWatchProc => {
-  const child = spawn(binary(), [command], { stdio: ['pipe', 'pipe', 'ignore'] })
+  const child = spawn(binary(), [command], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
   const exits: (() => void)[] = []
   let ended = false
   const end = () => { if (ended) return; ended = true; for (const f of exits) f() }

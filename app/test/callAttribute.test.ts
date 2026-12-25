@@ -29,7 +29,7 @@ describe('nameFor: who the other side was, from what the call app showed', () =>
     expect(nameFor({ startMs: 1000, endMs: 5000 }, tl)).toBeNull()
   })
 
-  it('is Them when only the person using Yogurt is marked (their own voice, not the other side)', () => {
+  it('is Them when only the person using Panda is marked (their own voice, not the other side)', () => {
     const tl = run(0, 10_000, { ...meetingOf3, speaking: ['Alex Morgan'] })
     expect(nameFor({ startMs: 1000, endMs: 5000 }, tl)).toBeNull()
     // and when they are told apart only by the name in Settings
@@ -65,7 +65,7 @@ describe('nameFor: who the other side was, from what the call app showed', () =>
     expect(label(['Ann Lee', 'Bo Park'])).toBeNull()
   })
 
-  it('a call of two where nobody is known to be the person using Yogurt names nobody', () => {
+  it('a call of two where nobody is known to be the person using Panda names nobody', () => {
     expect(nameFor({ startMs: 1000, endMs: 5000 }, run(0, 10_000, { participants: ['Ann Lee', 'Dana Smith'] }))).toBeNull()
     // the name in Settings tells them apart
     expect(nameFor({ startMs: 1000, endMs: 5000 }, run(0, 10_000, { participants: ['Ann Lee', 'Dana Smith'] }), { myNames: ['Ann  Lee'] })).toBe('Dana Smith')
@@ -82,10 +82,10 @@ describe('nameFor: who the other side was, from what the call app showed', () =>
   })
 })
 
-// ---- #112: an 8-person Meet in Chrome read "talking 2 of 8" or "3 of 8" for the whole call, never 1, and named none
+// ---- an 8-person Meet in Chrome read "talking 2 of 8" or "3 of 8" for the whole call, never 1, and named none
 // of 370 lines. Two tiles kept Meet's talking mark all along (my own tile, a pinned or presenting one); the third mark
 // came and went with whoever spoke. Me was never known. Made-up names, the log's shape. ----
-describe('nameFor: a mark that never leaves a tile is not talking (#112)', () => {
+describe('nameFor: a mark that never leaves a tile is not talking', () => {
   const room = ['Theo Lane', 'Pia Stone', 'Dana Smith', 'Ann Lee', 'Bo Park', 'Cy Diaz', 'Eve Ruiz', 'Gus Hart']
   const steady = ['Theo Lane', 'Pia Stone']
   /** five minutes of the call: the two steady marks always on, Dana speaking 60-90 s and Ann 200-230 s */
@@ -120,7 +120,7 @@ describe('nameFor: a mark that never leaves a tile is not talking (#112)', () =>
   })
 })
 
-describe('othersIn: everyone seen in the call but the person using Yogurt', () => {
+describe('othersIn: everyone seen in the call but the person using Panda', () => {
   it('lists each other name once, in the order first seen', () => {
     const tl = [...run(0, 1000, meetingOf3), ...run(1000, 2000, { participants: ['Alex Morgan', 'Bo Park', 'Dana Smith'], me: 'Alex Morgan', speaking: ['Bo Park'] })]
     expect(othersIn(tl)).toEqual(['Dana Smith', 'Ann Lee', 'Bo Park'])

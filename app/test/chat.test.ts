@@ -2,20 +2,22 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ANSWER_TOKENS, ask, chatContext, chatPrompt, excerptHead, EXCERPT_TOKENS, hookChat, warm } from '../src/main/chat'
+import { ANSWER_TOKENS, ask, chatContext, chatPrompt, excerptHead, EXCERPT_TOKENS, warm } from '../src/main/chat'
+import { hookConversations } from '../src/main/library/conversations'
+import { Library } from '../src/main/library/store'
 import { transcriptText, type Llm } from '../src/main/notes/enhance'
 import { readAheadText } from '../src/main/notes/readAhead'
-import { createQueue, type JobKind } from '../src/main/notes/queue'
+import { createQueue, type JobKind, type Queue } from '../src/main/notes/queue'
 import { openStore, type Segment, type Store } from '../src/main/store'
-import type { ChatView } from '../src/shared/types'
+import type { ConversationView } from '../src/shared/types'
 import { cleanAnswer, streamCleaner } from '../src/engine/control'
 
 const dirs: string[] = []
 const stores: Store[] = []
 function fresh(): Store {
-  const d = mkdtempSync(join(tmpdir(), 'yogurt-chat-'))
+  const d = mkdtempSync(join(tmpdir(), 'panda-chat-'))
   dirs.push(d)
-  const s = openStore(join(d, 'yogurt.db'))
+  const s = openStore(join(d, 'panda.db'))
   stores.push(s)
   return s
 }
@@ -98,20 +100,18 @@ describe('store: turns that say the words of a question, within one meeting', ()
     const id = s.addChatTurn(m.id, 'When is launch?')
     s.setChatAnswer(id, 'Tuesday.')
     expect(s.chatTurns(m.id)).toEqual([{ id, question: 'When is launch?', answer: 'Tuesday.', stopped: false }])
-    s.clearChat(m.id)
-    expect(s.chatTurns(m.id)).toEqual([])
   })
 })
 
 /** a model that answers in pieces, remembering what it was asked */
-function fakeLlm(answer = 'It goes live on **Tuesday**.') {
+function fakeLlm(answer = 'It goes live on **Tuesday**.', pieceMs = 1) {
   const prompts: string[] = []
   const llm: Llm = {
     contextSize: 32_768,
     count: async (texts) => texts.map((t) => Math.ceil(t.length / 4)),
     chat: async (prompt, onToken) => {
       prompts.push(prompt)
-      for (const w of answer.match(/\S+\s*/g) ?? []) { await new Promise((r) => setTimeout(r, 1)); onToken(w) }
+      for (const w of answer.match(/\S+\s*/g) ?? []) { await new Promise((r) => setTimeout(r, pieceMs)); onToken(w) }
       return answer
     },
   }
@@ -124,6 +124,19 @@ function seeded() {
   store.addSegments(talk().map((x) => ({ ...x, meetingId: m.id })))
   store.setNotes(m.id, { enhanced: '## Launch\n- Goes live Tuesday' })
   return { store, id: m.id }
+}
+
+/** Ask about one meeting as the app has it: a conversation with that meeting attached, which answers through ask() */
+function chatAbout(store: Store, meetingId: string, o: { llm: Llm; queue?: Pick<Queue, 'enqueue'>; conversation?: string }) {
+  const library = new Library(store.db), views: ConversationView[] = []
+  const across = async () => { throw new Error('one meeting is read whole, not searched') }
+  const chats = hookConversations({
+    store, library, indexer: { ensure: across, vectors: () => { throw new Error('not searched') } }, embedder: { query: across, ready: () => false },
+    queue: o.queue ?? createQueue({ recording: () => false, smallMac: false }), model: { llm: async () => o.llm },
+    send: (v) => views.push(v), sendList: () => {}, waitsForMeeting: () => false, waitsForModel: () => false, betaEnabled: () => true,
+  })
+  const id = o.conversation ?? library.current([{ kind: 'meeting', id: meetingId }], true)
+  return { id, views, library, turns: () => chats.view(id)!.turns, ask: (q: string) => chats.ask(id, q).done, stop: () => chats.stop(id), chats }
 }
 
 describe('ask: one question, through the model queue as a chat job', () => {
@@ -148,10 +161,26 @@ describe('ask: one question, through the model queue as a chat job', () => {
     const { store, id } = seeded()
     const stop = new AbortController()
     const { llm } = fakeLlm('one two three four five six seven eight')
-    const slow: Llm = { ...llm, chat: async (prompt, onToken) => { for (const w of ['one ', 'two ', 'three ']) { if (stop.signal.aborted) throw new Error('Stopped'); onToken(w); await new Promise((r) => setTimeout(r, 5)) } return '' } }
+    const slow: Llm = { ...llm, chat: async (_prompt, onToken) => { for (const w of ['one ', 'two ', 'three ']) { if (stop.signal.aborted) throw new Error('Stopped'); onToken(w); await new Promise((r) => setTimeout(r, 5)) } return '' } }
     let out = ''
     for await (const t of ask({ store, queue: createQueue({ recording: () => false, smallMac: false }), model: { llm: async () => slow } }, id, 'Hi?', [], { signal: stop.signal })) { out += t; stop.abort() }
     expect(out).toBe('one ')
+  })
+  it('a stop while it still waits in the queue ends it at once, and the model is never asked', async () => {
+    const { store, id } = seeded()
+    let recording = true
+    const queue = createQueue({ recording: () => recording, smallMac: true })
+    const { llm, prompts } = fakeLlm()
+    const stop = new AbortController()
+    let ended = false
+    const drained = (async () => { for await (const _ of ask({ store, queue, model: { llm: async () => llm } }, id, 'Hi?', [], { signal: stop.signal })) { /* nothing comes */ } ended = true })()
+    await new Promise((r) => setTimeout(r, 10))
+    expect(ended).toBe(false)
+    stop.abort()
+    await drained
+    recording = false; queue.recordingChanged()
+    await new Promise((r) => setTimeout(r, 10))
+    expect(prompts).toEqual([])
   })
   it('during a recording it says the meeting is still going on', () => {
     expect(chatPrompt({ context: 'x', question: 'q', history: [], recording: true })).toMatch(/still going on/)
@@ -159,7 +188,7 @@ describe('ask: one question, through the model queue as a chat job', () => {
   })
 })
 
-describe('hookChat: the conversation the window shows, kept per meeting', () => {
+describe('a conversation about one meeting, answered through ask', () => {
   it.each([
     ['Draft preamble.<channel|>Final answer.', 'Final answer.'],
     ['Draft preamble.<channel|><thought>Unfinished draft', ''],
@@ -175,49 +204,40 @@ describe('hookChat: the conversation the window shows, kept per meeting', () => 
       onToken(clean.end())
       return cleanAnswer(raw)
     } }
-    const chat = hookChat({ store, queue: createQueue({ recording: () => false, smallMac: false }), model: { llm: async () => llm }, send: () => {}, waitsForMeeting: () => false })
-    await chat.ask(id, 'First question?')
-    expect(chat.view(id).turns[0]).toMatchObject({ answer, status: 'done' })
-    expect(store.chatTurns(id)[0].answer).toBe(answer)
-    await chat.ask(id, 'Next question?')
+    const chat = chatAbout(store, id, { llm })
+    await chat.ask('First question?')
+    expect(chat.turns()[0]).toMatchObject({ answer, status: 'done' })
+    expect(chat.library.turns(chat.id)[0].answer).toBe(answer)
+    await chat.ask('Next question?')
     expect(prompts[0]).not.toContain('Draft preamble')
     expect(prompts[0]).not.toContain('Unfinished draft')
   })
   it('asks, streams the answer into the view, and saves it', async () => {
     const { store, id } = seeded()
-    const views: ChatView[] = []
-    const { llm } = fakeLlm()
-    const chat = hookChat({ store, queue: createQueue({ recording: () => false, smallMac: false }), model: { llm: async () => llm }, send: (v) => views.push(v), waitsForMeeting: () => false })
-    await chat.ask(id, '  When does it go live?  ')
-    const last = chat.view(id)
-    expect(last.turns).toEqual([expect.objectContaining({ question: 'When does it go live?', answer: 'It goes live on **Tuesday**.', status: 'done' })])
-    expect(views.some((v) => v.turns[0]?.status === 'answering')).toBe(true)
-    expect(store.chatTurns(id)[0].answer).toBe('It goes live on **Tuesday**.')
+    // slow enough for the window to hear of it on the way (at most every 50 ms)
+    const { llm, prompts } = fakeLlm(undefined, 30)
+    const chat = chatAbout(store, id, { llm })
+    await chat.ask('  When does it go live?  ')
+    expect(chat.turns()).toEqual([expect.objectContaining({ question: 'When does it go live?', answer: 'It goes live on **Tuesday**.', status: 'done' })])
+    expect(chat.views.some((v) => v.turns[0]?.status === 'answering' && v.turns[0].answer.startsWith('It goes'))).toBe(true)
+    expect(chat.library.turns(chat.id)[0].answer).toBe('It goes live on **Tuesday**.')
     // a second question carries the first as history
-    await chat.ask(id, 'And the email?')
-    expect(chat.view(id).turns).toHaveLength(2)
+    await chat.ask('And the email?')
+    expect(chat.turns()).toHaveLength(2)
+    expect(prompts[1]).toContain('<asked>\nWhen does it go live?\n</asked>')
   })
   it('stop keeps what was written so far', async () => {
     const { store, id } = seeded()
     let release: () => void = () => {}
     const llm: Llm = { contextSize: 32_768, count: async (t) => t.map((x) => x.length), chat: async (_p, onToken) => { onToken('Half '); await new Promise<void>((r) => { release = r }); onToken('more'); return 'A late final answer after cancellation' } }
-    const chat = hookChat({ store, queue: createQueue({ recording: () => false, smallMac: false }), model: { llm: async () => llm }, send: () => {}, waitsForMeeting: () => false })
-    const done = chat.ask(id, 'Q?')
+    const chat = chatAbout(store, id, { llm })
+    const done = chat.ask('Q?')
     await new Promise((r) => setTimeout(r, 20))
-    chat.stop(id)
+    chat.stop()
     release()
     await done
-    expect(chat.view(id).turns[0]).toMatchObject({ answer: 'Half', status: 'stopped' })
-    expect(store.chatTurns(id)[0]).toMatchObject({ answer: 'Half', stopped: true })
-  })
-  it('clear empties it', async () => {
-    const { store, id } = seeded()
-    const { llm } = fakeLlm()
-    const chat = hookChat({ store, queue: createQueue({ recording: () => false, smallMac: false }), model: { llm: async () => llm }, send: () => {}, waitsForMeeting: () => false })
-    await chat.ask(id, 'Q?')
-    chat.clear(id)
-    expect(chat.view(id).turns).toEqual([])
-    expect(store.chatTurns(id)).toEqual([])
+    expect(chat.turns()[0]).toMatchObject({ answer: 'Half', status: 'stopped' })
+    expect(chat.library.turns(chat.id)[0]).toMatchObject({ answer: 'Half', stopped: true })
   })
 })
 
@@ -236,44 +256,38 @@ describe('fix round 1', () => {
     const queue = createQueue({ recording: () => recording, smallMac: true })
     return { queue, end: () => { recording = false; queue.recordingChanged() } }
   }
-  it('says when answers wait for the notes model to arrive (first run)', async () => {
-    const { store, id } = seeded()
-    let have = false
-    const chat = hookChat({ store, queue: createQueue({ recording: () => false, smallMac: false }), model: { llm: async () => fakeLlm().llm }, send: () => {}, waitsForMeeting: () => false, waitsForModel: () => !have })
-    expect(chat.view(id).waitsForModel).toBe(true)
-    have = true
-    expect(chat.view(id).waitsForModel).toBe(false)
-  })
   it('stop while the question still waits for the model: stopped at once, and a new question works', async () => {
     const { store, id } = seeded()
     const { queue, end } = blocked()
-    const { llm } = fakeLlm()
-    const chat = hookChat({ store, queue, model: { llm: async () => llm }, send: () => {}, waitsForMeeting: () => true })
-    const first = chat.ask(id, 'First?')
+    const chat = chatAbout(store, id, { llm: fakeLlm().llm, queue })
+    const first = chat.ask('First?')
     await new Promise((r) => setTimeout(r, 10))
-    expect(chat.view(id).turns[0].status).toBe('waiting')
-    chat.stop(id)
+    expect(chat.turns()[0].status).toBe('waiting')
+    chat.stop()
     await first
-    expect(chat.view(id).turns[0].status).toBe('stopped')
-    const second = chat.ask(id, 'Second?')
+    expect(chat.turns()[0].status).toBe('stopped')
+    const second = chat.ask('Second?')
     end()
     await second
-    expect(chat.view(id).turns.map((t) => t.status)).toEqual(['stopped', 'done'])
+    expect(chat.turns().map((t) => t.status)).toEqual(['stopped', 'done'])
   })
-  it('clear while the question waits: empty, and a new question works', async () => {
+  it('a conversation deleted while its question waits: it is gone, nothing is asked, and a new one works', async () => {
     const { store, id } = seeded()
     const { queue, end } = blocked()
-    const { llm } = fakeLlm()
-    const chat = hookChat({ store, queue, model: { llm: async () => llm }, send: () => {}, waitsForMeeting: () => true })
-    const first = chat.ask(id, 'First?')
+    const { llm, prompts } = fakeLlm()
+    const chat = chatAbout(store, id, { llm, queue })
+    const first = chat.ask('First?')
     await new Promise((r) => setTimeout(r, 10))
-    chat.clear(id)
+    chat.chats.remove(chat.id)
     await first
-    expect(chat.view(id).turns).toEqual([])
-    const second = chat.ask(id, 'Second?')
+    expect(chat.chats.view(chat.id)).toBeUndefined()
+    const next = chatAbout(store, id, { llm, queue })
+    const second = next.ask('Second?')
     end()
     await second
-    expect(chat.view(id).turns.map((t) => t.status)).toEqual(['done'])
+    expect(next.turns().map((t) => t.status)).toEqual(['done'])
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]).toContain('Second?')
   })
   it('a recording that stops the answer midway: the partial answer goes, it waits, then answers in full', async () => {
     const { store, id } = seeded()
@@ -292,17 +306,16 @@ describe('fix round 1', () => {
         return 'one two three'
       },
     }
-    const views: ChatView[] = []
-    const chat = hookChat({ store, queue, model: { llm: async () => llm }, send: (v) => views.push(v), waitsForMeeting: () => recording })
-    const done = chat.ask(id, 'Q?')
+    const chat = chatAbout(store, id, { llm, queue })
+    const done = chat.ask('Q?')
     await new Promise((r) => setTimeout(r, 50))
-    expect(chat.view(id).turns[0]).toMatchObject({ answer: expect.stringContaining('one'), status: 'answering' })
+    expect(chat.turns()[0]).toMatchObject({ answer: expect.stringContaining('one'), status: 'answering' })
     recording = true; queue.recordingChanged()
     await new Promise((r) => setTimeout(r, 70))
-    expect(chat.view(id).turns[0]).toMatchObject({ answer: '', status: 'waiting' })
+    expect(chat.turns()[0]).toMatchObject({ answer: '', status: 'waiting' })
     recording = false; queue.recordingChanged()
     await done
-    expect(chat.view(id).turns[0]).toMatchObject({ answer: 'one two three', status: 'done' })
+    expect(chat.turns()[0]).toMatchObject({ answer: 'one two three', status: 'done' })
     expect(calls).toBe(2)
   })
   it('a small context with long notes and a long chat: the prompt and its answer fit, and transcript is still in it', async () => {
@@ -341,33 +354,34 @@ describe('fix round 1', () => {
     const { store, id } = seeded()
     let release: () => void = () => {}
     const llm: Llm = { contextSize: 32_768, count: async (t) => t.map((x) => x.length), chat: async (_p, onToken) => { onToken('Half '); await new Promise<void>((r) => { release = r }); return 'Half' } }
-    const chat = hookChat({ store, queue: createQueue({ recording: () => false, smallMac: false }), model: { llm: async () => llm }, send: () => {}, waitsForMeeting: () => false })
-    const done = chat.ask(id, 'Q?')
+    const chat = chatAbout(store, id, { llm })
+    const done = chat.ask('Q?')
     await new Promise((r) => setTimeout(r, 20))
-    chat.stop(id); release(); await done
-    const again = hookChat({ store, queue: createQueue({ recording: () => false, smallMac: false }), model: { llm: async () => fakeLlm().llm }, send: () => {}, waitsForMeeting: () => false })
-    expect(again.view(id).turns[0]).toMatchObject({ answer: 'Half', status: 'stopped' })
+    chat.stop(); release(); await done
     const { llm: next, prompts } = fakeLlm()
-    const third = hookChat({ store, queue: createQueue({ recording: () => false, smallMac: false }), model: { llm: async () => next }, send: () => {}, waitsForMeeting: () => false })
-    await third.ask(id, 'Next?')
+    const again = chatAbout(store, id, { llm: next, conversation: chat.id })
+    expect(again.turns()[0]).toMatchObject({ answer: 'Half', status: 'stopped' })
+    await again.ask('Next?')
+    expect(prompts[0]).toContain('Next?')
     expect(prompts[0]).not.toContain('<asked>')
   })
-  it('a question about a meeting that is gone fails plainly; trying again replaces the failed turn', async () => {
+  it('a question about a meeting that is gone fails plainly', async () => {
     const store = fresh()
+    const { llm, prompts } = fakeLlm()
+    const drain = async () => { for await (const _ of ask({ store, queue: createQueue({ recording: () => false, smallMac: false }), model: { llm: async () => llm } }, 'missing', 'Q?', [])) { /* nothing comes */ } }
+    await expect(drain()).rejects.toThrow('No such meeting')
+    expect(prompts).toEqual([])
+  })
+  it('trying again replaces the failed turn', async () => {
+    const { store, id } = seeded()
     const { llm } = fakeLlm()
-    const chat = hookChat({ store, queue: createQueue({ recording: () => false, smallMac: false }), model: { llm: async () => llm }, send: () => {}, waitsForMeeting: () => false })
-    await chat.ask('missing', 'Q?')
-    expect(chat.view('missing').turns).toEqual([expect.objectContaining({ question: 'Q?', status: 'failed' })])
-
-    const { store: s2, id } = seeded()
     let fail = true
-    const flaky: Llm = { ...llm, chat: async (p, onToken, o) => { if (fail) { fail = false; throw new Error('boom') } return llm.chat(p, onToken, o) } }
-    const chat2 = hookChat({ store: s2, queue: createQueue({ recording: () => false, smallMac: false }), model: { llm: async () => flaky }, send: () => {}, waitsForMeeting: () => false })
-    await chat2.ask(id, 'Q?')
-    expect(chat2.view(id).turns[0].status).toBe('failed')
-    await chat2.ask(id, 'Q?')
-    expect(chat2.view(id).turns).toEqual([expect.objectContaining({ question: 'Q?', status: 'done' })])
-    expect(s2.chatTurns(id)).toHaveLength(1)
+    const chat = chatAbout(store, id, { llm: { ...llm, chat: async (p, onToken, o) => { if (fail) { fail = false; throw new Error('boom') } return llm.chat(p, onToken, o) } } })
+    await chat.ask('Q?')
+    expect(chat.turns()).toEqual([expect.objectContaining({ question: 'Q?', status: 'failed' })])
+    await chat.ask('Q?')
+    expect(chat.turns()).toEqual([expect.objectContaining({ question: 'Q?', status: 'done' })])
+    expect(chat.library.turns(chat.id)).toHaveLength(1)
   })
   it('a recording that stops the answer midway, on an engine that just returns what it had (the real one): starts over cleanly', async () => {
     const { store, id } = seeded()
@@ -388,15 +402,15 @@ describe('fix round 1', () => {
         return out
       },
     }
-    const chat = hookChat({ store, queue, model: { llm: async () => llm }, send: () => {}, waitsForMeeting: () => recording })
-    const done = chat.ask(id, 'Q?')
+    const chat = chatAbout(store, id, { llm, queue })
+    const done = chat.ask('Q?')
     await new Promise((r) => setTimeout(r, 50))
     recording = true; queue.recordingChanged()
     await new Promise((r) => setTimeout(r, 70))
-    expect(chat.view(id).turns[0]).toMatchObject({ answer: '', status: 'waiting' })
+    expect(chat.turns()[0]).toMatchObject({ answer: '', status: 'waiting' })
     recording = false; queue.recordingChanged()
     await done
-    expect(chat.view(id).turns[0]).toMatchObject({ answer: 'one two three', status: 'done' })
+    expect(chat.turns()[0]).toMatchObject({ answer: 'one two three', status: 'done' })
   })
   it('the person stopping while the queue stops it too: it stays stopped, nothing starts over', async () => {
     const { store, id } = seeded()
@@ -407,16 +421,16 @@ describe('fix round 1', () => {
       contextSize: 32_768, count: async (t) => t.map((x) => Math.ceil(x.length / 4)),
       chat: async (_p, onToken) => { calls++; onToken('Half '); await new Promise((r) => setTimeout(r, 40)); return 'Half ' },
     }
-    const chat = hookChat({ store, queue, model: { llm: async () => llm }, send: () => {}, waitsForMeeting: () => recording })
-    const done = chat.ask(id, 'Q?')
+    const chat = chatAbout(store, id, { llm, queue })
+    const done = chat.ask('Q?')
     await new Promise((r) => setTimeout(r, 15))
-    chat.stop(id)
+    chat.stop()
     recording = true; queue.recordingChanged()
     await done
     await new Promise((r) => setTimeout(r, 60))
     recording = false; queue.recordingChanged()
     await new Promise((r) => setTimeout(r, 60))
-    expect(chat.view(id).turns[0]).toMatchObject({ answer: 'Half', status: 'stopped' })
+    expect(chat.turns()[0]).toMatchObject({ answer: 'Half', status: 'stopped' })
     expect(calls).toBe(1)
   })
 })

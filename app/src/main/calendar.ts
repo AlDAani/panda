@@ -15,10 +15,10 @@ export type CalendarReply = 'accepted' | 'declined' | 'tentative' | 'pending' | 
 export type CalEvent = { id: string; title: string; start: number; end: number; attendees: (Person & { reply?: CalendarReply })[]; url: string | null; location?: string; notes?: string; calendarItemId?: string; calendar?: CalendarSource; aliases?: string[]; items?: string[]; externalId?: string; occurrence?: string; ownEmail?: string | null; declined?: boolean; solo?: boolean; allDay?: boolean }
 export type CalendarSource = { id: string; name: string; source: string; color?: string }
 export { eventIds, matchesEvent } from '../shared/calendarIdentity'
-/** error: the Mac helper failed, so Yogurt can't tell (not the same as access turned off). unsupported: no calendar on this computer (Windows, Linux) */
+/** error: the Mac helper failed, so Panda can't tell (not the same as access turned off). unsupported: no calendar on this computer (Windows, Linux) */
 export type CalendarStatus = 'granted' | 'denied' | 'notDetermined' | 'error' | 'unsupported'
 
-/** yogurt-mac: JSON out, or a readable error */
+/** panda-mac: JSON out, or a readable error */
 export type Helper = (args: string[]) => Promise<unknown>
 
 export function helperPath(): string {
@@ -31,14 +31,14 @@ export function helperPath(): string {
   return candidates.find((c) => existsSync(c)) ?? candidates.at(-1)!
 }
 
-/** Runs yogurt-mac and keeps track of the ones still going, so quitting can end them (a question nobody answered waits) */
+/** Runs panda-mac and keeps track of the ones still going, so quitting can end them (a question nobody answered waits) */
 export function createHelperRunner(path: () => string) {
   const running = new Set<ChildProcess>()
   const run: Helper = (args) => new Promise((resolve, reject) => {
     const child = execFile(path(), args, { timeout: 150_000, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       running.delete(child)
       if (err) return reject(new Error(stderr.trim() || err.message))
-      try { resolve(JSON.parse(stdout)) } catch { reject(new Error('The Mac helper gave an answer Yogurt could not read.')) }
+      try { resolve(JSON.parse(stdout)) } catch { reject(new Error('The Mac helper gave an answer Panda could not read.')) }
     })
     running.add(child)
   })
@@ -50,12 +50,12 @@ export function createHelperRunner(path: () => string) {
 }
 const real = createHelperRunner(helperPath)
 const realHelper: Helper = real.run
-/** quitting: no yogurt-mac outlives Yogurt */
+/** quitting: no panda-mac outlives Panda */
 export const killAllHelpers = () => real.killAll()
 
 let helper: Helper = realHelper
 /**
- * The Mac helper's calendar answers hold for a minute (#300): a helper started for every read, 4 to 8 times a minute,
+ * The Mac helper's calendar answers hold for a minute: a helper started for every read, 4 to 8 times a minute,
  * left macOS's power manager refusing every request after a day, so the displays would not wake. Asked on purpose
  * (Settings, access just changed), status is read at once.
  */
@@ -92,7 +92,7 @@ export const setCalendarSupported = (on: boolean) => { supported = on; if (!on) 
 
 /**
  * Windows and Linux: the calendar comes from calendar links (calendarLink/), which answer what the Mac helper answers
- * here (status, calendars, events in its shape), so the rest of Yogurt never knows the difference. null: the helper.
+ * here (status, calendars, events in its shape), so the rest of Panda never knows the difference. null: the helper.
  */
 export type CalendarLinkSource = { status(): 'granted' | 'notDetermined'; calendars(): Promise<CalendarSource[]>; events(fromMs: number, toMs: number, unavailable?: string[], hidden?: string[], includeAllDay?: boolean): Promise<unknown[]> }
 let links: CalendarLinkSource | null = null
@@ -152,7 +152,7 @@ export async function requestCalendarAccess(): Promise<CalendarStatus> {
 }
 
 // Links that start a call; anything else in an invite (docs, agendas) is not one
-const LINK = /https?:\/\/(?:[\w-]+\.)?(?:zoom\.us|zoomgov\.com|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|whereby\.com|facetime\.apple\.com|discord\.gg|around\.co|gotomeeting\.com)\/[^\s<>"')]*/i
+const LINK = /https?:\/\/(?:[\w-]+\.)?(?:zoom\.us|zoomgov\.com|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|whereby\.com|facetime\.apple\.com|discord\.gg|around\.co|gotomeeting\.com|telemost\.yandex\.(?:ru|com)|telemost\.360\.yandex\.ru|ktalk\.ru|jazz\.sber\.ru|salutejazz\.ru|dion\.vc|mts-link\.ru|meet\.jit\.si)\/[^\s<>"')]*/i
 export const meetingLink = (text: string | undefined | null): string | null => text?.match(LINK)?.[0] ?? null
 
 const str = (v: unknown) => (typeof v === 'string' && v ? v : null)

@@ -113,6 +113,8 @@ export function parseSearchQuery(query: string, { now = new Date(), locale = new
     if (parser === en && dayFirst) parser = dayFirstEn
     const midnight = (c: ParsedComponents) => new Date(c.get('year')!, c.get('month')! - 1, c.get('day')!)
     for (const result of parser.parse(query, now)) {
+      // "now" names no day: nobody looks for the meetings of this moment, and "check for updates now" is about something else
+      if (result.start.tags().has('casualReference/now')) continue
       const start = midnight(result.start), last = midnight(result.end ?? result.start)
       const span = { start: result.index, end: result.index + result.text.trimEnd().length }
       const before = query.slice(0, span.start)

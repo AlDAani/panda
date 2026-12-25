@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ChecksumError, ensureFile, fetchResumable, fileNameFor, isVerified, partialDownloadGB, retryStalled, safeRelPath, type DownloadDeps } from '../src/main/downloader'
 
 const URL = 'https://huggingface.co/x/y/resolve/main/model-Q4.gguf'
-const dir = () => mkdtempSync(join(tmpdir(), 'yogurt-dl-'))
+const dir = () => mkdtempSync(join(tmpdir(), 'panda-dl-'))
 
 function deps(over: Partial<DownloadDeps> = {}): DownloadDeps {
   return {
@@ -50,7 +50,7 @@ describe('ensureFile', () => {
     expect(dp.download).not.toHaveBeenCalled()
     expect(dp.hashFile).not.toHaveBeenCalled()
   })
-  // #233: a model downloaded by hand into the right folder was downloaded again, and a blocked download (HTTP 403)
+  // a model downloaded by hand into the right folder was downloaded again, and a blocked download (HTTP 403)
   // stopped setup, though the file was right there
   it('a file already in place with the right checksum is kept: no download, and it counts as verified from then on', async () => {
     const d = dir(); writeFileSync(join(d, 'model-Q4.gguf'), 'data')

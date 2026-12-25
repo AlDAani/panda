@@ -1,11 +1,12 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Mode } from '../src/shared/visibility'
 import { MeetingReminderSetting } from '../src/renderer/src/components/MeetingReminderSetting'
 import { SettingsSelect } from '../src/renderer/src/components/SettingsKit'
 import { PreparedRecording } from '../src/renderer/src/components/PreparedRecording'
 import { LOCALES, setLanguage } from '../src/shared/i18n'
-import { preCallCopy, type PreCallState } from '../src/shared/preCall'
+import { type PreCallState } from '../src/shared/preCall'
 
 const state: PreCallState = { meetingId: 'note', start: 180_000, phase: 'countdown', earlyStart: true }
 vi.mock('react', async original => ({ ...await original<typeof import('react')>(), useContext: () => ({ view: null, recording: false }), useLayoutEffect: vi.fn() }))
@@ -107,17 +108,16 @@ it('renders localized settings and prepared actions with intact accessible contr
     setLanguage(locale.id)
     const controls = render(state)
     const setting = renderToStaticMarkup(createElement(MeetingReminderSetting, { value: 'before-calendar', calendar: 'notDetermined', onChange() {}, onConnect() {} }))
-    const notification = preCallCopy('Project planning')
-    expect(notification.body).toContain('Project planning')
-    expect(notification.body).not.toContain('{meeting}')
     expect(controls).not.toContain('{time}')
     expect(controls).toContain('aria-label=')
     if (locale.id !== 'en') {
       expect(controls).not.toContain('Meeting starts in')
       expect(setting).not.toContain('Remind, join and record')
-      expect(notification.title).not.toBe('Join your meeting and record')
-      expect(notification.body).not.toContain('recording will start automatically')
-      expect(notification.button).not.toBe('Join and record')
     }
   }
+})
+it('Settings, Notifications says what a call starts in this mode: a question, a pop-up with a sound, or a sound alone', () => {
+  const said = (mode: Mode) => renderToStaticMarkup(createElement(MeetingReminderSetting, { mode, value: 'on-call', onChange() {}, onConnect() {} })).match(/settings-description">([^<]*)</)![1]
+  expect((['off', 'soft', 'stealth'] as const).map(said)).toEqual(['Asks you to record when a call starts.',
+    'When a call starts and nothing is recording, a pop-up and a sound offer to record it.', 'When a call starts and nothing is recording, you hear a sound.'])
 })

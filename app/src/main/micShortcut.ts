@@ -1,5 +1,5 @@
 import { BrowserWindow, globalShortcut, ipcMain } from 'electron'
-import { DEFAULT_SHORTCUT, dictationAvailable, sameShortcut, soloKeyOf } from '../shared/dictation'
+import { altGr, DEFAULT_SHORTCUT, dictationAvailable, sameShortcut, soloKeyOf } from '../shared/dictation'
 import { micIsOff, type MicShortcutSettings } from '../shared/types'
 import { recordingMicState, setMicMuted } from './capture'
 import { activeMeeting, onMeetingStart, onMeetingStop } from './meeting'
@@ -23,7 +23,7 @@ export function hookMicShortcut(settingsFile: string) {
     if (registered && (picker || !running || registered !== keys || conflict(keys))) {
       globalShortcut.unregister(registered); registered = undefined
     }
-    taken = !!keys && conflict(keys)
+    taken = !!keys && (conflict(keys) || altGr(keys, process.platform === 'darwin'))
     if (available && running && keys && !picker && !registered && !taken && !soloKeyOf(keys)) {
       try {
         taken = !registerShortcut(keys, () => {
@@ -55,6 +55,7 @@ export function hookMicShortcut(settingsFile: string) {
     const keys = (patch as { shortcut?: unknown } | null)?.shortcut
     if (!available || typeof keys !== 'string' || keys.length >= 60 || soloKeyOf(keys)) return settings()
     if (conflict(keys)) { taken = true; return settings() }
+    if (altGr(keys, process.platform === 'darwin')) return settings()
     updateSettings(settingsFile, { micShortcut: keys })
     refresh()
     return settings()

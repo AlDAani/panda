@@ -24,9 +24,9 @@ afterEach(() => {
 const now = new Date(2026, 10, 4, 15, 30).getTime()
 
 async function rig(o: { llm?: Partial<Llm>; queue?: ReturnType<typeof createQueue>; waitsForModel?: () => boolean; warmAllowed?: () => boolean } = {}) {
-  const d = mkdtempSync(join(tmpdir(), 'yogurt-conversations-'))
+  const d = mkdtempSync(join(tmpdir(), 'panda-conversations-'))
   dirs.push(d)
-  const store = openStore(join(d, 'yogurt.db'))
+  const store = openStore(join(d, 'panda.db'))
   stores.push(store)
   const library = new Library(store.db)
   const engine = new FakeEngine()
@@ -48,7 +48,7 @@ async function rig(o: { llm?: Partial<Llm>; queue?: ReturnType<typeof createQueu
   const lists: unknown[] = []
   const deps = { betaEnabled: () => true, store, library, indexer, embedder, queue, model: { llm: async () => llm }, send: (v: ConversationView) => { views.push(v) }, sendList: (l: unknown) => { lists.push(l) }, waitsForMeeting: () => false, waitsForModel: o.waitsForModel ?? (() => false), warmAllowed: o.warmAllowed, now: () => now }
   const chats = hookConversations(deps)
-  return { store, library, chats, prompts, read, views, lists, meeting: m, deps, file: join(d, 'yogurt.db') }
+  return { store, library, chats, prompts, read, views, lists, meeting: m, deps, file: join(d, 'panda.db') }
 }
 
 describe('conversations across meetings', () => {
@@ -203,7 +203,7 @@ describe('conversations across meetings', () => {
     const queue = createQueue({ recording: () => recording, smallMac: true })
     let calls = 0
     let release = () => {}
-    const t = await rig({ queue, llm: { chat: async (_p, onToken, opts) => {
+    const t = await rig({ queue, llm: { chat: async (_p, onToken) => {
       calls++
       if (calls === 1) { onToken('Half '); await new Promise<void>((r) => { release = r }); return 'Half' }
       onToken('Whole answer [1].'); return 'Whole answer [1].'

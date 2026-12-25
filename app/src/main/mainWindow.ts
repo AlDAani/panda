@@ -1,18 +1,26 @@
 import type { BrowserWindow } from 'electron'
 
 /**
- * What closing the window does: hide it into the menu bar or tray, where Yogurt keeps noticing calls.
+ * What closing the window does: hide it into the menu bar or tray, where Panda keeps noticing calls.
  * Windows and Linux without a tray icon (turned off, or GNOME without its extension) minimise instead,
- * so Yogurt never keeps running out of sight.
+ * so Panda never keeps running out of sight.
  */
 export const closeAction = (os: string, trayShown: boolean): 'hide' | 'minimize' => (os === 'darwin' || trayShown ? 'hide' : 'minimize')
+
+/**
+ * Windows, opened at login with no icon by the clock: the taskbar button is there only while a window is, so the window
+ * waits minimised, or nothing would say that Panda runs. A Mac has its Dock icon without one, and opens it again by itself.
+ */
+export const waitsInTaskbar = (os: string, icon: boolean): boolean => os === 'win32' && !icon
 
 /** Closing keeps the renderer alive; only the completed save/quit path may destroy it. */
 export function keepMainWindow(window: BrowserWindow, d: { background: boolean; canClose(): boolean; activate(): void; closeTo?(): 'hide' | 'minimize'; glass?: boolean
   /** a Mac: floats the window for a moment when brought forward, see show() */
   lift?: boolean
   /** left maximized: maximize() shows a hidden window at once, an empty pane before its first paint, so it waits for the first show */
-  maximize?: boolean }) {
+  maximize?: boolean
+  /** not asked for yet: it goes to the taskbar once it is painted, unless it was asked for meanwhile */
+  minimised?: boolean }) {
   const chrome = () => window.webContents.send('window:fullscreen', window.isFullScreen())
   window.on('enter-full-screen', chrome)
   window.on('leave-full-screen', chrome)
@@ -39,8 +47,11 @@ export function keepMainWindow(window: BrowserWindow, d: { background: boolean; 
     ready = true
     // The theme-matched startup fill is no longer needed; restore the existing native glass.
     if (d.glass !== false) window.setBackgroundColor('#00000000')
-    if (requested) show()
+    if (requested) show(true)
+    else if (d.minimised && !d.background) window.minimize()
   })
+  // brought up from the taskbar, it is not shown by us
+  if (d.minimised) window.once('restore', () => { if (maximize) { maximize = false; window.maximize() } })
   window.on('close', (event) => {
     if (d.canClose()) return
     event.preventDefault()

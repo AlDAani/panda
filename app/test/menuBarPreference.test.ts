@@ -10,8 +10,8 @@ import { loadSettings, updateSettings } from '../src/main/settings'
 
 const dirs: string[] = []
 afterEach(() => { dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })); handlers.clear(); vi.restoreAllMocks() })
-it.each(['win32', 'linux'])('%s tray defaults on, persists changes and rejects non-booleans without changing the Dock preference', (os) => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-menu-pref-')); dirs.push(dir)
+it.each(['linux'])('%s tray defaults on, persists changes and rejects non-booleans without changing the Dock preference', (os) => {
+  const dir = mkdtempSync(join(tmpdir(), 'panda-menu-pref-')); dirs.push(dir)
   const file = join(dir, 'settings.json')
   const setTrayVisible = vi.fn()
   const deps = { setShowNextMeeting: vi.fn(), file, os, permissions: {} as Parameters<typeof hookPreferences>[0]['permissions'], ask: false, setLogin: vi.fn(), loginOn: () => false, macName: () => '', relaunch: () => false, setTrayVisible, setDockVisible: vi.fn() }
@@ -37,7 +37,7 @@ it.each(['win32', 'linux'])('%s tray defaults on, persists changes and rejects n
 
 
 it('keeps recordings by default and persists only a valid retention preference', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-audio-pref-')); dirs.push(dir)
+  const dir = mkdtempSync(join(tmpdir(), 'panda-audio-pref-')); dirs.push(dir)
   const file = join(dir, 'settings.json')
   const deps = { setShowNextMeeting: vi.fn(), file, permissions: {} as Parameters<typeof hookPreferences>[0]['permissions'], ask: false, setLogin: vi.fn(), loginOn: () => false, macName: () => '', relaunch: () => false, setTrayVisible: vi.fn(), setDockVisible: vi.fn() }
   hookPreferences(deps)
@@ -83,24 +83,22 @@ it('shows meeting titles by default, preserves the opt-out across visibility cha
   expect(changed).toHaveBeenLastCalledWith(true)
 })
 
-it.each([
-  ['includeRecordingCredit', 'settings:recording-credit'],
-  ['liveTranscript', 'settings:live-transcript'],
-])('defaults %s on and persists only an explicit opt-out', (key, channel) => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-credit-')); dirs.push(dir)
+// a note pasted into a chat must not tell how it was made, unless the person asks for that line
+it('the recording credit is off by default, and only an explicit choice against that is saved', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'panda-credit-')); dirs.push(dir)
   const file = join(dir, 'settings.json')
   const deps = { setShowNextMeeting: vi.fn(), file, permissions: {} as Parameters<typeof hookPreferences>[0]['permissions'], ask: false, setLogin: vi.fn(), loginOn: () => false, macName: () => '', relaunch: () => false, setTrayVisible: vi.fn(), setDockVisible: vi.fn() }
   hookPreferences(deps)
-  const get = () => handlers.get('settings:get')!()[key]
-  const set = (value: unknown) => handlers.get(channel)!(null, value)
+  const get = () => handlers.get('settings:get')!().includeRecordingCredit
+  const set = (value: unknown) => handlers.get('settings:recording-credit')!(null, value)
   updateSettings(file, { theme: 'dark' })
-  expect(get()).toBe(true)
-  set(false)
+  expect(get()).toBe(false)
+  set(true)
   hookPreferences(deps)
   for (const invalid of [null, 1, 'true']) set(invalid)
-  expect(get()).toBe(false)
-  expect(loadSettings(file)).toMatchObject({ theme: 'dark', [key]: false })
-  set(true)
   expect(get()).toBe(true)
-  expect(loadSettings(file)).toEqual({ theme: 'dark', ...(key === 'liveTranscript' ? { transcriptionTiming: 'live' } : {}) })
+  expect(loadSettings(file)).toMatchObject({ theme: 'dark', includeRecordingCredit: true })
+  set(false)
+  expect(get()).toBe(false)
+  expect(loadSettings(file)).toEqual({ theme: 'dark' })
 })

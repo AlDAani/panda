@@ -127,9 +127,9 @@ function app(o: {
     await settleTranscription(2000); stopTranscriptionServer()
   }
   running.push(dispose)
-  const dir = o.reopen?.dir ?? mkdtempSync(join(tmpdir(), 'yogurt-finishing-'))
+  const dir = o.reopen?.dir ?? mkdtempSync(join(tmpdir(), 'panda-finishing-'))
   if (!o.reopen) dirs.push(dir)
-  const store = openStore(join(dir, 'yogurt.db'))
+  const store = openStore(join(dir, 'panda.db'))
   cleanup.push(() => store.close())
   initMeetings(store, () => ({ transcriptionTiming: o.timing ?? 'live', summaryTiming: o.summaryTiming }))
   const T0 = 1_000_000, clock = () => T0 + script.lengthS * 1000

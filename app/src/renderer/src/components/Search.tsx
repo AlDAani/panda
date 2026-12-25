@@ -1,7 +1,12 @@
 import { ActionTooltip } from './ActionTooltip'
 import { ShortcutKeys } from './ShortcutKeys'
 import { settingsRoute, settingsSections } from '../../../shared/routes'
-import { sections } from '../settingsSections'
+import { findable, sections, settingsKnow } from '../settingsSections'
+import { say } from '../../../shared/say'
+import { versionText } from '../version'
+import { useUpdate } from '../updateState'
+import { updateRow } from './cornerMenuModel'
+import { autoUpdateLabel } from './AutoUpdateSetting'
 import { useDialogFocus } from '../useDialogFocus'
 import { InlineError } from './InlineError'
 import { Dialog } from '@animate-ui/react/primitives/base-ui/dialog'
@@ -17,11 +22,14 @@ import { markWords } from '../../../shared/highlight'
 import { dayLabel, timeOf } from '../dates'
 import { parseSearchQuery } from '../../../shared/searchQuery'
 import { completeSearchPerson, matchSearchPeople, removeSearchSpan, searchPersonKey, uniqueSearchPeople, type SearchPersonMatch } from '../../../shared/searchPeople'
-import { byMeetings, isSearchQuestion, searchPalette } from '../searchRanking'
+import { besideToday, byMeetings, searchPalette, withWaysOn, type Command as SearchCommand } from '../searchRanking'
 import { searchDateCommand, searchDateLabel, searchFilterEmptyMessage, searchFilterHighlights } from '../searchFilters'
 
 /** typing settles this long before the search runs */
 const DEBOUNCE_MS = 120
+
+/** The way on to the search in Settings, here and on the page of all meetings */
+export const searchSettingsLabel = (text: string) => say(`Search settings for “${text}”`, `Найти «${text}» в настройках`)
 
 /** Pieces of text with the matched words marked: React text nodes only, so nothing in a note can run as markup */
 export function Marked({ parts }: { parts: SnippetPart[] }) {
@@ -48,11 +56,11 @@ function MeetingGroupRow({ name, email, count, hint }: { name: string; email?: s
 /**
  * ⌘K searches meetings and the app's destinations and actions. A folder scopes meeting results and new questions.
  */
-export function Search({ onSearchAll, initial, recent, inSettings = false, folder, folders, onOpen, onNavigate, onSettingsChange, onShortcuts, onClose, sidebarCollapsed, onToggleSidebar }: {
-  onSearchAll: (search: MeetingSearch) => void
+export function Search({ onSearchAll, onSearchSettings, initial, recent, inSettings = false, folder, folders, onOpen, onNavigate, onSettingsChange, onShortcuts, onCheckUpdates, onClose, sidebarCollapsed, onToggleSidebar }: {
+  onSearchAll: (search: MeetingSearch) => void; onSearchSettings: (text: string) => void
   initial?: { query: string; people?: Person[] }
   recent?: SearchResult[]
-  inSettings?: boolean; folder?: Folder; folders?: Folder[]; onOpen: (id: string) => void; onNavigate: (route: string, agendaDate?: number) => void; onSettingsChange: () => void; onShortcuts: () => void; onClose: () => void
+  inSettings?: boolean; folder?: Folder; folders?: Folder[]; onOpen: (id: string) => void; onNavigate: (route: string, agendaDate?: number) => void; onSettingsChange: () => void; onShortcuts: () => void; onCheckUpdates: () => void; onClose: () => void
   sidebarCollapsed: boolean; onToggleSidebar?: () => void
 }) {
   const [open, setOpen] = useState(true)
@@ -75,18 +83,18 @@ export function Search({ onSearchAll, initial, recent, inSettings = false, folde
   const request = { q, text: parsed.text.trim(), scope, peopleKey, people: selectedPeople, date: parsed.date, jumpAt: parsed.jumpAt, suggestions: personQuery.suggestions }
   const [results, setResults] = useState<(typeof request & { list: SearchResult[] }) | undefined>(() => !q.trim() && recent ? { ...request, list: recent } : undefined)
   const [active, setActive] = useState<number | null>(null)
-  const [prefs, setPrefs] = useState<Awaited<ReturnType<typeof window.yogurt.settings.get>>>()
+  const [prefs, setPrefs] = useState<Awaited<ReturnType<typeof window.panda.settings.get>>>()
   const [error, setError] = useState(false)
   const [running, setRunning] = useState(false)
-  useEffect(() => { void window.yogurt.settings.get().then(setPrefs) }, [])
+  useEffect(() => { void window.panda.settings.get().then(setPrefs) }, [])
   useEffect(() => {
     let sequence = 0
     const load = () => {
       const current = ++sequence
-      void window.yogurt.search.peopleWithCounts().then(p => { if (current === sequence) setPeople(p) }, () => { if (current === sequence) setError(true) })
+      void window.panda.search.peopleWithCounts().then(p => { if (current === sequence) setPeople(p) }, () => { if (current === sequence) setError(true) })
     }
     load()
-    const off = window.yogurt.meetings.onChange(load)
+    const off = window.panda.meetings.onChange(load)
     return () => { sequence++; off() }
   }, [])
   const [queryFailed, setQueryFailed] = useState(false)
@@ -100,6 +108,8 @@ export function Search({ onSearchAll, initial, recent, inSettings = false, folde
     scrollSelection.current = false
     setActive(index)
   }
+  // the first row about updates says the same here and in the menu at the panda
+  const update = useUpdate()
   const cached = !q.trim() && scope?.id === folder?.id ? recent : undefined
 
   useEffect(() => {
@@ -108,7 +118,7 @@ export function Search({ onSearchAll, initial, recent, inSettings = false, folde
     const run = (sequence: number) => {
       // Enter or Retry can supersede this read before the debounce fires.
       if (sequence !== seq.current) return
-      void window.yogurt.search.query(q, scope?.id, selectedPeople).then(list => {
+      void window.panda.search.query(q, scope?.id, selectedPeople).then(list => {
         if (sequence !== seq.current) return
         setQueryFailed(false); setResults({ ...request, list }); setActive(null)
       }, () => { if (sequence === seq.current) setQueryFailed(true) })
@@ -141,46 +151,51 @@ export function Search({ onSearchAll, initial, recent, inSettings = false, folde
   const filtered = !!shown.date || shown.people.length > 0
   const navigate = (route: string) => { onNavigate(route) }
   const settingsAction = async (run: () => Promise<void>) => { await run(); onSettingsChange() }
-  // Inside Settings, sections are places to go; elsewhere, settings found by name or by what's in them.
+  // Settings found by name or by what's in them, from inside Settings too, where they are places to go.
   const sectionCommands = settingsSections.map(id => ({
     id: 'settings-' + id, label: sections[id].label(),
-    ...inSettings ? { group: t('Go to') } : { group: t('Settings'), synonyms: sections[id].synonyms() },
+    group: inSettings ? t('Go to') : t('Settings'), synonyms: sections[id].synonyms(), ...(id === 'visibility' ? findable.visibility : {}), yields: id === 'visibility',
     run: () => navigate(settingsRoute(id)),
   }))
-  const allCommands: {
-    id: string; label: string; group: string; run(): void | Promise<void>
-    query?: string; synonyms?: string[]; shortcut?: string; folder?: Folder
-  }[] = [
+  const allCommands: (SearchCommand & {
+    id: string; run(): void | Promise<void>; shortcut?: string; folder?: Folder
+  })[] = [
     { id: 'meetings', label: t('Meetings'), group: t('Go to'), run: () => navigate(''), shortcut: keys('⌘1') },
     { id: 'chat', synonyms: ['chat'], label: t('Ask'), group: t('Go to'), run: () => navigate('/chat'), shortcut: keys('⌘2') },
-    { id: 'shared-links', label: t('Shared links'), group: t('Go to'), run: () => navigate('/shared-links') },
     { id: 'trash', label: t('Trash'), group: t('Go to'), run: () => navigate('/trash'), shortcut: keys('⌘3') },
     { id: 'settings', synonyms: ['preferences', 'prefs'], label: t('Settings'), group: t('Go to'), run: () => navigate('/settings'), shortcut: keys('⌘,') },
     ...inSettings ? sectionCommands : [],
-    { id: 'shortcuts', label: t('Keyboard shortcuts'), group: t('Go to'), run: onShortcuts, shortcut: keys('⌘/') },
+    { id: 'shortcuts', label: t('Keyboard shortcuts'), group: t('Go to'), ...findable.shortcuts, yields: true, run: onShortcuts, shortcut: keys('⌘/') },
+    // the number itself: with an update waiting, the dialog and its row are about the next one
+    { id: 'about', label: versionText(), group: t('Settings'), ...findable.about, yields: true, run: () => navigate('/settings/about') },
+    { id: 'check-updates', label: updateRow(update).label, group: t('Settings'), ...findable.updates(update?.state === 'ready'), yields: true, run: onCheckUpdates },
+    { id: 'auto-updates', label: autoUpdateLabel(), group: inSettings ? t('Go to') : t('Settings'), ...findable.autoUpdates, yields: true, run: () => navigate('/settings/auto-updates') },
     ...(onToggleSidebar ? [{ id: 'sidebar', label: sidebarCollapsed ? t('Show sidebar') : t('Hide sidebar'), group: t('Go to'), synonyms: [t('View')], run: onToggleSidebar, shortcut: keys('⌃⌘S') }] : []),
     ...[...folders ?? []].sort(byMeetings).map((f) => ({ id: `folder-${f.id}`, label: f.name, group: t('Folders'), synonyms: [t('Folders')], folder: f, run: () => navigate(`/folder/${f.id}`) })),
-    { id: 'theme-light', synonyms: ['theme', 'appearance', 'mode', 'light'], label: t('Light theme'), group: t('Appearance'), run: () => settingsAction(() => window.yogurt.settings.setTheme('light')) },
-    { id: 'theme-dark', synonyms: ['theme', 'appearance', 'mode', 'dark'], label: t('Dark theme'), group: t('Appearance'), run: () => settingsAction(() => window.yogurt.settings.setTheme('dark')) },
-    { id: 'theme-system', synonyms: ['theme', 'appearance', 'mode', 'system'], label: osWords({ mac: t('Match my Mac'), windows: t('Match Windows'), linux: t('Match my system') }), group: t('Appearance'), run: () => settingsAction(() => window.yogurt.settings.setTheme('system')) },
+    { id: 'theme-light', synonyms: ['theme', 'appearance', 'mode', 'light'], label: t('Light theme'), group: t('Appearance'), run: () => settingsAction(() => window.panda.settings.setTheme('light')) },
+    { id: 'theme-dark', synonyms: ['theme', 'appearance', 'mode', 'dark'], label: t('Dark theme'), group: t('Appearance'), run: () => settingsAction(() => window.panda.settings.setTheme('dark')) },
+    { id: 'theme-system', synonyms: ['theme', 'appearance', 'mode', 'system'], label: osWords({ mac: t('Match my Mac'), windows: t('Match Windows'), linux: t('Match my system') }), group: t('Appearance'), run: () => settingsAction(() => window.panda.settings.setTheme('system')) },
     ...(prefs ? [
-      { id: 'login', label: prefs.openAtLogin ? t('Turn off open at login') : t('Open Yogurt at login'), group: t('Settings'), run: () => settingsAction(() => window.yogurt.settings.setOpenAtLogin(!prefs.openAtLogin)) },
-      { id: 'auto-stop', label: prefs.stopWhenCallEnds ? t('Keep recording when the call ends') : t('Stop recording when the call ends'), group: t('Settings'), run: () => settingsAction(() => window.yogurt.settings.setStopWhenCallEnds(!prefs.stopWhenCallEnds)) },
+      { id: 'login', label: prefs.openAtLogin ? t('Turn off open at login') : t('Open Panda at login'), group: t('Settings'), run: () => settingsAction(() => window.panda.settings.setOpenAtLogin(!prefs.openAtLogin)) },
+      { id: 'auto-stop', label: prefs.stopWhenCallEnds ? t('Keep recording when the call ends') : t('Stop recording when the call ends'), group: t('Settings'), run: () => settingsAction(() => window.panda.settings.setStopWhenCallEnds(!prefs.stopWhenCallEnds)) },
     ] : []),
     ...inSettings ? [] : sectionCommands,
-  ].filter(c => (!c.id.startsWith('theme-') || !!prefs) && (c.id !== 'auto-stop' || prefs?.detectMeetingsAutomatically !== false))
+  ].filter(c => (!c.id.startsWith('theme-') || !!prefs) && (c.id !== 'auto-stop' || prefs?.detectMeetingsAutomatically !== false || prefs?.hideWhenSharing))
   const rank = (search: typeof request, list: SearchResult[]) => {
     const date = searchDateCommand(search.jumpAt, search.q)
     const commands: typeof allCommands = date ? [{ ...date, run: () => onNavigate('', date.at) }, ...allCommands] : allCommands
     const defaults: typeof allCommands = inSettings ? sectionCommands : []
-    const matches = searchPalette(commands, list, search.q, search.q, search.suggestions, !!search.date || !!search.people.length, defaults)
+    const matches = searchPalette(commands, list, search.q, search.q, search.suggestions, !!search.date || !!search.people.length, defaults, besideToday(search))
     if (!search.q.trim() && !inSettings) {
       matches.rows.push(...commands.filter(c => c.id === 'settings').map(command => ({ kind: 'command' as const, command })))
     }
-    if (search.q.trim()) matches.rows.push({ kind: 'command', command: {
-      id: 'all-meetings', label: t("Search all meetings for '{query}'", { query: search.q.trim() }), group: '',
+    const typed = search.q.trim()
+    if (typed) matches.rows = withWaysOn<typeof matches.rows[number]>(matches, typed, { kind: 'command', command: {
+      id: 'all-meetings', label: t("Search all meetings for '{query}'", { query: typed }), group: '',
       run: () => onSearchAll({ text: search.text.replace(/\s+/g, ' '), people: search.people, folders: search.scope ? [search.scope.id] : [], date: search.date }),
-    } })
+    } }, () => (settingsKnow(typed) ? { kind: 'command', command: {
+      id: 'settings-search', label: searchSettingsLabel(typed), group: '', run: () => onSearchSettings(typed),
+    } } : undefined))
     return matches
   }
   const palette = results ? rank(results, results.list) : rank(request, [])
@@ -228,10 +243,10 @@ export function Search({ onSearchAll, initial, recent, inSettings = false, folde
     if (running || !query.trim()) return
     setRunning(true); setError(false)
     try {
-      const id = await window.yogurt.conversations.current(scope ? [{ kind: 'folder', id: scope.id }] : [], true)
-      const sent = await window.yogurt.conversations.ask(id, query)
+      const id = await window.panda.conversations.current(scope ? [{ kind: 'folder', id: scope.id }] : [], true)
+      const sent = await window.panda.conversations.ask(id, query)
       if (!sent) throw new Error('Question was not saved')
-      if (typeof sent !== 'string') await window.yogurt.conversations.draft(id, query)
+      if (typeof sent !== 'string') await window.panda.conversations.draft(id, query)
       onNavigate(`/chat/${typeof sent === 'string' ? sent : id}`); setOpen(false)
     } catch { setError(true); setRunning(false) }
   }
@@ -262,9 +277,9 @@ export function Search({ onSearchAll, initial, recent, inSettings = false, folde
     if (queryFailed && q.trim()) { void ask(q.trim()); return }
     if (settled) { activate(selected); return }
     // Enter before the debounce finishes must act on the new query.
-    if (isSearchQuestion(q)) { void ask(q.trim()); return }
+    if (rank(request, []).rows[0]?.kind === 'ask') { void ask(q.trim()); return }
     const mine = ++seq.current
-    void window.yogurt.search.query(q, scope?.id, selectedPeople).then(list => {
+    void window.panda.search.query(q, scope?.id, selectedPeople).then(list => {
       if (mine !== seq.current) return
       setQueryFailed(false); setResults({ ...request, list }); setActive(null)
       const next = rank(request, list)
@@ -277,7 +292,7 @@ export function Search({ onSearchAll, initial, recent, inSettings = false, folde
     : selected?.kind === 'command' && selected.command.folder && !enterAsks
       ? { key: '↵', label: t('Open folder') } : undefined
   const primaryHint = enterAsks || selected?.kind === 'ask' ? t('Ask')
-    : selected?.kind === 'command' && selected.command.id === 'all-meetings' ? t('Search')
+    : selected?.kind === 'command' && ['all-meetings', 'settings-search'].includes(selected.command.id) ? t('Search')
     : groupHint ? groupHint.label
     : selected?.kind === 'meeting' ? t('Open note')
     : selected?.kind === 'command' && selected.command.group === t('Go to') && selected.command.id !== 'sidebar' ? t('Go to')
@@ -290,7 +305,7 @@ export function Search({ onSearchAll, initial, recent, inSettings = false, folde
       <li role="presentation" className="command-section">{t('Ask')}</li>
       <li id="search-ask" data-testid="search-ask" role="option" aria-selected={activeIndex === i} aria-disabled={running}
         onMouseMove={(e) => hover(e, i)} onClick={() => void ask(row.query)} className="workspace-menu-row search-row command-row search-ask">
-        <span className="shrink-0">{t('Ask Yogurt')}</span><span aria-hidden="true">·</span><span className="command-label">{row.query}</span>
+        <span className="shrink-0">{t('Ask Panda')}</span><span aria-hidden="true">·</span><span className="command-label">{row.query}</span>
         {returnKey}
       </li>
     </Fragment>
@@ -329,7 +344,7 @@ export function Search({ onSearchAll, initial, recent, inSettings = false, folde
       <div id={`command-${c.id}`} data-testid={`command-${c.id}`} role="option" aria-selected={activeIndex === i} aria-current={current || undefined} aria-disabled={running}
         onMouseMove={(e) => hover(e, i)} onClick={() => void runCommand(c)} className="workspace-menu-row search-row command-row">
         {folder && <FolderGlyph appearance={folder} />}
-        {c.id === 'all-meetings' && <SearchIcon size={15} aria-hidden="true" />}
+        {(c.id === 'all-meetings' || c.id === 'settings-search') && <SearchIcon size={15} aria-hidden="true" />}
         {folder ? <MeetingGroupRow name={c.label} count={folder.count} hint={activeIndex === i ? groupHint : undefined} />
           : <span className="command-label">{c.label}{current && <span aria-hidden="true"> ✓</span>}</span>}
         {!folder && activeIndex === i && (c.shortcut
@@ -341,7 +356,7 @@ export function Search({ onSearchAll, initial, recent, inSettings = false, folde
   return (
     <Dialog.Root open={open && (!!results || queryFailed)} onOpenChange={setOpen}>
     <Dialog.Portal keepMounted>
-      <Dialog.Backdrop className="search-backdrop no-drag fixed inset-0 z-[100]" transition={{ ease: motion.out, duration: motion.micro / 1000 }} exitTransition={{ ease: motion.out, duration: motion.micro / 1000 }} />
+      <Dialog.Backdrop className="search-backdrop no-drag fixed inset-0 z-[101]" transition={{ ease: motion.out, duration: motion.micro / 1000 }} exitTransition={{ ease: motion.out, duration: motion.micro / 1000 }} />
       <MotionPopup ref={popupRef} initialFocus={input} finalFocus={false} data-testid="search" role="dialog" aria-modal="true" aria-label={t('Search and commands')} onKeyDown={onKeyDown}
         // a click anywhere in the panel keeps typing, arrows and Esc in the search box
         onMouseDown={(e) => { if (e.target !== input.current) { e.preventDefault(); input.current?.focus() } }}
@@ -396,7 +411,7 @@ export function Search({ onSearchAll, initial, recent, inSettings = false, folde
           </ul>
           <ul role="presentation" className="search-all">{rows.slice(end).map((row, index) => renderRow(row, end + index))}</ul>
         </div>
-        {error && <p role="alert" className="px-5 pb-3 text-xs text-danger">{t("Yogurt couldn't make that change.")}</p>}
+        {error && <p role="alert" className="px-5 pb-3 text-xs text-danger">{t("Panda couldn't make that change.")}</p>}
         <div className="search-footer">
           {enterAsks
             ? <button className="search-ask-hint" data-testid="search-primary-hint" onClick={() => void ask(q.trim())}><kbd className="search-key">↵</kbd>{t('Ask')}</button>

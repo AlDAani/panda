@@ -55,7 +55,7 @@ export function peopleChipSummary(people: Person[], me: string) {
 /** One settings read per surface, shared by all of its compact attendee labels. */
 export function useMyName() {
   const [me, setMe] = useState('')
-  useEffect(() => { void window.yogurt.settings.get().then((s) => setMe(s.myName || s.macName)) }, [])
+  useEffect(() => { void window.panda.settings.get().then((s) => setMe(s.myName || s.macName)) }, [])
   return me
 }
 
@@ -108,14 +108,14 @@ function Card({ m, me, motionProps, chip, onClose }: { m: Meeting; me: string; m
     let sequence = 0
     const load = () => {
       const current = ++sequence
-      void window.yogurt.search.people().then(p => { if (current === sequence) setKnown(p) }, () => {})
-      void window.yogurt.calendar.day(m.eventStartedAt ?? m.startedAt).then(day => {
+      void window.panda.search.people().then(p => { if (current === sequence) setKnown(p) }, () => {})
+      void window.panda.calendar.day(m.eventStartedAt ?? m.startedAt).then(day => {
         if (current === sequence) setEvents(day.status === 'granted' ? day.events : [])
       }, () => { if (current === sequence) setEvents([]) })
     }
     load()
-    const offPeople = window.yogurt.meetings.onChange(load), offCalendar = window.yogurt.calendar.onChange(load)
-    const offEvents = window.yogurt.calendar.onEventsChange(load)
+    const offPeople = window.panda.meetings.onChange(load), offCalendar = window.panda.calendar.onChange(load)
+    const offEvents = window.panda.calendar.onEventsChange(load)
     return () => { sequence++; offPeople(); offCalendar(); offEvents() }
   }, [m.id, m.startedAt, m.eventStartedAt, m.eventId])
   const input = useRef<HTMLInputElement>(null)
@@ -137,8 +137,8 @@ function Card({ m, me, motionProps, chip, onClose }: { m: Meeting; me: string; m
   useEffect(() => { card.current?.querySelector('[role="option"][aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }) }, [active])
   useEffect(() => { if (adding) input.current?.focus({ preventScroll: true }) }, [adding])
   const change = async (action: 'add' | 'remove', p: Person, index?: number) => {
-    try { if (await window.yogurt.meetings.changeAttendee(m.id, action, p, index)) return true } catch { /* show the same retry message */ }
-    toasts.add({ type: 'error', title: t("Yogurt couldn't make that change. Try again.") })
+    try { if (await window.panda.meetings.changeAttendee(m.id, action, p, index)) return true } catch { /* show the same retry message */ }
+    toasts.add({ type: 'error', title: t("Panda couldn't make that change. Try again.") })
     return false
   }
   const add = async (p = parsePerson(text)) => {
@@ -152,7 +152,7 @@ function Card({ m, me, motionProps, chip, onClose }: { m: Meeting; me: string; m
   const save = async (next: Person) => {
     const { p, i } = editing!
     if (next.name === personName(p.name) && same(next.email ?? '', p.email ?? '')) { showList(p); return }
-    if (!await window.yogurt.meetings.renameAttendee(m.id, i, next.name, p, next.email)) throw new Error('Attendee unavailable')
+    if (!await window.panda.meetings.renameAttendee(m.id, i, next.name, p, next.email)) throw new Error('Attendee unavailable')
     showList(next, m.attendees)
   }
   const remove = async (p: Person, i: number) => {
@@ -254,7 +254,7 @@ function AttendeeEditor({ person, onSave, onCancel }: { person: Person; onSave: 
     const data = new FormData(e.currentTarget)
     setBusy(true)
     try { await onSave({ name: String(data.get('name')).trim(), email: String(data.get('email')).trim() || null }) }
-    catch { toasts.add({ type: 'error', title: t("Yogurt couldn't make that change. Try again.") }) }
+    catch { toasts.add({ type: 'error', title: t("Panda couldn't make that change. Try again.") }) }
     finally { setBusy(false) }
   }}
     onInput={e => { if (invalid && !e.currentTarget.querySelector('[aria-invalid="true"]:invalid')) setInvalid(null) }}

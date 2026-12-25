@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Capture, captureArgs, foldersToJoin, hookCapture, recordingBusy, recordingFinished, recordingMicState, recordingPaused, recordingSettled, rejoinInterrupted, onRecordingEvent, setMicMuted, setRecordingPaused, settleRecording, encodeFrame, FrameParser, type CaptureOpts, type CaptureProc, type Frame } from '../src/main/capture'
+import { Capture, captureArgs, foldersToJoin, hookCapture, recordingFinished, recordingMicState, recordingPaused, recordingSettled, rejoinInterrupted, onRecordingEvent, setMicMuted, setRecordingPaused, settleRecording, encodeFrame, FrameParser, type CaptureOpts, type CaptureProc, type Frame } from '../src/main/capture'
 import { fakeAudioDuration, fakeCaptureProc, joinFakeParts, readWav, wavOf } from '../src/main/fakeCapture'
-import { feedRecording, wavDecode } from '../src/main/asr/backfill'
+import { feedRecording } from '../src/main/asr/backfill'
 import { fakeMicList, setFakeMics } from '../src/main/fake'
 import { openStore } from '../src/main/store'
 
@@ -124,7 +124,7 @@ describe('fake capture', () => {
   afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }) })
 
   it('finishes both tracks when Stop arrives during a playback tick', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'yogurt-cap-stop-'))
+    dir = mkdtempSync(join(tmpdir(), 'panda-cap-stop-'))
     const clock = vi.spyOn(Date, 'now').mockReturnValue(0)
     try {
       const proc = fakeCaptureProc(dir)
@@ -145,7 +145,7 @@ describe('fake capture', () => {
   })
 
   it('pause emits no new PCM; resuming retains the existing meeting timeline', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'yogurt-cap-pause-'))
+    dir = mkdtempSync(join(tmpdir(), 'panda-cap-pause-'))
     const c = new Capture(fakeCaptureProc(dir))
     const frames: number[] = []
     c.on('pcm', (_track, ms) => frames.push(ms))
@@ -163,7 +163,7 @@ describe('fake capture', () => {
   })
 
   it('records before Apple speech is enabled by command', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'yogurt-cap-speech-'))
+    dir = mkdtempSync(join(tmpdir(), 'panda-cap-speech-'))
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
     const c = new Capture(fakeCaptureProc(dir))
     const pcm = vi.fn(), speech = vi.fn()
@@ -181,7 +181,7 @@ describe('fake capture', () => {
   })
 
   it('saves silence at the confirmed boundaries, with continuous call PCM and speech through Stop', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'yogurt-cap-muted-'))
+    dir = mkdtempSync(join(tmpdir(), 'panda-cap-muted-'))
     const clock = vi.spyOn(Date, 'now').mockReturnValue(0)
     try {
       const c = new Capture(fakeCaptureProc(dir, 0, { speech: true }))
@@ -202,8 +202,9 @@ describe('fake capture', () => {
       expect(speech).toEqual(['them'])
       // Re-transcription decodes the saved tracks in 100 ms pieces, including the 50 ms cut inside one piece.
       const heard = { me: [] as number[], them: [] as number[] }
+      async function* samplesOf(track: string) { yield readWav(join(dir, `${track}.wav`)) }
       const duration = await feedRecording({
-        tracks: { me: wavDecode(join(dir, 'me.wav')), them: wavDecode(join(dir, 'them.wav')) },
+        tracks: { me: samplesOf('me'), them: samplesOf('them') },
         backlogMs: () => 0,
         push: (track, ms, samples) => {
           if (samples.some(x => x !== 0)) heard[track].push(ms)
@@ -225,7 +226,7 @@ describe('fake capture', () => {
   })
 
   it('append parts preserve the complete original PCM prefix and carry forward timeline after reopening', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'yogurt-cap-append-'))
+    dir = mkdtempSync(join(tmpdir(), 'panda-cap-append-'))
     const first = new Capture(fakeCaptureProc(dir))
     await new Promise((r) => setTimeout(r, 350)); await first.stop()
     const original = readFileSync(join(dir, 'me.wav')), startMs = fakeAudioDuration(dir)
@@ -246,7 +247,7 @@ describe('fake capture', () => {
   })
 
   it('records from the chosen fake mic, switches without stopping, and falls back to Auto when it goes away', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'yogurt-cap-mic-'))
+    dir = mkdtempSync(join(tmpdir(), 'panda-cap-mic-'))
     setFakeMics(null)
     const c = new Capture(fakeCaptureProc(dir, 0, { mic: 'fake-yeti' }))
     const mics: unknown[] = [], warns: string[] = [], frames: number[] = []
@@ -277,7 +278,7 @@ describe('fake capture', () => {
   })
 
   it('a remembered fake mic that is not here records with Auto, quietly', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'yogurt-cap-mic-'))
+    dir = mkdtempSync(join(tmpdir(), 'panda-cap-mic-'))
     setFakeMics(null)
     const c = new Capture(fakeCaptureProc(dir, 0, { mic: 'unplugged' }))
     const mics: unknown[] = [], warns: string[] = []
@@ -289,7 +290,7 @@ describe('fake capture', () => {
   })
 
   it('plays both fixture tracks at real-time speed, and stops', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'yogurt-cap-'))
+    dir = mkdtempSync(join(tmpdir(), 'panda-cap-'))
     const c = new Capture(fakeCaptureProc(dir))
     const got: { track: string; ms: number; n: number }[] = []
     c.on('pcm', (track, ms, samples) => got.push({ track, ms, n: samples.length }))
@@ -307,9 +308,9 @@ describe('fake capture', () => {
 
 describe('after a crash', () => {
   it('the meeting row is stopped on the next start and its segments remain', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'yogurt-db-'))
+    const dir = mkdtempSync(join(tmpdir(), 'panda-db-'))
     try {
-      const file = join(dir, 'yogurt.db')
+      const file = join(dir, 'panda.db')
       const s1 = openStore(file)
       const m = s1.createMeeting({ title: 'x', startedAt: 1, endedAt: null, eventId: null, app: null, attendees: [], state: 'recording' })
       s1.addSegments([{ meetingId: m.id, track: 'me', startMs: 0, endMs: 900, text: 'hello there', speaker: null }])
@@ -611,7 +612,7 @@ describe('restart after a crash', () => {
 })
 
 describe('quitting while a recording is being finished', () => {
-  it('stays busy and waits while a join runs, and is idle once it ends', async () => {
+  it('waits while a join runs, and no longer once it ends', async () => {
     let release: () => void = () => {}
     const slow = new Promise<void>((r) => { release = r })
     const procs: ReturnType<typeof fakeProc>[] = []
@@ -621,22 +622,18 @@ describe('quitting while a recording is being finished', () => {
       start: (_d, o) => { const f = fakeProc(); procs.push(f); return new Capture(f.proc, { startMs: o?.startMs }) },
       join: () => slow,
     })
-    expect(recordingBusy()).toBe(false)
     startFn({ id: 'q1' })
-    expect(recordingBusy()).toBe(true)
     procs[0].exit(null, 'SIGKILL')           // restart: a part to join later
     stopFn({ id: 'q1' })
     procs[1].exit(0)
     await tick(); await tick()
     // no capture is active any more, but the join is in flight
-    expect(recordingBusy()).toBe(true)
     let settled = false
     const waiting = settleRecording().then(() => { settled = true })
     await new Promise((r) => setTimeout(r, 30))
     expect(settled).toBe(false)
     release()
     await waiting
-    expect(recordingBusy()).toBe(false)
   })
 
   it('gives up waiting after the cap', async () => {
@@ -658,7 +655,7 @@ describe('quitting while a recording is being finished', () => {
 })
 
 describe('joining parts left behind by a quit', () => {
-  const root = () => mkdtempSync(join(tmpdir(), 'yogurt-parts-'))
+  const root = () => mkdtempSync(join(tmpdir(), 'panda-parts-'))
   it('picks only meeting folders that still have part files', () => {
     const r = root()
     try {
@@ -713,7 +710,7 @@ describe('joining parts left behind by a quit', () => {
 
 describe('waiting for a recording with a cap', () => {
   it('stops waiting after the cap, so what exists can be served', async () => {
-    const r = mkdtempSync(join(tmpdir(), 'yogurt-parts-'))
+    const r = mkdtempSync(join(tmpdir(), 'panda-parts-'))
     try {
       mkdirSync(join(r, 'slow')); writeFileSync(join(r, 'slow', 'part.1.json'), '{}')
       void rejoinInterrupted(r, () => new Promise<void>(() => {}))

@@ -11,9 +11,9 @@ import { openStore, type Store } from '../src/main/store'
 const dirs: string[] = []
 const stores: Store[] = []
 function fresh(): Store {
-  const d = mkdtempSync(join(tmpdir(), 'yogurt-store-'))
+  const d = mkdtempSync(join(tmpdir(), 'panda-store-'))
   dirs.push(d)
-  const s = openStore(join(d, 'yogurt.db'))
+  const s = openStore(join(d, 'panda.db'))
   stores.push(s)
   return s
 }
@@ -154,12 +154,12 @@ describe('store', () => {
   })
 
   it('adds the edited column to a notes table from before it existed', () => {
-    const d = mkdtempSync(join(tmpdir(), 'yogurt-store-'))
+    const d = mkdtempSync(join(tmpdir(), 'panda-store-'))
     dirs.push(d)
-    const old = new DatabaseSync(join(d, 'yogurt.db'))
+    const old = new DatabaseSync(join(d, 'panda.db'))
     old.exec(`CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id TEXT NOT NULL UNIQUE, mine TEXT NOT NULL DEFAULT '', enhanced TEXT)`)
     old.close()
-    const s = openStore(join(d, 'yogurt.db'))
+    const s = openStore(join(d, 'panda.db'))
     stores.push(s)
     const m = s.createMeeting({ ...base, startedAt: 1 })
     s.setNotes(m.id, { enhanced: 'x', edited: true })
@@ -200,9 +200,9 @@ describe('store', () => {
   })
 
   it('keeps notes search correct after VACUUM', () => {
-    const d = mkdtempSync(join(tmpdir(), 'yogurt-store-'))
+    const d = mkdtempSync(join(tmpdir(), 'panda-store-'))
     dirs.push(d)
-    const file = join(d, 'yogurt.db')
+    const file = join(d, 'panda.db')
     const s = openStore(file)
     stores.push(s)
     const ms = [1, 2, 3, 4].map((i) => s.createMeeting({ ...base, startedAt: i }))
@@ -226,7 +226,7 @@ describe('store', () => {
     expect(s.markInterrupted()).toBe(0)
   })
 
-  // #394: a meeting cut off by a crash or quit kept no end, so its note never offered Resume, even reopened seconds later
+  // a meeting cut off by a crash or quit kept no end, so its note never offered Resume, even reopened seconds later
   it('gives an interrupted recording an end: its audio\'s last write, else its last line, else now', () => {
     const s = fresh()
     const heard = s.createMeeting({ ...base, startedAt: 1_000 })
@@ -373,7 +373,7 @@ it("knows the last meeting's language, for Apple's speech to start listening in"
 })
 
 describe('round 2: hidden lines', () => {
-  it('a hidden line is kept but left out of the transcript, the preview and search until it is shown again', () => {
+  it('a hidden line is kept but left out of the transcript, the preview and search', () => {
     const s = openStore(':memory:')
     const m = s.createMeeting({ title: 't', startedAt: 1, endedAt: 2, eventId: null, app: null, attendees: [], state: 'done' })
     s.addSegments([
@@ -388,15 +388,13 @@ describe('round 2: hidden lines', () => {
     expect(s.segments(m.id).map((x) => x.text)).toEqual(['budget is twelve euros'])
     expect(s.search('zebra', 5)).toEqual([])
     expect(s.preview(m.id)).not.toContain('zebra')
-    s.showSegments(m.id)
-    expect(s.segments(m.id).map((x) => x.text)).toEqual(['budget is twelve euros', 'budget is twelve euros', 'zebra pancakes'])
-    expect(s.search('zebra', 5)).toHaveLength(1)
+    expect(s.segments(m.id, { hidden: true })).toHaveLength(3)
   })
 })
 
 describe('a database from when voices had letters', () => {
   it('loses the letters (those lines say Them) and the speakers table; names from the call are kept from then on', () => {
-    const d = mkdtempSync(join(tmpdir(), 'yogurt-store-')); dirs.push(d)
+    const d = mkdtempSync(join(tmpdir(), 'panda-store-')); dirs.push(d)
     const file = join(d, 'y.db')
     const first = openStore(file)
     const m = first.createMeeting({ title: 't', startedAt: 1, endedAt: 2, eventId: null, app: null, attendees: [], state: 'done' })
@@ -435,17 +433,22 @@ describe('round 3: the search index and hidden lines, on a fresh database and on
     db.close()
   }
   const integrity = (s: Store) => { s.db.exec("INSERT INTO segments_fts(segments_fts, rank) VALUES ('integrity-check', 1)") }
+  /** SQLite's check wants every line of the table in the index, so hidden ones go back first: one that was not taken out right is then in it twice */
+  const show = (s: Store, id: string) => {
+    s.db.prepare('INSERT INTO segments_fts(rowid, text) SELECT id, text FROM segments WHERE meeting_id = ? AND hidden = 1').run(id)
+    s.db.prepare('UPDATE segments SET hidden = 0 WHERE meeting_id = ?').run(id)
+  }
   const segs = (id: string) => [{ meetingId: id, track: 'me' as const, startMs: 0, endMs: 1, text: 'banana echo line', speaker: 'me' }, { meetingId: id, track: 'them' as const, startMs: 0, endMs: 1, text: 'banana real', speaker: 'A' }]
   const steps: Record<string, (s: Store, id: string, b: number) => void> = {
-    'hide, show': (s, id, b) => { s.hideSegments([b]); s.showSegments(id) },
-    'hide, speaker update, show': (s, id, b) => { s.hideSegments([b]); s.setSegmentSpeakers([{ id: b, speaker: 'C' }]); s.showSegments(id) },
+    'hide, show': (s, id, b) => { s.hideSegments([b]); show(s, id) },
+    'hide, speaker update, show': (s, id, b) => { s.hideSegments([b]); s.setSegmentSpeakers([{ id: b, speaker: 'C' }]); show(s, id) },
     'hide, delete the meeting': (s, id, b) => { s.hideSegments([b]); s.deleteMeeting(id) },
-    'live hidden line, show': (s, id) => { s.addSegments([{ meetingId: id, track: 'me', startMs: 5, endMs: 6, text: 'cherry', speaker: 'me', hidden: true }]); s.showSegments(id) },
+    'live hidden line, show': (s, id) => { s.addSegments([{ meetingId: id, track: 'me', startMs: 5, endMs: 6, text: 'cherry', speaker: 'me', hidden: true }]); show(s, id) },
     'live hidden line, delete the meeting': (s, id) => { s.addSegments([{ meetingId: id, track: 'me', startMs: 5, endMs: 6, text: 'cherry', speaker: 'me', hidden: true }]); s.deleteMeeting(id) },
   }
   for (const mode of ['from before', 'fresh'] as const) for (const [name, step] of Object.entries(steps)) {
     it(`${mode}: ${name} leaves the search index whole`, () => {
-      const d = mkdtempSync(join(tmpdir(), 'yogurt-store-')); dirs.push(d)
+      const d = mkdtempSync(join(tmpdir(), 'panda-store-')); dirs.push(d)
       const file = join(d, 'y.db')
       if (mode === 'from before') oldSchema(file)
       const s = openStore(file); stores.push(s)
@@ -476,19 +479,19 @@ describe('round 3: the search index and hidden lines, on a fresh database and on
     expect(() => integrity(s)).not.toThrow()
   })
   it('a database from before: hide and show twice, then delete with a hidden line', () => {
-    const d = mkdtempSync(join(tmpdir(), 'yogurt-store-')); dirs.push(d)
+    const d = mkdtempSync(join(tmpdir(), 'panda-store-')); dirs.push(d)
     const file = join(d, 'y.db'); oldSchema(file)
     const s = openStore(file); stores.push(s)
     const b = s.segments('old1').find((x) => x.track === 'me')!.id
-    s.hideSegments([b]); s.showSegments('old1'); expect(() => integrity(s)).not.toThrow()
-    s.hideSegments([b]); s.showSegments('old1'); expect(() => integrity(s)).not.toThrow()
+    s.hideSegments([b]); show(s, 'old1'); expect(() => integrity(s)).not.toThrow()
+    s.hideSegments([b]); show(s, 'old1'); expect(() => integrity(s)).not.toThrow()
     s.hideSegments([b]); expect(() => s.deleteMeeting('old1')).not.toThrow(); expect(() => integrity(s)).not.toThrow()
   })
 })
 
 it('persists speaker order across reopening and late attribution, including hidden history', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-colours-')); dirs.push(dir)
-  const file = join(dir, 'yogurt.db')
+  const dir = mkdtempSync(join(tmpdir(), 'panda-colours-')); dirs.push(dir)
+  const file = join(dir, 'panda.db')
   const first = openStore(file)
   const m = first.createMeeting({ ...base, startedAt: 1 })
   first.addSegments([
@@ -512,7 +515,7 @@ it('persists speaker order across reopening and late attribution, including hidd
 })
 
 
-it('retains confident echoes through storage and the final sweep, and restores their normal visibility', () => {
+it('retains confident echoes through storage and the final sweep', () => {
   const s = openStore(':memory:')
   const m = s.createMeeting({ title: 't', startedAt: 1, endedAt: 2, eventId: null, app: null, attendees: [], state: 'done' })
   s.addSegments([{ meetingId: m.id, track: 'me', startMs: 0, endMs: 1000, text: 'quiet echo', speaker: 'me', hidden: true, echoConfident: true },
@@ -522,14 +525,11 @@ it('retains confident echoes through storage and the final sweep, and restores t
   expect(s.segments(m.id)).toEqual([])
   expect(s.segments(m.id, { hidden: true }).every(line => line.echoConfident)).toBe(true)
   expect(s.search('echo', 5)).toEqual([])
-  s.showSegments(m.id, [late.id])
-  expect(s.segments(m.id)).toMatchObject([{ text: 'later echo', hidden: false }])
-  expect(s.segments(m.id)[0].echoConfident).toBeUndefined()
   s.close()
 })
 
 it('backfills only strong word matches among already hidden historical echoes', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-echo-confidence-')); dirs.push(dir)
+  const dir = mkdtempSync(join(tmpdir(), 'panda-echo-confidence-')); dirs.push(dir)
   const file = join(dir, 'y.db'), s = openStore(file)
   const m = s.createMeeting({ title: 't', startedAt: 1, endedAt: 2, eventId: null, app: null, attendees: [], state: 'done' })
   s.addSegments([
@@ -569,8 +569,8 @@ it('refreshes all linked copies and aliases once, without reviving unlinked note
   expect(s.rememberEvent(event)).toEqual([])
 })
 it('migrates old meetings with nullable snapshot columns and preserves them across reopening', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-snapshot-migration-')); dirs.push(dir)
-  const file = join(dir, 'yogurt.db')
+  const dir = mkdtempSync(join(tmpdir(), 'panda-snapshot-migration-')); dirs.push(dir)
+  const file = join(dir, 'panda.db')
   const old = new DatabaseSync(file)
   old.exec(`CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER, event_id TEXT, event_started_at INTEGER, app TEXT, attendees TEXT NOT NULL DEFAULT '[]', state TEXT NOT NULL, language TEXT);
     INSERT INTO meetings (id, title, started_at, event_id, event_started_at, state) VALUES ('old', 'My old note', 50, 'event', 100, 'done');
@@ -597,16 +597,16 @@ it('migrates old meetings with nullable snapshot columns and preserves them acro
   expect(reopened.meeting('old')).toMatchObject({ startedAt: 500, createdAt: 50 })
 })
 
-describe('meetings recorded before transcripts were tracked (#30)', () => {
+describe('meetings recorded before transcripts were tracked', () => {
   it('on the first open after the update, a stopped meeting with no transcript is marked as waiting for one, once', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'yogurt-store-30-')), file = join(dir, 'y.db')
+    const dir = mkdtempSync(join(tmpdir(), 'panda-store-30-')), file = join(dir, 'y.db')
     let s = openStore(file)
     const silent = s.createMeeting({ title: 'old call', startedAt: 1, endedAt: 2, eventId: null, app: null, attendees: [], state: 'stopped' })
-    // its empty notes were "written", which made it done: the #30 meeting
+    // its empty notes were "written", which made it done: a meeting recorded before the speech model was in
     const finished = s.createMeeting({ title: 'notes came out empty', startedAt: 5, endedAt: 6, eventId: null, app: null, attendees: [], state: 'done' })
     const heard = s.createMeeting({ title: 'had words', startedAt: 3, endedAt: 4, eventId: null, app: null, attendees: [], state: 'stopped' })
     s.addSegments([{ meetingId: heard.id, track: 'them', startMs: 0, endMs: 900, text: 'hello', speaker: null }])
-    // as an older Yogurt left it: nothing marked, and the store never looked
+    // as an older Panda left it: nothing marked, and the store never looked
     ;(s as unknown as { db: { exec(q: string): void } }).db.exec('PRAGMA user_version = 0')
     s.close()
     s = openStore(file)
@@ -621,8 +621,8 @@ describe('meetings recorded before transcripts were tracked (#30)', () => {
   })
 })
 
-it('a store already marked by 0.3.31 (only stopped meetings) is marked again for done ones, once', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-store-30b-')), file = join(dir, 'y.db')
+it('a store with the first mark (user_version 1, only stopped meetings) is marked again for done ones, once', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'panda-store-30b-')), file = join(dir, 'y.db')
   let s = openStore(file)
   const done = s.createMeeting({ title: 'empty notes', startedAt: 1, endedAt: 2, eventId: null, app: null, attendees: [], state: 'done' })
   ;(s as unknown as { db: { exec(q: string): void } }).db.exec('PRAGMA user_version = 1')

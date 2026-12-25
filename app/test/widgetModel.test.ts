@@ -19,17 +19,37 @@ describe('recording hints on Windows and Linux', () => {
     return w.view(2000)?.note
   }
   it('a Mac keeps its words', () => {
-    expect(hint('darwin', 'no-mic')?.text).toBe("Yogurt can't hear your mic. Allow it in System Settings.")
+    expect(hint('darwin', 'no-mic')?.text).toBe("Panda can’t hear your mic. Allow it in System Settings.")
     expect(new WidgetModel().view(0)).toBeNull()
   })
   it("Windows points to its own microphone setting, Linux to the sound settings, and neither speaks of System Settings", () => {
-    expect(hint('win32', 'no-mic')).toMatchObject({ code: 'no-mic', text: "Yogurt can't hear your mic. Turn on microphone access for desktop apps in Windows Settings." })
-    expect(hint('linux', 'no-mic')).toMatchObject({ code: 'no-mic', text: "Yogurt can't hear your mic. Check your sound settings." })
+    expect(hint('win32', 'no-mic')).toMatchObject({ code: 'no-mic', text: "Panda can’t hear your mic. Turn on microphone access for desktop apps in Windows Settings." })
+    expect(hint('linux', 'no-mic')).toMatchObject({ code: 'no-mic', text: "Panda can’t hear your mic. Check your sound settings." })
     for (const os of ['win32', 'linux']) {
-      expect(hint(os, 'no-system-audio')).toMatchObject({ code: 'no-system-audio', text: "Yogurt can't hear the call audio on this computer." })
+      expect(hint(os, 'no-system-audio')).toMatchObject({ code: 'no-system-audio', text: "Panda can’t hear the call audio on this computer." })
       expect(hint(os, 'no-mic', 'no-system-audio')?.text).not.toMatch(/System Settings/)
       expect(hint(os, 'no-mic', 'no-system-audio')?.missingAudio).toEqual(['mic', 'systemAudio'])
     }
+  })
+})
+
+describe('a mic that Windows does not block, and that records nothing', () => {
+  const text = "Panda can’t hear your mic. Check your sound settings."
+  const w = new WidgetModel('win32'), note = () => w.view(2000)?.note
+  it('points to no privacy setting, and its hint goes when it is heard again', () => {
+    w.start(m); w.warn('mic-lost'); expect(note()).toEqual({ tone: 'hint', text }); expect(w.missing(2000)).toBe(text)
+    w.warn('mic-back'); expect(note()).toBeNull(); expect(w.missing(2000)).toBeUndefined()
+    // one that was blocked and is allowed now, too
+    w.warn('no-mic'); expect(note()?.code).toBe('no-mic'); w.warn('mic-back'); expect(note()).toBeNull()
+    w.warn('no-mic'); w.warn('mic-lost'); expect(note()).toEqual({ tone: 'hint', text }); w.warn('no-mic'); expect(note()?.code).toBe('no-mic')
+  })
+  it('leaves what is known of the call audio, and starts anew with a new recorder and a new recording', () => {
+    w.start(m); w.warn('no-system-audio'); w.warn('mic-lost'); expect(note()).toEqual({ tone: 'hint', text }); w.warn('mic-back'); expect(note()?.code).toBe('no-system-audio')
+    w.warn('mic-lost'); w.hiccup(2000); expect(w.view(10_000)?.note?.code).toBe('no-system-audio')
+    w.warn('no-mic'); w.hiccup(2000); expect(w.view(10_000)?.note?.code).toBe('no-system-audio')
+    const mac = new WidgetModel(); mac.start(m); mac.warn('no-mic'); mac.hiccup(2000); expect(mac.view(10_000)?.note?.code).toBe('no-mic')
+    w.warn('mic-lost'); w.start(m); expect(note()).toBeNull(); w.warn('no-mic'); expect(note()?.text).toContain('Windows Settings')
+    w.warn('mic-lost'); w.micState = 'off'; expect(note()).toBeNull()
   })
 })
 
@@ -62,7 +82,7 @@ describe('widget model', () => {
     w.start(m); w.micState = 'off'; w.warn('no-mic')
     expect(w.view(6000)).toMatchObject({ micState: 'off', elapsedMs: 5000, note: null })
     w.warn('no-system-audio')
-    expect(w.view(7000)?.note).toMatchObject({ code: 'no-system-audio', text: 'Mic off. Yogurt can’t hear call audio.' })
+    expect(w.view(7000)?.note).toMatchObject({ code: 'no-system-audio', text: 'Mic off. Panda can’t hear call audio.' })
     w.pause(true, 7000)
     expect(w.view(8500)).toMatchObject({ paused: true, micState: 'off', elapsedMs: 6000 })
     w.micState = 'unconfirmed'; w.stop(9000)
@@ -77,9 +97,9 @@ describe('widget model', () => {
     w.warn('device-changed')
     expect(w.view(2000)?.note).toBeNull()
     w.warn('no-system-audio')
-    expect(w.view(2000)?.note).toMatchObject({ tone: 'hint', text: "Yogurt can't hear the call audio. Allow it in System Settings." })
+    expect(w.view(2000)?.note).toMatchObject({ tone: 'hint', text: "Panda can’t hear the call audio. Allow it in System Settings." })
     w.warn('no-mic')
-    expect(w.view(2000)?.note?.text).toContain("can't hear your microphone or the call")
+    expect(w.view(2000)?.note?.text).toContain("can’t hear your microphone or the call")
   })
   it('a hiccup shows for 4 s then the earlier hint comes back', () => {
     const w = new WidgetModel()
@@ -92,7 +112,7 @@ describe('widget model', () => {
   it.each([['no-mic', 'no-system-audio'], ['no-system-audio', 'no-mic']] as const)('keeps both unavailable inputs regardless of warning order: %s then %s', (first, second) => {
     const w = new WidgetModel()
     w.start(m); w.warn(first); w.warn(second)
-    expect(w.view(2000)?.note).toMatchObject({ code: 'no-mic', missingAudio: ['mic', 'systemAudio'], text: "Yogurt can't hear your microphone or the call. Turn on microphone and call audio in System Settings." })
+    expect(w.view(2000)?.note).toMatchObject({ code: 'no-mic', missingAudio: ['mic', 'systemAudio'], text: "Panda can’t hear your microphone or the call. Turn on microphone and call audio in System Settings." })
     w.start(m)
     expect(w.view(2000)?.note).toBeNull()
   })
@@ -110,7 +130,7 @@ describe('widget model', () => {
   it('a stopped meeting with unsaved metadata asks for action until saving succeeds', () => {
     const w = new WidgetModel()
     w.start(m); w.stop(5000); w.stopSavePending(true)
-    expect(w.view(10000)).toMatchObject({ kind: 'captured', note: { text: 'Recording stopped. Open Yogurt to finish saving.' } })
+    expect(w.view(10000)).toMatchObject({ kind: 'captured', note: { text: 'Recording stopped. Open Panda to finish saving.' } })
     w.stopSavePending(false)
     expect(w.view(10000)?.note).toBeNull()
     w.start(m)
@@ -124,26 +144,26 @@ describe('transcription hints', () => {
     const w = new WidgetModel()
     w.start(m)
     w.warn('transcribe-failed')
-    expect(hintAt(w)).toBe('Some lines are missing for now. Yogurt will fill them in from the recording after the meeting.')
+    expect(hintAt(w)).toBe('Some lines are missing for now. Panda will fill them in from the recording after the meeting.')
     w.warn('no-speech-model')
-    expect(hintAt(w)).toBe("The speech model isn't ready yet, so only audio is being saved.")
+    expect(hintAt(w)).toBe("The speech model isn’t ready yet, so only audio is being saved.")
     w.warn('falling-behind')
-    expect(hintAt(w)).toBe('Yogurt is falling behind. Some lines may be missing.')
+    expect(hintAt(w)).toBe('Panda is falling behind. Some lines may be missing.')
     expect(w.view(2000)!.note?.tone).toBe('hint')
     w.warn('no-mic')
     expect(w.view(2000)!.note?.code).toBe('no-mic')
     w.start(m)
     expect(hintAt(w)).toBeUndefined()
   })
-  // #156: transcription stopped mid-meeting with nothing on screen to say so
+  // transcription stopped mid-meeting with nothing on screen to say so
   it('says when live transcription has paused and that the recording finishes it; later hints do not hide that', () => {
     const w = new WidgetModel()
     w.start(m)
     w.warn('transcribe-failed')
     w.warn('live-paused')
-    expect(hintAt(w)).toBe('Live transcription paused. Yogurt will finish the transcript from the recording after the meeting.')
+    expect(hintAt(w)).toBe('Live transcription paused. Panda will finish the transcript from the recording after the meeting.')
     w.warn('falling-behind')
-    expect(hintAt(w)).toBe('Live transcription paused. Yogurt will finish the transcript from the recording after the meeting.')
+    expect(hintAt(w)).toBe('Live transcription paused. Panda will finish the transcript from the recording after the meeting.')
     w.start(m)
     expect(hintAt(w)).toBeUndefined()
   })
@@ -177,7 +197,7 @@ describe('stopped because the call ended', () => {
 })
 
 describe('a notice about the transcript', () => {
-  // #217: "Live transcription paused" held the recorder open over other windows for the rest of a 2 h meeting
+  // "Live transcription paused" held the recorder open over other windows for the rest of a 2 h meeting
   it.each(['live-paused', 'transcribe-failed', 'no-speech-model', 'falling-behind'] as const)('%s opens the recorder to say so, then lets it close; hovering still shows it', (code) => {
     const w = new WidgetModel('win32')
     w.start(m)

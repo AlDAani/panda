@@ -1,8 +1,8 @@
-import { appIconOf, isAppIcon, type AppIcon } from '../shared/appIcon'
 import { isRecordingIndicator, type RecordingIndicator } from '../shared/types'
 import { BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import { BETA_FEATURES, betaOn, isBetaKey, type BetaKey } from '../shared/beta'
-import { meetingRemindersSetting, detectsMeetings, includesRecordingCredit, loadSettings, localeOf, recordingReminderOn, spokenSetting, stopsWhenCallEnds, updateSettings, visibilityOf, summaryLanguageSetting, transcriptionTimingSetting, summaryTimingSetting, tellsSpeakersApart } from './settings'
+import { chooseSettings, meetingRemindersSetting, detectsMeetings, includesRecordingCredit, loadSettings, localeOf, recordingReminderOn, savedSettings, spokenSetting, stopsWhenCallEnds, updateSettings, visibilityOf, summaryLanguageSetting, transcriptionTimingSetting, summaryTimingSetting, tellsSpeakersApart, type Settings } from './settings'
+import { modeOf, type Mode } from '../shared/visibility'
 import { systemLocale } from './locale'
 import { PERMISSION_KINDS, type PermissionKind, type Permissions } from './permissions'
 import { firstRunPlan, missing, nudge, pagesOf } from '../shared/onboarding'
@@ -31,9 +31,9 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
   detectionChanged?(on: boolean): void
   usedGranola?: boolean
   recordingIndicatorChanged?(value: RecordingIndicator): void
-  appIconChanged?(value: AppIcon): void
   notchAvailable?(): boolean
-  hideWhenSharingChanged?(on: boolean): void
+  /** where Panda is shown was changed here (visibilityHost.ts tells the windows) */
+  visibilityChanged?(): void
   /** a beta feature was turned on or off (shared/beta.ts) */
   betaChanged?(key: BetaKey, on: boolean): void
   /** Tell speakers apart was turned on or off */
@@ -49,6 +49,7 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
   const kinds = d.kinds ?? PERMISSION_KINDS
   const os = d.os ?? process.platform
   const shareProtectionAvailable = os === 'darwin' || os === 'win32'
+  const modeNow = (s: Settings): Mode => (shareProtectionAvailable ? modeOf(s) : 'off')
   let plan: Promise<OnboardingPlan> | undefined
   // asked once per launch, so the list doesn't shrink under the person as they answer
   ipcMain.handle('onboarding:plan', () => (plan ??= (async () => {
@@ -107,19 +108,10 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
     // what the Mac says, so a change in System Settings shows here
     // locale: every window (main, card, widget) shows the interface language
     // language: the one picked ('' is the Mac's); locale: the one in use; systemLocale: the Mac's, for the picker
-    return { meetingReminders: meetingRemindersSetting(s), detectMeetingsAutomatically: detectsMeetings(s), theme: s.theme ?? 'system', appIcon: appIconOf(s.appIcon), openAtLogin: d.loginOn(s.openAtLogin), showInMenuBar: visible.showInMenuBar, showNextMeeting: s.showNextMeeting !== false, tellSpeakersApart: tellsSpeakersApart(s), hideWhenSharing: shareProtectionAvailable && s.hideWhenSharing === true, recordingIndicator: visible.recordingIndicator, notchAvailable: os === 'darwin' && !!d.notchAvailable?.(), appVisibility: visible.showInMenuBar ? (visible.showInDock ? 'both' : 'menu-bar') : visible.showInDock ? 'dock' : 'none', language: isLocale(s.language) ? s.language : '', locale: localeOf(s, systemLocale()), systemLocale: systemLocale(), myName: s.myName?.trim() || d.macName(), macName: d.macName(), stopWhenCallEnds: stopsWhenCallEnds(s), recordingReminder: recordingReminderOn(s), liveTranscript: transcriptionTimingSetting(s) === 'live', transcriptionTiming: transcriptionTimingSetting(s), summaryTiming: summaryTimingSetting(s), includeRecordingCredit: includesRecordingCredit(s), beta: Object.fromEntries(BETA_FEATURES.map((f) => [f.key, betaOn(s, f.key)])) as Record<BetaKey, boolean>, keepRecordings: s.keepRecordings !== false, jargon: cleanJargon(s.jargon), dictionary: dictionaryOf(s.jargon, s.heardAs), spoken: spokenSetting(s), summaryLanguage: summaryLanguageSetting(s) }
+    return { meetingReminders: meetingRemindersSetting(s), detectMeetingsAutomatically: detectsMeetings(s), theme: s.theme ?? 'system', openAtLogin: d.loginOn(s.openAtLogin), showInMenuBar: visible.showInMenuBar, showNextMeeting: s.showNextMeeting !== false, tellSpeakersApart: tellsSpeakersApart(s), hideWhenSharing: shareProtectionAvailable && s.hideWhenSharing === true, mode: modeNow(s), recordingIndicator: visible.recordingIndicator, notchAvailable: os === 'darwin' && !!d.notchAvailable?.(), appVisibility: visible.showInMenuBar ? (visible.showInDock ? 'both' : 'menu-bar') : visible.showInDock ? 'dock' : 'none', language: isLocale(s.language) ? s.language : '', locale: localeOf(s, systemLocale()), systemLocale: systemLocale(), myName: s.myName?.trim() || d.macName(), macName: d.macName(), stopWhenCallEnds: stopsWhenCallEnds(s), recordingReminder: recordingReminderOn(s), liveTranscript: transcriptionTimingSetting(s) === 'live', transcriptionTiming: transcriptionTimingSetting(s), summaryTiming: summaryTimingSetting(s), includeRecordingCredit: includesRecordingCredit(s), beta: Object.fromEntries(BETA_FEATURES.map((f) => [f.key, betaOn(s, f.key)])) as Record<BetaKey, boolean>, keepRecordings: s.keepRecordings !== false, jargon: cleanJargon(s.jargon), dictionary: dictionaryOf(s.jargon, s.heardAs), spoken: spokenSetting(s), summaryLanguage: summaryLanguageSetting(s) }
   }
   ipcMain.handle('settings:get', read)
   let reminderChange = 0
-  ipcMain.handle('settings:detect-meetings', (_e, on: unknown) => {
-    if (typeof on !== 'boolean') return
-    reminderChange++
-    const s = loadSettings(d.file)
-    if (s.reminderOnboarding) updateSettings(d.file, { reminderOnboarding: undefined })
-    if (on === detectsMeetings(s)) return
-    updateSettings(d.file, { detectMeetingsAutomatically: on ? undefined : false, meetingReminders: undefined })
-    d.detectionChanged?.(on)
-  })
   ipcMain.handle('settings:meeting-reminders', async (_e, value: unknown) => {
     if (value !== 'off' && value !== 'on-call' && value !== 'before-calendar') return
     const change = ++reminderChange
@@ -152,13 +144,6 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
     return true
   }
   ipcMain.handle('settings:summary-language', (_e, v: unknown) => { setSummaryLanguage(v) })
-  ipcMain.handle('settings:app-icon', (_e, value: unknown) => {
-    if (!isAppIcon(value)) return
-    updateSettings(d.file, { appIcon: value === 'dynamic' ? undefined : value })
-    d.appIconChanged?.(value)
-    // Yogurt's own cards draw the tile too, and one may be open now.
-    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('settings:app-icon', value)
-  })
   ipcMain.handle('settings:theme', (_e, v: unknown) => {
     if (v !== 'light' && v !== 'dark' && v !== 'system') return
     updateSettings(d.file, { theme: v === 'system' ? undefined : v })
@@ -181,15 +166,12 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
   }
   ipcMain.handle('settings:transcription-timing', (_e, value: unknown) => { setTranscriptionTiming(value) })
   ipcMain.handle('settings:summary-timing', (_e, value: unknown) => { setSummaryTiming(value) })
-  ipcMain.handle('settings:live-transcript', (_e, on: unknown) => {
-    if (typeof on === 'boolean') setTranscriptionTiming(on ? 'live' : 'after-call')
-  })
   ipcMain.handle('settings:recording-reminder', (_e, on: unknown) => {
     if (typeof on !== 'boolean') return
     updateSettings(d.file, { recordingReminder: on ? undefined : false })
   })
   ipcMain.handle('settings:recording-credit', (_e, on: unknown) => {
-    if (typeof on === 'boolean') updateSettings(d.file, { includeRecordingCredit: on ? undefined : false })
+    if (typeof on === 'boolean') updateSettings(d.file, { includeRecordingCredit: on ? true : undefined })
   })
   // Settings → General: tell speakers apart after a meeting
   ipcMain.handle('settings:speakers-apart', (_e, on: unknown) => {
@@ -214,10 +196,9 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
     const jargon = cleanJargon(v)
     const entries = dictionaryOf(jargon, loadSettings(d.file).heardAs)
     updateSettings(d.file, { jargon: jargon.length ? jargon : undefined, heardAs: entries.flatMap(entry => entry.heardAs.map(from => ({ from, to: entry.word }))) })
-    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) { w.webContents.send('settings:jargon-changed', jargon); w.webContents.send('settings:dictionary-changed', entries) }
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('settings:dictionary-changed', entries)
     return jargon
   }
-  ipcMain.handle('settings:jargon', (_e, v: unknown) => setJargon(v))
   ipcMain.handle('settings:dictionary', (_e, value: unknown) => {
     const error = dictionaryError(value)
     if (error) return { error }
@@ -225,61 +206,64 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
     const jargon = entries.map(entry => entry.word)
     const heardAs = entries.flatMap(entry => entry.heardAs.map(from => ({ from, to: entry.word })))
     updateSettings(d.file, { jargon: jargon.length ? jargon : undefined, heardAs: heardAs.length ? heardAs : undefined })
-    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) {
-      w.webContents.send('settings:jargon-changed', jargon)
-      w.webContents.send('settings:dictionary-changed', entries)
-    }
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('settings:dictionary-changed', entries)
     return { entries }
   })
-  // English only is the default, so only Multi-language or another language is written down; true: saved
+  // written down whatever was picked, Multi-language (the default) too; true: saved
   const setSpoken = (v: unknown): boolean => {
     if (!isSpoken(v)) return false
-    updateSettings(d.file, { spoken: v === 'en' ? undefined : v })
+    updateSettings(d.file, { spoken: v })
     d.onSpoken?.(v)
     return true
   }
   ipcMain.handle('settings:spoken', (_e, v: unknown) => { setSpoken(v) })
   ipcMain.handle('settings:menu-bar', (_e, on: unknown) => {
-    if (os === 'darwin' || typeof on !== 'boolean') return
-    updateSettings(d.file, { showInMenuBar: on ? undefined : false })
+    if (os !== 'linux' || typeof on !== 'boolean') return
+    chooseSettings(d.file, { showInMenuBar: on ? undefined : false })
     d.setTrayVisible(on)
   })
   ipcMain.handle('settings:next-meeting', (_e, on: unknown) => {
     if (typeof on !== 'boolean') return
-    updateSettings(d.file, { showNextMeeting: on ? undefined : false })
+    chooseSettings(d.file, { showNextMeeting: on ? undefined : false })
     d.setShowNextMeeting(on)
-  })
-  ipcMain.handle('settings:hide-when-sharing', (_e, on: unknown) => {
-    if (!shareProtectionAvailable || typeof on !== 'boolean') return
-    updateSettings(d.file, { hideWhenSharing: on || undefined })
-    d.hideWhenSharingChanged?.(on)
   })
   const setRecordingIndicator = (value: RecordingIndicator) => {
     const settings = loadSettings(d.file)
     const { recordingIndicator } = visibilityOf({ ...settings, recordingIndicator: value }, os)
     const saved = recordingIndicator === 'pill' ? undefined : recordingIndicator
     if (settings.recordingIndicator === saved && settings.showRecordingPill === undefined) return
-    updateSettings(d.file, { recordingIndicator: saved, showRecordingPill: undefined })
+    chooseSettings(d.file, { recordingIndicator: saved, showRecordingPill: undefined })
     if (visibilityOf(settings, os).recordingIndicator !== recordingIndicator) d.recordingIndicatorChanged?.(recordingIndicator)
   }
   ipcMain.handle('settings:recording-indicator', (_e, value: unknown) => {
     if (isRecordingIndicator(value) && (value !== 'notch' || (os === 'darwin' && d.notchAvailable?.()))) setRecordingIndicator(value)
   })
   ipcMain.handle('settings:visibility', (_e, choice: unknown) => {
-    if (os !== 'darwin' || (choice !== 'both' && choice !== 'menu-bar' && choice !== 'dock' && choice !== 'none')) return
+    if (os === 'linux' || (choice !== 'both' && choice !== 'menu-bar' && choice !== 'dock' && (choice !== 'none' || os === 'win32'))) return
+    const saved = savedSettings(d.file)
+    // nothing is known of the mode or of the icons then, and none of them moves
+    if (!saved) throw new Error('the settings can not be read, so this is not saved')
+    // what the mode decides is not chosen here: nothing in stealth, and in soft the menu bar icon stays
+    const mode = modeNow(saved)
+    if (mode === 'stealth' || (mode === 'soft' && choice !== 'both' && choice !== 'menu-bar')) throw new Error(`${choice} is not offered in the mode ${mode}, so it is not saved`)
     const menuBar = choice === 'both' || choice === 'menu-bar', dock = choice === 'both' || choice === 'dock'
     // Show the kept entry points before saving or hiding either one.
     if (menuBar) d.setTrayVisible(true)
     if (dock) d.setDockVisible(true)
-    updateSettings(d.file, {
-      showInMenuBar: menuBar ? undefined : false, showInDock: dock ? undefined : false,
-    })
+    try {
+      chooseSettings(d.file, { showInMenuBar: menuBar ? undefined : false, showInDock: dock ? undefined : false })
+    } catch (e) {
+      const was = visibilityOf(saved, os)
+      d.setTrayVisible(was.showInMenuBar); d.setDockVisible(was.showInDock)
+      throw e
+    }
     if (!menuBar) d.setTrayVisible(false)
     if (!dock) d.setDockVisible(false)
+    d.visibilityChanged?.()
   })
   ipcMain.handle('settings:login', (_e, on: unknown) => {
     const yes = on === true
-    updateSettings(d.file, { openAtLogin: yes })
+    chooseSettings(d.file, { openAtLogin: yes })
     d.setLogin(yes)
   })
   // AI apps (MCP) read and change these the same way Settings does

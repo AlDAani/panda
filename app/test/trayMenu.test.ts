@@ -216,7 +216,7 @@ it('keeps elapsed time out of the recording title and names the paused state', (
   expect(trayTitle(null)).toBe('')
   expect(trayTitle({ paused: false })).toBe('')
   expect(trayTitle({ paused: true })).toBe('Paused')
-  expect(trayLook('darwin', { paused: false }, 3661000).tooltip).toBe('Yogurt is recording · 1:01:01')
+  expect(trayLook('darwin', { paused: false }, 3661000).tooltip).toBe('Panda is recording · 1:01:01')
 })
 
 describe('Windows and Linux tray', () => {
@@ -225,12 +225,12 @@ describe('Windows and Linux tray', () => {
     expect([settings(), settings('darwin'), settings('win32'), settings('linux')]).toEqual(['Command+,', 'Command+,', 'Ctrl+,', 'Ctrl+,'])
   })
   it('a Mac keeps its template icon and moves recording elapsed time into the tooltip', () => {
-    expect(trayLook('darwin', null, 0)).toEqual({ icon: 'tray', template: true, title: '', tooltip: 'Yogurt' })
-    expect(trayLook('darwin', { paused: false }, 723000)).toEqual({ icon: 'tray', template: true, title: '', tooltip: 'Yogurt is recording · 12:03' })
+    expect(trayLook('darwin', null, 0)).toEqual({ icon: 'tray', template: true, title: '', tooltip: 'Panda' })
+    expect(trayLook('darwin', { paused: false }, 723000)).toEqual({ icon: 'tray', template: true, title: '', tooltip: 'Panda is recording · 12:03' })
     expect(trayLook('darwin', { paused: true }, 723000)).toEqual({ icon: 'tray-titled', template: true, title: 'Paused', tooltip: 'Recording paused · 12:03' })
   })
   // Each tooltip change makes Electron's Linux tray send its whole menu again, and GNOME redraws an open menu: a clock in
-  // the tooltip made the open menu blink every second while recording (#265). So the Linux tooltip doesn't tick.
+  // the tooltip made the open menu blink every second while recording. So the Linux tooltip doesn't tick.
   it('on Linux the tooltip of a running recording stays the same from second to second', () => {
     const at = (ms: number) => trayLook('linux', { paused: false }, ms).tooltip
     expect(new Set([at(723000), at(724000), at(3_600_000)]).size).toBe(1)
@@ -239,7 +239,7 @@ describe('Windows and Linux tray', () => {
   it('shows the selected live calendar event during recording, keeping Paused ahead of it', () => {
     const live = { ...event, start: now - 60_000, end: now + 8 * 60_000 }
     const active = { paused: false, eventId: live.id }
-    expect(trayLook('darwin', active, 723000, live, now)).toMatchObject({ title: 'Launch planning · 8m left', tooltip: 'Yogurt is recording · 12:03' })
+    expect(trayLook('darwin', active, 723000, live, now)).toMatchObject({ title: 'Launch planning · 8m left', tooltip: 'Panda is recording · 12:03' })
     expect(trayLook('darwin', active, 723000, live, now, formatTrayTime, false).title).toBe('8m left')
     for (const next of [undefined, event, { ...live, end: now }]) {
       expect(trayLook('darwin', active, 723000, next, now).title).toBe('')
@@ -249,9 +249,9 @@ describe('Windows and Linux tray', () => {
   })
   it('elsewhere a colour icon, a recording one while it records, and the time in the tooltip (no title there)', () => {
     for (const os of ['win32', 'linux']) {
-      expect(trayLook(os, null, 0)).toEqual({ icon: 'tray-color', template: false, title: null, tooltip: 'Yogurt' })
-      // Linux: no running clock (#265), see the next test
-      expect(trayLook(os, { paused: false }, 723000)).toEqual({ icon: 'tray-recording', template: false, title: null, tooltip: os === 'linux' ? 'Yogurt is recording' : '● 12:03' })
+      expect(trayLook(os, null, 0)).toEqual({ icon: 'tray-color', template: false, title: null, tooltip: 'Panda' })
+      // Linux: no running clock, see the next test
+      expect(trayLook(os, { paused: false }, 723000)).toEqual({ icon: 'tray-recording', template: false, title: null, tooltip: os === 'linux' ? 'Panda is recording' : '● 12:03' })
       expect(trayLook(os, { paused: true }, 723000)).toEqual({ icon: 'tray-color', template: false, title: null, tooltip: 'Paused' })
     }
   })
@@ -280,16 +280,16 @@ describe('idle meeting title', () => {
     }
   })
 
-  // Settings → General "Hide Yogurt from screen shares during calls": the icon steps aside during calls only, so it shows no meeting name
+  // Settings → General "Hide Panda from screen shares during calls": the icon steps aside during calls only, so it shows no meeting name
   it.each([
     [360, 'in 6 h'], [30, 'in 30 m'], [0, '30m left'], [24 * 60, 'in 24 h'],
     [24 * 60 + 1 / 60, 'Nov 10 1:00 PM'], [-30, ''],
-  ] as const)('names no meeting %s minutes before it while Yogurt hides from screen sharing', (offset, when) => {
+  ] as const)('names no meeting %s minutes before it while Panda hides from screen sharing', (offset, when) => {
     const start = now + offset * min
     const next = nextTrayEvent([{ ...event, start, end: start + 30 * min }], now)
     expect(trayTitle(null, next, now, formatTrayTime, false)).toBe(when)
     expect(trayLook('darwin', null, 0, next, now, formatTrayTime, false)).toMatchObject({ title: when, icon: when ? 'tray-titled' : 'tray' })
-    for (const os of ['linux', 'win32']) expect(trayLook(os, null, 0, next, now, formatTrayTime, false).tooltip).toBe(when || 'Yogurt')
+    for (const os of ['linux', 'win32']) expect(trayLook(os, null, 0, next, now, formatTrayTime, false).tooltip).toBe(when || 'Panda')
     // Elapsed time stays in the tooltip when names are hidden.
     expect(trayLook('darwin', { paused: false }, 723000, undefined, now, formatTrayTime, false).title).toBe('')
     expect(trayLook('win32', { paused: false }, 723000, undefined, now, formatTrayTime, false).tooltip).toBe('● 12:03')
@@ -360,7 +360,7 @@ describe('idle meeting title', () => {
     for (const paused of [false, true]) {
       expect(trayLook('darwin', { paused, eventId: live.id }, 754000, live, now).title).toBe(paused ? 'En pause' : trayTitle(null, live, now))
       expect(trayLook('win32', { paused }, 754000, live, now).tooltip).toBe(paused ? 'En pause' : '● 12:34')
-      expect(trayLook('linux', { paused }, 754000, live, now).tooltip).toBe(paused ? 'En pause' : t('Yogurt is recording'))
+      expect(trayLook('linux', { paused }, 754000, live, now).tooltip).toBe(paused ? 'En pause' : t('Panda is recording'))
     }
   })
 
@@ -532,7 +532,7 @@ it('keeps today’s solo blocks in the menu and tomorrow’s real meeting in the
   const active = { eventId: block.id, paused: false }
   expect(nextTrayEvent([block, tomorrow], now, active)).toBe(block)
   expect(trayTitle(active, block, now)).toBe('Launch planning · 2h left')
-  expect(trayLook('darwin', active, 723000, block, now)).toMatchObject({ icon: 'tray-titled', template: true, tooltip: 'Yogurt is recording · 12:03' })
+  expect(trayLook('darwin', active, 723000, block, now)).toMatchObject({ icon: 'tray-titled', template: true, tooltip: 'Panda is recording · 12:03' })
 })
 
 it.each([
@@ -554,4 +554,29 @@ it('keeps an in-person meeting’s Record action in its submenu', () => {
     ['day', 'Today'], ['next', '1:00 PM · Launch planning · 2h left'], ['sep', ''],
   ])
   expect(menu[1].submenu?.find(i => i.id === 'record')).toMatchObject({ enabled: true, eventId: meeting.id })
+})
+
+it.each(['darwin', 'win32'])('shows the mode under Open Panda and switches it, also while recording (%s)', os => {
+  const active = { title: 'Standup', elapsedMs: 1000 }
+  for (const mode of ['off', 'soft', 'stealth'] as const) for (const now of [null, active]) {
+    const items = trayItems(now, undefined, Date.now(), os, undefined, { mode })
+    expect(items.map(i => i.id).slice(-5)).toEqual(['open', 'visibility', 'settings', 'sep', 'quit'])
+    const visibility = items.find(i => i.id === 'visibility')!, modes = visibility.submenu!.slice(0, 3)
+    expect(visibility.label).toBe({ off: "Visibility: Don’t hide", soft: 'Visibility: Soft hide', stealth: 'Visibility: Full stealth' }[mode])
+    expect(visibility.submenu!.map(i => i.id)).toEqual(['mode-off', 'mode-soft', 'mode-stealth', 'sep', 'visibility-settings'])
+    expect(modes.map(i => i.label)).toEqual(["Don’t hide", 'Soft hide', 'Full stealth']); expect(modes.filter(i => i.checked).map(i => i.id)).toEqual([`mode-${mode}`])
+    for (const i of modes) { expect(i.checked).toBeTypeOf('boolean'); expect(i.enabled).toBe(true); expect(i.toolTip).toBeTruthy() }
+  }
+  setLanguage('ru'); expect(trayItems(null, undefined, Date.now(), os, undefined, { mode: 'soft' }).find(i => i.id === 'visibility')).toMatchObject({ label: 'Видимость: мягкое скрытие', submenu: [{ label: 'Не скрывать' }, { label: 'Мягкое скрытие' }, { label: 'Полная невидимость' }, {}, { label: 'Настройки видимости…' }] }); setLanguage('en')
+})
+it('names the keys that open Panda where they work', () => {
+  const open = (own?: object) => trayItems(null, undefined, Date.now(), 'darwin', undefined, own).find(i => i.id === 'open')!
+  expect(open({ open: 'Control+Alt+P' }).accelerator).toBe('Control+Alt+P'); for (const own of [undefined, {}, { open: undefined }]) expect(open(own)).toEqual({ id: 'open', label: 'Open Panda', enabled: true })
+})
+it('asks for updates off a Mac only, which has that in its app menu', () => {
+  const ids = (os: string, updates: boolean) => trayItems(null, undefined, Date.now(), os, undefined, { mode: os === 'linux' ? undefined : 'soft', updates }).map(i => i.id)
+  expect(ids('win32', true).slice(-6)).toEqual(['open', 'visibility', 'settings', 'check-updates', 'sep', 'quit'])
+  // nothing can be hidden on Linux, so there is no mode to show
+  expect(ids('linux', true).slice(-5)).toEqual(['open', 'settings', 'check-updates', 'sep', 'quit'])
+  expect(ids('darwin', true)).not.toContain('check-updates'); expect(ids('win32', false)).not.toContain('check-updates')
 })

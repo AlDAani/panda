@@ -6,20 +6,24 @@ import backupFormat from '../shared/backupFormat.json'
 import { backfillPeople, mergePeople } from './people'
 import { normalizedEmail } from '../shared/people'
 import { constants, existsSync } from 'node:fs'
-import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { renameSoon } from './heldFile'
+import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { DATABASE } from './database'
+import { OLD_DATABASE } from '../shared/oldNames'
 import { isId } from './ipcArgs'
-import { pack, unpack } from './zip'
+import { Damaged, pack, unpack } from './zip'
 
 /**
- * A backup is one zip: manifest.json, a snapshot of yogurt.db and meetings/<id>/ with each meeting's recordings.
+ * A backup is one zip: manifest.json, a snapshot of panda.db and meetings/<id>/ with each meeting's recordings. In
+ * format 1, which 1.0.0 wrote, the snapshot has the database's old name; format 2 has that version say that it is too old.
  * Importing adds the meetings that are not here yet and never changes or removes one that is.
  */
 export const BACKUP_FORMAT = backupFormat.format
 export type Manifest = { format: number; app: string; createdAt: number; meetings: number; showRecordingPill?: boolean; recordingIndicator?: RecordingIndicator }
-export type ImportResult = { ok: true; added: number; skipped: number; showRecordingPill?: boolean; recordingIndicator?: RecordingIndicator } | { ok: false; error: 'newer' | 'invalid' | 'failed' }
+export type ImportResult = { ok: true; added: number; skipped: number; showRecordingPill?: boolean; recordingIndicator?: RecordingIndicator } | { ok: false; error: 'newer' | 'invalid' | 'damaged' | 'failed' }
 
 type Row = Record<string, string | number | bigint | null | Uint8Array>
 const q = (name: string) => `"${name.replace(/"/g, '""')}"`
@@ -147,20 +151,20 @@ const scratch = (name: string) => name.endsWith('.f32') || name.endsWith('.part'
 // Cleanup cannot undo a committed export/import or replace the original failure.
 const cleanup = (dir: string) => rm(dir, { recursive: true, force: true }).catch((e) => console.warn('backup cleanup failed', dir, e))
 
-/** Everything to one zip: a snapshot of the database (safe while Yogurt runs), each meeting's recordings, and a manifest */
+/** Everything to one zip: a snapshot of the database (safe while Panda runs), each meeting's recordings, and a manifest */
 export async function exportBackup(o: { db: DatabaseSync; meetingsDir: string; out: string; appVersion: string; now?: number; showRecordingPill?: boolean; recordingIndicator?: RecordingIndicator }): Promise<{ meetings: number }> {
-  const work = await mkdtemp(join(tmpdir(), 'yogurt-export-'))
+  const work = await mkdtemp(join(tmpdir(), 'panda-export-'))
   let staging: string | undefined
   try {
-    const file = join(work, 'yogurt.db')
+    const file = join(work, DATABASE)
     o.db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`)
     const snap = new DatabaseSync(file)
     // meetings in the Trash are on their way out: not in the backup (their rows go with them by ON DELETE CASCADE)
     snap.exec('PRAGMA foreign_keys = ON')
-    // the iPhone pairing and what it has fetched belong to this Mac: never in a backup (triggers first, they write the log)
+    // the change log, and a phone once paired, belong to this Mac: never in a backup (triggers first, they write the log)
     for (const r of snap.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'companion\\_%' ESCAPE '\\'").all() as Row[]) snap.exec(`DROP TRIGGER "${String(r.name)}"`)
     snap.exec('DROP TABLE IF EXISTS companion_changes; DROP TABLE IF EXISTS companion_devices; DROP TABLE IF EXISTS companion_meta')
-    // Share credentials belong to this computer's keychain, never to an exported backup.
+    // Keys of links once shared belong to this computer's keychain, never to an exported backup.
     snap.exec('DROP TABLE IF EXISTS meeting_shares')
     if (columns(snap, 'meetings').some((c) => c.name === 'trashed_at')) snap.prepare('DELETE FROM meetings WHERE trashed_at IS NOT NULL').run()
     // and VACUUM so none of it is left in the file's free pages
@@ -182,10 +186,11 @@ export async function exportBackup(o: { db: DatabaseSync; meetingsDir: string; o
     await writeFile(join(work, 'manifest.json'), JSON.stringify(manifest, null, 2))
     // Keep the previous backup until its replacement is complete. Stage beside the
     // destination so the final rename stays atomic, including on an external disk.
-    staging = await mkdtemp(join(dirname(o.out), '.yogurt-backup-'))
+    staging = await mkdtemp(join(dirname(o.out), '.panda-backup-'))
     const archive = join(staging, 'backup.zip')
     await pack(work, archive)
-    await rename(archive, o.out)
+    // a virus scanner may still be looking at it, and all of it would be lost
+    await renameSoon(archive, o.out)
     return { meetings: ids.length }
   } finally {
     await Promise.all([
@@ -198,14 +203,56 @@ export async function exportBackup(o: { db: DatabaseSync; meetingsDir: string; o
 /** only plain files and folders come out of a backup: a link could point anywhere on the computer */
 const plainOnly = async (s: string) => !(await lstat(s)).isSymbolicLink()
 
-/** Adds missing meetings, recordings first. A failed merge rolls back rows and attempts to remove its copied audio. */
-export async function importBackup(o: { db: DatabaseSync; meetingsDir: string; zip: string }): Promise<ImportResult> {
+/** a meeting's recordings on their way in; the next import takes away what one that was cut off left */
+const ARRIVING = '.import-'
+/**
+ * The recordings of a meeting that is not here yet. They get its name only when all of them are there: a folder half
+ * filled looks like any other. true: the folder is new. One that is there already is left of an import that broke off
+ * (1.0.0 filled it in place) or of a meeting deleted since: it gets what it lacks, and what it has too little of.
+ */
+async function bring(src: string, meetingsDir: string, id: string): Promise<boolean> {
+  const dest = join(meetingsDir, id), arriving = join(meetingsDir, ARRIVING + id)
+  await mkdir(meetingsDir, { recursive: true })
+  const fresh = !existsSync(dest)
+  await cp(src, arriving, { recursive: true, filter: async (s) => await plainOnly(s) && (fresh || (await lstat(s)).isDirectory() || await lacks(s)) })
+  if (fresh) { await renameSoon(arriving, dest); return true }
+  await merge(arriving, dest)
+  await rm(arriving, { recursive: true, force: true })
+  return false
+
+  async function lacks(file: string) {
+    const [theirs, mine] = [await lstat(file), await lstat(join(dest, relative(src, file))).catch(() => undefined)]
+    return !mine || mine.isFile() && mine.size < theirs.size
+  }
+}
+async function merge(from: string, to: string): Promise<void> {
+  await mkdir(to, { recursive: true })
+  for (const e of await readdir(from, { withFileTypes: true })) {
+    if (e.isDirectory()) await merge(join(from, e.name), join(to, e.name))
+    else await renameSoon(join(from, e.name), join(to, e.name))
+  }
+}
+
+let importing: Promise<unknown> = Promise.resolve()
+/**
+ * Adds missing meetings, recordings first. A failed merge rolls back rows and attempts to remove its copied audio.
+ * One at a time: a second one would take the folders the first is filling for leftovers, and the ones it has filled for
+ * meetings that are here already.
+ */
+export function importBackup(o: { db: DatabaseSync; meetingsDir: string; zip: string }): Promise<ImportResult> {
+  const next = importing.then(() => bringIn(o))
+  importing = next.catch(() => {})
+  return next
+}
+async function bringIn(o: { db: DatabaseSync; meetingsDir: string; zip: string }): Promise<ImportResult> {
   let work: string | undefined
   const copied: string[] = []
+  let arriving: string | undefined
   let from: DatabaseSync | undefined
   try {
-    work = await mkdtemp(join(tmpdir(), 'yogurt-import-'))
-    // Extraction can fail for disk or permission errors; that does not prove the archive is invalid.
+    work = await mkdtemp(join(tmpdir(), 'panda-import-'))
+    // Extraction can fail for disk or permission errors; that does not prove the archive is invalid. One changed byte
+    // does, and stops here: a meeting that came in with it would be skipped when the good copy is imported.
     await unpack(o.zip, work)
     let manifest: string
     try {
@@ -218,22 +265,25 @@ export async function importBackup(o: { db: DatabaseSync; meetingsDir: string; z
     try { raw = JSON.parse(manifest) } catch { return { ok: false, error: 'invalid' } }
     const ok = checkManifest(raw)
     if (ok !== 'ok') return { ok: false, error: ok }
-    from = new DatabaseSync(join(work, 'yogurt.db'), { readOnly: true })
+    const snapshot = [DATABASE, OLD_DATABASE].map((name) => join(work!, name)).find((f) => existsSync(f))
+    if (!snapshot) throw new Error('there is no database in it')
+    from = new DatabaseSync(snapshot, { readOnly: true })
     if (!tables(from).has('meetings') || !columns(from, 'meetings').some((c) => c.name === 'id')) return { ok: false, error: 'invalid' }
+    for (const name of await readdir(o.meetingsDir).catch(() => [])) if (name.startsWith(ARRIVING)) await cleanup(join(o.meetingsDir, name))
     for (const id of newIds(o.db, from).add) {
-      const src = join(work, 'meetings', id), dest = join(o.meetingsDir, id)
-      if (!existsSync(src) || existsSync(dest)) continue
-      await mkdir(o.meetingsDir, { recursive: true })
-      copied.push(dest)
-      await cp(src, dest, { recursive: true, filter: plainOnly })
+      const src = join(work, 'meetings', id)
+      if (!existsSync(src)) continue
+      arriving = join(o.meetingsDir, ARRIVING + id)
+      if (await bring(src, o.meetingsDir, id)) copied.push(join(o.meetingsDir, id))
+      arriving = undefined
     }
     const r = mergeBackup(o.db, from)
     const { showRecordingPill: pill, recordingIndicator } = raw as Manifest
     return { ok: true, added: r.added.length, skipped: r.skipped, ...(isRecordingIndicator(recordingIndicator) && { recordingIndicator }), ...(typeof pill === 'boolean' && { showRecordingPill: pill }) }
   } catch (e) {
     console.error('import failed', e)
-    for (const d of copied) await cleanup(d)
-    return { ok: false, error: 'failed' }
+    for (const d of arriving ? [arriving, ...copied] : copied) await cleanup(d)
+    return { ok: false, error: e instanceof Damaged ? 'damaged' : 'failed' }
   } finally {
     try { from?.close() } catch (e) { console.warn('backup database close failed', e) }
     if (work) await cleanup(work)

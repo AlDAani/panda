@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
+import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Menu } from '@base-ui/react/menu'
 import { DirectionProvider } from '@base-ui/react/direction-provider'
@@ -70,7 +70,7 @@ beforeEach(async () => {
   start.mockResolvedValue({ id: 'note' }); day.mockResolvedValue({ status: 'granted', events: [] })
   createFolderNote.mockResolvedValue('written-note')
   vi.stubGlobal('document', { getElementById: () => ({ nodeType: 1 }) })
-  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), yogurt: {
+  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), panda: {
     capabilities: { calendar: true },
     widget: { state: async () => null, onState: () => vi.fn() },
     calendar: { day, onChange: (cb: () => void) => { calendarChanged = cb; return vi.fn() }, onEventsChange: (cb: () => void) => { calendarEventsChanged = cb; return vi.fn() } },
@@ -120,7 +120,7 @@ it('saves a microphone picked from the home Record menu through the same audio s
   let choice: string | null = null
   const devices = [{ id: 'studio', name: 'Studio', isDefault: false }]
   const setMic = vi.fn(async (id: string | null) => { choice = id; return true })
-  Object.assign(window.yogurt, { audio: { setMic, mics: async () => ({ choice, devices, defaultName: 'Built-in', using: choice ? 'Studio' : 'Built-in' }), onMics: () => vi.fn() } })
+  Object.assign(window.panda, { audio: { setMic, mics: async () => ({ choice, devices, defaultName: 'Built-in', using: choice ? 'Studio' : 'Built-in' }), onMics: () => vi.fn() } })
   hooks.values = []; hooks.refs = []
   const draw = () => { hooks.state = 0; hooks.ref = 0; hooks.effects = []; return (picker.type as typeof MicrophoneSubmenu)(picker.props) }
   draw(); run(hooks.effects[0]); await flush()
@@ -143,7 +143,7 @@ it('renders the shared control without looking up a page-owned portal', () => {
 it('keeps the microphone choice controlled, reports a rejected change and stops refreshing when the menu closes', async () => {
   const view: MicsView = { choice: 'studio', using: 'Studio', defaultName: 'Built-in', devices: [{ id: 'studio', name: 'Studio', isDefault: false }] }
   const mics = vi.fn().mockResolvedValue(view), setMic = vi.fn().mockResolvedValue(true), off = vi.fn()
-  Object.assign(window.yogurt, { audio: { mics, setMic, onMics: () => off } })
+  Object.assign(window.panda, { audio: { mics, setMic, onMics: () => off } })
   hooks.values = []
   const draw = () => { hooks.state = 0; hooks.ref = 0; hooks.effects = []; return MicrophoneSubmenu() }
   draw()
@@ -161,7 +161,7 @@ it('keeps the microphone choice controlled, reports a rejected change and stops 
   choose('studio')
   await flush()
   expect(group().props.value).toBe('')
-  expect(retryToast).toHaveBeenCalledWith('microphone-save-error', "Couldn't change the microphone.", 'microphone-save-retry', expect.any(Function))
+  expect(retryToast).toHaveBeenCalledWith('microphone-save-error', "Couldn’t change the microphone.", 'microphone-save-retry', expect.any(Function))
   cleanup()
   expect(off).toHaveBeenCalledOnce()
   mics.mockClear()
@@ -419,7 +419,7 @@ it('reports a removed event, refreshes choices, and never reports a failed or ra
   expect(uploaded).not.toHaveBeenCalled()
   start.mockRejectedValueOnce(new Error('fixture start failure'))
   await click(find(render(), 'start-recording'))
-  expect(toasts.add).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Yogurt couldn't start the notes. Try again in a moment." }))
+  expect(toasts.add).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Panda couldn’t start the notes. Try again in a moment." }))
   expect(find(render(), 'start-recording').props.disabled).toBe(false)
   expect(gone).toHaveBeenCalledOnce()
 })
@@ -435,7 +435,7 @@ it('opens the upload flow with the current destination callback without starting
   const dispatchEvent = vi.fn()
   const file = { token: 'sample', name: 'Planning.mp3', title: 'Planning', modifiedAt: now, size: 1000 }
   const pick = vi.fn(async () => file)
-  Object.assign(window.yogurt, { audioUpload: { pick } })
+  Object.assign(window.panda, { audioUpload: { pick } })
   Object.assign(document, { dispatchEvent })
   const tree = await calendar([])
   await click(find(tree, 'recording-upload'))

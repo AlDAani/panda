@@ -35,8 +35,8 @@ export function Folder({ folder, open, onUploaded }: { folder: FolderRow; open: 
   const newNote = async () => {
     if (createPending.current) return
     createPending.current = true; setCreating(true)
-    try { open(await window.yogurt.meetings.createFolderNote(folder.id)) }
-    catch { toasts.add({ type: 'error', title: t("Yogurt couldn't start the notes. Try again in a moment.") }) }
+    try { open(await window.panda.meetings.createFolderNote(folder.id)) }
+    catch { toasts.add({ type: 'error', title: t("Panda couldn't start the notes. Try again in a moment.") }) }
     finally { createPending.current = false; setCreating(false) }
   }
   const past = usePastNotes(folder.id)
@@ -81,7 +81,7 @@ function FolderTitle({ folder }: { folder: FolderRow }) {
     if (saving.current) return
     if (cancelled.current || !draft.trim() || draft.trim() === folder.name) { setEditing(false); return }
     saving.current = true; setBusy(true); setFailed(false)
-    try { await window.yogurt.folders.rename(folder.id, draft); setEditing(false) }
+    try { await window.panda.folders.rename(folder.id, draft); setEditing(false) }
     catch { setFailed(true) }
     finally { saving.current = false; setBusy(false) }
   }

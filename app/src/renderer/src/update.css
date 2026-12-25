@@ -1,0 +1,21 @@
+.panda-update { container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:8px;margin-block:8px 0;padding:10px 12px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card); }
+.panda-update-head { display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0; }
+/* in the narrowest sidebar Cancel goes below how far it is */
+.panda-update-foot { display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px; }
+.panda-update-foot .panda-update-notes { white-space:nowrap; }
+.panda-update:focus-visible { outline:2px solid var(--focus);outline-offset:2px; }
+.panda-update-title { margin:0;min-width:0;font-size:13px;line-height:18px;font-weight:550;color:var(--ink); }
+.panda-update-notes { margin:0;font-size:12px;line-height:17px;color:var(--muted);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden; }
+/* what went wrong, and what to do, is never cut */
+:is(.panda-update-notes[data-whole],.update-dialog-body .panda-update-notes) { display:block; }
+.update-dialog-body { display:grid;gap:8px;padding:0 20px 18px;margin-top:-8px; }
+.update-dialog-body .panda-update-notes { white-space:pre-line; }
+.panda-update .workspace-icon { flex:none;width:22px;height:22px;margin-block:-2px;margin-inline-end:-5px;display:grid;place-items:center; }
+.panda-update .workspace-button { width:100%;height:auto;min-height:var(--button-height);padding:5px 8px;justify-content:center;white-space:normal;text-align:center;text-wrap:balance; }
+/* there the words need the room more than the picture beside them */
+@container (max-width:150px) { .panda-update .workspace-button>svg { display:none; } }
+.panda-update-link { flex:none;height:24px;padding:2px 6px;margin-inline:auto -6px;border-radius:6px;font-size:12px;color:var(--ink); }
+.panda-update-bar { height:4px;border-radius:2px;background:var(--line);overflow:hidden; }
+.panda-update-bar>span { display:block;height:100%;border-radius:2px;background:var(--primary);transition:inline-size .25s linear; }
+@media (prefers-reduced-motion:reduce) { .panda-update-bar>span { transition:none; } }
+@media (forced-colors:active) { .panda-update-bar { height:6px;border:1px solid CanvasText; } .panda-update-bar>span { forced-color-adjust:none;background:Highlight; } }

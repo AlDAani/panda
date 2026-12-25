@@ -21,7 +21,7 @@ vi.mock('@animate-ui/react/primitives/base-ui/toast', async original => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 function setup(keepRecordings: boolean) {
   const get = vi.fn(async () => ({ keepRecordings })), go = vi.fn(), setKeepRecordings = vi.fn()
-  vi.stubGlobal('window', { yogurt: { settings: { get, setKeepRecordings }, nav: { go } } })
+  vi.stubGlobal('window', { panda: { settings: { get, setKeepRecordings }, nav: { go } } })
   const add = vi.spyOn(toasts, 'add').mockReturnValue('recording-toast')
   const close = vi.spyOn(toasts, 'close').mockImplementation(() => {})
   return { get, go, setKeepRecordings, add, close }
@@ -73,7 +73,7 @@ describe('automatic-start failure toasts', () => {
     vi.clearAllMocks()
     read.mockImplementation(async () => current)
     vi.stubGlobal('document', { createElement: () => ({}), addEventListener: vi.fn(), removeEventListener: vi.fn(), visibilityState: 'visible' })
-    vi.stubGlobal('window', { matchMedia: () => ({ matches: true }), yogurt: {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: true }), panda: {
       preCall: { state: read, onChange: (listener: typeof changed) => { changed = listener; return off } },
       setup: { state: async () => ({ phase: 'ready', fraction: 1 }), onState: () => vi.fn() },
       meetings: { takeRecordingReminder: async () => null, onChange: () => vi.fn() },
@@ -86,7 +86,7 @@ describe('automatic-start failure toasts', () => {
 
   it.each([
     ['en', 'changed', 'Calendar changed. Start manually.'],
-    ['en', 'failed', "Couldn't start automatically."],
+    ['en', 'failed', "Couldn’t start automatically."],
     ['de', 'changed', 'Termin geändert. Manuell starten.'],
     ['de', 'failed', 'Autostart fehlgeschlagen.'],
   ] as const)('shows a persistent %s %s toast even without the note mounted', async (locale, phase, title) => {
@@ -191,7 +191,7 @@ describe('toast message hierarchy and status', () => {
     return list.type(list.props)[0].props.children.props.children as ReactElement<any>[]
   }
   it.each([
-    ['en', "Couldn't save your latest changes. Try again before exporting.", "Couldn't save your latest changes.", 'Try again before exporting.'],
+    ['en', "Couldn’t save your latest changes. Try again before exporting.", "Couldn’t save your latest changes.", 'Try again before exporting.'],
     ['de', 'Deine letzten Änderungen ließen sich nicht sichern. Versuch es noch einmal, bevor du exportierst.', 'Deine letzten Änderungen ließen sich nicht sichern.', 'Versuch es noch einmal, bevor du exportierst.'],
     ['ja', '保存できませんでした。もう一度お試しください。', '保存できませんでした。', 'もう一度お試しください。'],
   ] as const)('splits %s sentences without dropping the failure detail', (locale, title, heading, detail) => {

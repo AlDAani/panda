@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// The setup speed check for real (Windows and Linux CI): the app's own code (src/main/asr/speedCheck.ts and the picker)
+// The setup speed check for real (.github/workflows/windows.yml): the app's own code (src/main/asr/speedCheck.ts and the picker)
 // times a built whisper-server on the bundled clip with the given models, best first, stores the result the way setup
 // does, reads it back and checks a time was stored for the first model. Prints the result; a row goes to $GITHUB_STEP_SUMMARY.
 //
 //   node scripts/speed-check-smoke.mjs --bin <whisper-server> --vad <silero .bin> --model a.bin[,b.bin] [--store file.json]
 //     [--parakeet-bin <parakeet-server> --parakeet <ggml .bin>]
-// --parakeet: Parakeet is timed first, by the same rules, as setup does; its time is stored with the others.
+// --parakeet: Parakeet is timed first, on the processor alone, as setup does on Windows; its time is stored with the others.
 import { appendFileSync, mkdtempSync } from 'node:fs'
 import { availableParallelism, cpus, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 const picker = new URL('../../packages/picker/src/asr.ts', import.meta.url).href
 registerHooks({
   resolve(spec, ctx, next) {
-    if (spec === '@yogurt/picker') return next(picker, ctx)
+    if (spec === '@panda/picker') return next(picker, ctx)
     try { return next(spec, ctx) } catch (e) { if (spec.startsWith('.')) return next(spec + '.ts', ctx); throw e }
   },
 })
@@ -36,7 +36,7 @@ const key = `${process.platform}|${process.arch}|${cpus()[0]?.model}|${available
 let parakeet
 if (a.parakeet) {
   if (!a['parakeet-bin']) { console.error('--parakeet-bin is needed with --parakeet'); process.exit(2) }
-  parakeet = await measureParakeet(a.parakeet, { binary: a['parakeet-bin'], clip })
+  parakeet = await measureParakeet(a.parakeet, { binary: a['parakeet-bin'], clip, cpu: true })
   console.log(`${basename(a.parakeet)}: ${parakeet === null ? 'ran out of time' : `${parakeet} x the clip's length`} on the processor (${parakeetKeepsUp(parakeet) ? 'keeps up live' : 'does not keep up live'})`)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nSpeed check on ${process.platform}: Parakeet took **${parakeet ?? 'too long'}** x the clip's length on the processor (${availableParallelism()} x ${cpus()[0]?.model}): ${parakeetKeepsUp(parakeet) ? 'it keeps up live' : 'it does not keep up live'}\n`)
 }
@@ -52,7 +52,7 @@ store.save({ key, model: r.model?.id ?? null, rtf: r.rtf, at: Date.now(), ...(gp
 const back = speedStore(file).load()
 console.log(`RESULT ${JSON.stringify(back)}`)
 const first = models[0].id
-const ok = back?.key === key && first in (back?.rtf ?? {}) && (back.model === null || back.model === first || back.rtf[first] === null || back.rtf[first] > KEEPS_UP_RTF)
+const ok = back?.key === key && back.parakeet === parakeet && first in (back?.rtf ?? {}) && (back.model === null || back.model === first || back.rtf[first] === null || back.rtf[first] > KEEPS_UP_RTF)
 if (process.env.GITHUB_STEP_SUMMARY) {
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nSpeed check (${process.platform}, ${availableParallelism()} x ${cpus()[0]?.model}): kept ${back?.model ?? 'nothing'}; ${Object.entries(back?.rtf ?? {}).map(([k, v]) => `${k} ${v ?? 'too slow'}`).join(', ')}\n`)
 }

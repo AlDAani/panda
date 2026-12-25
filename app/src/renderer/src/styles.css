@@ -21,15 +21,14 @@
   --ink: #23242A;
   --muted: #6E6F7B;
   --line: #E6E6EC;
-  --accent: #6F00FF;
-  --primary: #6F00FF;
+  --accent: #2E7D4F;
+  --primary: #2E7D4F;
   --primary-hover: color-mix(in srgb, var(--primary) 92%, black);
   --focus: var(--accent);
-  /* The recording pill is dark in both themes, so its accent stays the light brand purple. */
-  --pill-accent: #B780FF;
+  /* The recording pill is dark in both themes, so its accent stays the light brand green. */
+  --pill-accent: #7BD6A0;
   --primary-ink: #FFFFFF;
   --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--bg));
-  --status-live: #416D48;
   --danger: #C13E51;
   --danger-ink: #FFFFFF;
   --float: #FFFFFF;
@@ -49,9 +48,8 @@
     --ink: #EEEFF4;
     --muted: #9A9BA9;
     --line: #32333D;
-    --accent: #B780FF;
+    --accent: #7BD6A0;
     --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--bg));
-    --status-live: #AED4B5;
     --danger: #F28798;
     --danger-ink: #32121B;
     --float: #24252C;
@@ -156,7 +154,7 @@ body:where(:has(> #root:empty)) { background: transparent; }
 /* Native thin overlay scrollbars, shared by every main-window scroll surface. */
 .main-window * { scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:auto; }
 .main-window :is(*:hover,*:focus-visible,[data-scrolling]) { scrollbar-color:color-mix(in srgb,var(--muted) 25%,transparent) transparent; }
-@layer base { @media (prefers-reduced-motion:no-preference) { :where(.main-window :is(.overflow-auto,.overflow-y-auto,.workspace-sidebar-body,.native-library,.agenda-scroll,.agenda-inspector-scroll,.note-notes-pane,.note-layout,.chat-thread,.chat-history,.settings-scroll,.shortcuts-list,.citation-excerpt,.note-date-events,.finish-setup,.ob-side)) { transition:scrollbar-color var(--dur-micro) ease; } } }
+@layer base { @media (prefers-reduced-motion:no-preference) { :where(.main-window :is(.overflow-auto,.overflow-y-auto,.workspace-sidebar-body,.native-library,.agenda-scroll,.agenda-inspector-scroll,.note-notes-pane,.note-layout,.chat-history,.settings-scroll,.shortcuts-list,.citation-excerpt,.note-date-events,.finish-setup)) { transition:scrollbar-color var(--dur-micro) ease; } } }
 @media (prefers-contrast:more),(forced-colors:active) {
   .main-window :is(*,*:hover,*:focus-visible,[data-scrolling]) { scrollbar-width:auto;scrollbar-color:auto; }
   .main-window *::-webkit-scrollbar { width:6px;height:6px; }
@@ -202,9 +200,6 @@ html.dictation .dictation-capsule, html.dictation .dictation-capsule * { cursor:
 .dictation-capsule[data-paused] .live-dots { opacity:0;width:0;margin:0;transition-delay:0s,var(--dur-micro),var(--dur-micro); }
 .dictation-live .live-dots i { background:#C3C3CA; }
 @media (prefers-reduced-motion:reduce) { .dictation-capsule[data-live],.dictation-live,.dictation-live .live-dots,.dictation-track,.dictation-line::before { transition:none!important; } .dictation-burst,.dictation-live .live-dots { animation:none; } }
-.settings-row.dictation-permission { flex-flow:column nowrap;align-items:stretch;gap:10px; }
-.dictation-permission .settings-row-copy { flex:none; }
-.dictation-permission-actions { display:flex;align-items:center;gap:14px; }
 .dictation-pill-action { flex:none;color:var(--pill-ink);font:inherit;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer; }
 .dictation-note { margin:0;max-width:400px;overflow-wrap:anywhere;font-size:13px;line-height:18px;color:#D4D4D8; }
 html.widget, html.dictation, .widget-pill[data-illustration] { --pill:#232326;--pill-ink:#F7F7FA;--widget-line:#48484D; }
@@ -218,7 +213,6 @@ html.widget, html.dictation, .widget-pill[data-illustration] { --pill:#232326;--
 }
 @media (prefers-contrast:more) { .widget-pill { border-color:var(--widget-line); } }
 .widget-pill:focus-visible { outline: 2px solid var(--pill-accent); outline-offset: -3px; }
-.widget-retry { color:#FFB0BD; }
 /* The mounted preview overflows the pill; focus/scrollIntoView must not scroll its shell. */
 .widget-morph { --row-center:20px;position:absolute;visibility:hidden;overflow:clip;isolation:isolate;user-select:none;color:var(--pill-ink);cursor:default;border-radius:10px; }
 .widget-morph[data-open=true] { cursor:grab; }
@@ -439,7 +433,7 @@ html.widget, html.dictation, .widget-pill[data-illustration] { --pill:#232326;--
 .note-prose .selectedCell { background: var(--accent-soft); }
 .note-prose .selectedCell ::selection { background: transparent; }
 .note-prose p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted); font-size: 14px; font-weight: 400; float: inline-start; height: 0; pointer-events: none; }
-/* enhanced: Yogurt's words a shade lighter, the person's own (and headings, names) in full ink */
+/* enhanced: Panda's words a shade lighter, the person's own (and headings, names) in full ink */
 .note-prose.enhanced { color:color-mix(in srgb,var(--written) 62%,var(--ink));line-height:1.62; }
 .note-prose.enhanced :is(h1,h2,h3) { letter-spacing:-.02em;line-height:1.3; }
 .note-prose.enhanced h2 { font-size:17px; }
@@ -558,7 +552,6 @@ html.widget, html.dictation, .widget-pill[data-illustration] { --pill:#232326;--
 [data-playing] { position: relative; background: var(--playback-bg);color:var(--playback-ink);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 55%,transparent); }
 [data-playing]::before { content: ""; position: absolute; inset-inline-start: 2px; top: 7px; bottom: 7px; width: 2px; border-radius: 2px; background: var(--accent); }
 .line-playable[data-playing]:hover { background: var(--playback-bg); }
-[data-playing] .line-time { opacity: 1; color: var(--accent); }
 .transcript-turn:has([data-playing]) .line-who:not([data-color]) { color: var(--accent); }
 /* names arrive once the meeting is over: they slide in above the lines, which stay where they are */
 .name-in { animation: motion-fade var(--dur-base) var(--ease-out) backwards; }
@@ -622,7 +615,7 @@ html.widget, html.dictation, .widget-pill[data-illustration] { --pill:#232326;--
 .search-results>ul:first-child:empty+ul>.command-section:first-child,.search-results>ul:first-child:empty+ul>li:first-child>.command-section { padding-top:12px; }
 .menu-entry.search-panel .workspace-menu-row { position:relative;min-height:36px;padding:4px 10px;border-radius:6px;font-size:14px;line-height:18px;cursor:default; }
 .menu-entry.search-panel .command-row:has(>.folder-glyph,>svg) { padding-inline-start:40px; }
-.search-panel .command-row>.folder-glyph,.search-all .command-row>svg { position:absolute;inset-inline-start:10px; }
+.search-panel .command-row>:is(.folder-glyph,svg) { position:absolute;inset-inline-start:10px; }
 .command-label,.search-meeting-title,.search-snippet,.search-metadata { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .command-label { min-width:0;flex:1; }
 .search-panel :is(.command-label:not(.search-group-label),.search-group-label>.truncate,.search-meeting-title,.search-ask>.shrink-0) { font-weight:500; }
@@ -656,8 +649,9 @@ html.widget, html.dictation, .widget-pill[data-illustration] { --pill:#232326;--
 
 /* Shared confirmation shell: the native dialog top layer escapes workspace containment. */
 .app-modal { position:fixed;top:50%;left:50%;translate:-50% -50%;z-index:101;width:min(340px,calc(100vw - 40px));max-height:calc(100vh - 40px);padding:0;overflow:auto;border:1px solid var(--line);border-radius:16px;background:var(--float);color:var(--ink);box-shadow:var(--shadow);text-align:start;outline:none; }
-/* Keep the outgoing dialog from passing clicks to controls behind it. */
-.app-modal-backdrop { pointer-events:auto!important;position:fixed;inset:0;z-index:100;background:var(--scrim); }
+/* Keep the outgoing dialog from passing clicks to controls behind it. On one layer with the dialogs, the page's order decides:
+   the last one opened covers what was open before, with its lists. */
+.app-modal-backdrop { pointer-events:auto!important;position:fixed;inset:0;z-index:101;background:var(--scrim); }
 .dialog-motion { display:flex;flex-direction:column;transform-origin:center;transition:opacity var(--dur-surface) var(--ease-out),transform var(--dur-surface) var(--ease-soft); }
 .dialog-motion[data-starting-style] { opacity:0;transform:scale(.97); }
 @starting-style { .dialog-motion { opacity:0;transform:scale(.97); } }
@@ -703,9 +697,6 @@ html.widget, html.dictation, .widget-pill[data-illustration] { --pill:#232326;--
 }
 
 /* ---- first run and settings ---- */
-
-/* The window frame and content share a fixed, quiet baseline. */
-.window-bar { background: var(--chrome); border-bottom: 1px solid var(--line); }
 button { -webkit-tap-highlight-color: transparent; }
 button:disabled { cursor: default; }
 button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
@@ -724,16 +715,8 @@ input::selection, textarea::selection, .note-prose ::selection { background: var
 .editor-toolbar button:hover { background:var(--control-hover);color:var(--ink); }
 .editor-toolbar button[aria-pressed="true"] { background:var(--selected);color:var(--ink); }
 .editor-toolbar button:focus-visible { outline:2px solid var(--focus);outline-offset:-2px; }
-.home-content { max-width: 880px; }
-.home-content > header { padding-bottom: 2px; }
-.calendar-schedule { background: var(--bg); }
-.calendar-schedule [data-testid="event"] + [data-testid="event"] { border-top: 1px solid var(--line); }
-.calendar-schedule [data-testid="event"] { min-height: 76px; }
 .past-day > ul { overflow: hidden; border: 1px solid var(--line); border-radius: 10px; }
-.card-row + .card-row { border-top: 1px solid var(--line); }
 .document-main { background: var(--bg); }
-.document-body { padding-top: 86px; }
-.document-meta { padding-bottom:18px; }
 .note-layout { min-height:0;--note-property-gap:8px;--note-tab-gap:11px; }
 /* Centre the same 740px reading column between the panels on every tab. */
 .note-layout,.loading-note {
@@ -801,22 +784,6 @@ input::selection, textarea::selection, .note-prose ::selection { background: var
   .note-layout { --note-property-gap:10px;--note-tab-gap:10px; }
 }
 .note-header-actions { display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px;margin-inline-start:auto; }
-/* Reserve both localized labels so the chips and Share keep their positions at the cutoff. */
-.note-resume-slot { display:grid;align-items:center;justify-items:end; }
-.note-resume-slot::before,.note-resume-slot::after,.note-resume-slot>button { grid-area:1/1; }
-.note-resume-slot::before,.note-resume-slot::after { visibility:hidden;height:0;overflow:hidden;padding-inline:12px;font-size:12px;line-height:18px;white-space:nowrap; }
-.note-resume-slot::before { content:attr(data-resume);padding-inline-start:32px; }
-.note-resume-slot::after { content:attr(data-stop);padding-inline-start:32px; }
-@media (prefers-reduced-motion:no-preference) {
-  .note-resume-slot>button { transition:opacity 150ms ease-out; }
-  .note-resume-slot>button[data-ending-style] { opacity:0; }
-  @starting-style { .note-resume-slot>button { opacity:0; } }
-}
-.note-recorder-controls { display:flex;align-items:center;gap:8px; }
-@media (prefers-reduced-motion:no-preference) {
-  .note-recorder-controls .recording-wave { transition:color var(--dur-micro) ease; }
-}
-.note-elapsed { font-size:11px;font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap; }
 .note-tabs-header { position:relative;z-index:2;flex:none;padding-top:var(--note-tab-gap);container:note-tabs / inline-size; }
 .note-primary-tabs { --tab-gap:24px;position:relative;display:flex;gap:var(--tab-gap);border-bottom:1px solid var(--line); }
 .note-primary-tabs [role=tab] { display:flex;align-items:center;height:40px;padding:0 0 2px;border-bottom:2px solid transparent;color:var(--note-secondary);font-size:13px;font-weight:500;min-width:0; }
@@ -895,8 +862,6 @@ input::selection, textarea::selection, .note-prose ::selection { background: var
    side of the row: its inset, the longest translated label and a gap. */
 .note-footer>.note-notice { --ask-side:244px;--notice-shift:min(50%,calc(50cqw - var(--ask-side)));anchor-name:--note-notice;position:absolute;inset-block-end:18px;inset-inline-end:50%;translate:var(--notice-shift);z-index:3;width:max-content;max-width:calc(100% - var(--ask-side) - 16px);min-height:40px;padding-block:4px;border-radius:20px;background:var(--float); }
 .note-footer>.note-notice:dir(rtl) { translate:calc(-1 * var(--notice-shift)); }
-.note-record-hint { display:flex;align-items:flex-start;justify-content:center;gap:7px;max-width:760px;margin:8px auto 0;padding-inline:24px;font-size:12px;line-height:18px;color:var(--written); }
-.note-record-hint>svg { margin-top:2px; }
 .note-recording-group { display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:var(--button-height); }
 .note-recording-group[data-recording=true] { height:var(--button-height);flex-wrap:nowrap;gap:0;border:1px solid var(--line);border-radius:6px;background:var(--float); }
 .note-recording-group[data-recording=true] .note-record-action { flex:none;height:100%;min-width:0;padding-inline:12px;border:0;border-inline-start:1px solid var(--line);border-radius:0;background:transparent;color:var(--muted); }
@@ -908,12 +873,9 @@ input::selection, textarea::selection, .note-prose ::selection { background: var
 .note-recording-group[data-recording=true] .note-record-action:active:not(:disabled):not(:where(#workspace-actions[data-recorder-swap] *)):not(:where(.workspace-recorder *)) { background:var(--control-pressed); }
 .note-recording-group[data-recording=true] .note-finish-action { width:30px;padding:0; }
 .note-finish-action::before { content:"";width:8px;height:8px;border-radius:2px;background:currentColor; }
-.note-stop-label { display:none; }
 .note-recording-group:is([data-treatment=accent-icons],[data-treatment=word]) .note-finish-action::before { background:var(--accent); }
 .note-recording-group[data-treatment=word] .note-finish-action { width:auto;padding-inline:12px;color:var(--ink); }
-.note-recording-group[data-treatment=word] .note-stop-label { display:inline; }
 @media (forced-colors:active) { .note-recording-group[data-treatment] .note-finish-action::before { forced-color-adjust:none;background:ButtonText; } }
-.note-finishing { display:flex;align-items:center;height:var(--button-height);padding-inline:10px;border:1px solid var(--line);border-radius:6px;color:var(--muted);font-size:12px; }
 .workspace .note-record-action:focus-visible { outline-offset:-2px; }
 
 .chat-panel { position:fixed;z-index:70;inset-block:auto var(--chat-bottom,72px);inset-inline:auto 24px;width:420px;max-width:calc(100% - 32px);height:min(440px,var(--chat-height,440px),calc(100dvh - var(--chat-bottom,72px) - 68px));min-height:0;max-height:none;margin:0;padding:0;overflow:visible;border:1px solid var(--line);border-radius:12px;background:var(--float);color:var(--ink);box-shadow:0 16px 48px rgb(0 0 0 / .18),0 4px 12px rgb(0 0 0 / .08); }
@@ -1026,7 +988,6 @@ input::selection, textarea::selection, .note-prose ::selection { background: var
 
 /* Electron zoom can make the CSS viewport narrower than the native window minimum. */
 @media (max-width: 600px) {
-  .window-wordmark { display: none; }
   .note-header-actions { gap:8px; }
   .note-primary-tabs { margin-top:12px;--tab-gap:16px;flex-wrap:wrap; }
   .note-primary-tools { max-width:100%; }
@@ -1054,10 +1015,6 @@ input::selection, textarea::selection, .note-prose ::selection { background: var
 html:not(.widget) button:focus-visible, html:not(.widget) input:focus-visible { outline-color:var(--focus); }
 @media (prefers-reduced-motion:reduce) { .modal-button { transition:none; } }
 
-/* Shared Ask send controls. */
-
-@media(prefers-reduced-motion:reduce) { .chat-page .chat-box,.chat-page .chat-send { transition:none; } }
-
 .search-footer>.workspace-icon { margin-inline-start:auto; }
 .app-modal[data-testid=shortcuts-dialog] { width:min(460px,calc(100vw - 40px));height:min(580px,80vh);display:flex;flex-direction:column;overflow:hidden; }
 .app-modal[data-testid=shortcuts-dialog] .modal-copy { flex:none;padding:22px 24px 18px; }
@@ -1067,6 +1024,7 @@ html:not(.widget) button:focus-visible, html:not(.widget) input:focus-visible { 
 .shortcuts-search input { width:100%;min-width:0;background:transparent;color:var(--ink);font-size:13px;outline:none; }
 .shortcuts-list { flex:1;min-height:0;overflow-y:auto;padding:0 24px 22px; }
 .shortcuts-list section+section { margin-top:20px; }
+.shortcuts-list .shortcuts-global { display:flex;align-items:baseline;justify-content:space-between;gap:18px; }
 .shortcuts-list h3 { padding:10px 0 7px;color:var(--muted);font-size:11px;font-weight:500; }
 .shortcuts-list dl>div { display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:34px;font-size:13px; }
 .shortcuts-list kbd { font:12px var(--font-sans);white-space:nowrap;color:var(--muted); }
@@ -1097,7 +1055,7 @@ html:not(.widget) button:focus-visible, html:not(.widget) input:focus-visible { 
 
 /* Name ink comes from the same folder token in both transcript surfaces. */
 :is(.line-who,.widget-preview-speaker)[data-folder-color] { color:var(--folder-ink); }
-/* Keep violet names readable over highlighted transcript rows. The recorder's names use the pill's light purple. */
+/* Keep violet names readable over highlighted transcript rows. The recorder's names use the pill's light green. */
 .line-who[data-folder-color=violet] { background:var(--bg);border-radius:4px; }
 
 /* Calendar linking lives in the date popover; attendee editing stays in People. */
@@ -1182,11 +1140,11 @@ html:not(.widget) button:focus-visible, html:not(.widget) input:focus-visible { 
 .loading-mask .meeting-meta .loading-bar { align-self:flex-end; }
 .loading-mask .meeting-folder-pill { border-color:transparent;background:var(--control); }
 .loading-mask .meeting-folder-dot { visibility:hidden; }
-.loading-mask :is(.settings-label,.settings-description,.settings-permission-label) { position:relative;color:transparent!important; }
-.loading-mask :is(.settings-label,.settings-description,.settings-permission-label)::after { content:"";position:absolute;inset-inline-start:0;top:5px;width:min(75%,260px);height:10px;border-radius:4px;background:var(--control); }
+.loading-mask :is(.settings-label,.settings-description) { position:relative;color:transparent!important; }
+.loading-mask :is(.settings-label,.settings-description)::after { content:"";position:absolute;inset-inline-start:0;top:5px;width:min(75%,260px);height:10px;border-radius:4px;background:var(--control); }
 .loading-mask .settings-description::after { width:min(85%,300px);height:8px;top:6px; }
-.loading-mask :is(.settings-toggle,.settings-select,.settings-name-field,.settings-action,.settings-jargon-field) { color:transparent!important;background:var(--control)!important;border-color:transparent!important;box-shadow:none!important; }
-.loading-mask :is(.settings-toggle,.settings-action,.settings-jargon-field)>*,.loading-mask .settings-select-wrap>svg,.loading-mask .settings-permission-icon>*,.loading-mask .settings-permission-status { visibility:hidden; }
+.loading-mask :is(.settings-toggle,.settings-select,.settings-name-field,.settings-action) { color:transparent!important;background:var(--control)!important;border-color:transparent!important;box-shadow:none!important; }
+.loading-mask :is(.settings-toggle,.settings-action)>*,.loading-mask .settings-select-wrap>svg { visibility:hidden; }
 .loading-mask .settings-select { pointer-events:none; }
 @keyframes loading-in { from { opacity:0; } to { opacity:1; } }
 @keyframes loading-out { from { opacity:1; } to { opacity:0; } }
@@ -1200,7 +1158,6 @@ html:not(.widget) button:focus-visible, html:not(.widget) input:focus-visible { 
 .loading-mask .ask-field::after { content:"";position:absolute;inset:16px auto auto 12px;width:160px;height:12px;border-radius:4px;background:var(--control); }
 .loading-mask .ask-field textarea { color:transparent; }
 .loading-mask .ask-field textarea::placeholder { color:transparent; }
-.loading-mask .ask-toolbar { visibility:hidden; }
 
 /* Keep the background download quieter than the recording action. */
 .notes-download-status { display:flex;flex:0 1 auto;min-width:50px;max-width:45%; }
@@ -1278,10 +1235,6 @@ html:not(.widget) button:focus-visible, html:not(.widget) input:focus-visible { 
 .audio-upload-file>svg { flex:none; }
 .audio-upload-fields label { display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted); }
 .audio-upload-fields input { min-width:0;width:100%;height:34px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--card);font-size:13px;color:var(--ink); }
-.audio-upload-progress { display:flex;align-items:center;gap:10px;min-height:20px;font-size:12px;color:var(--muted); }
-.audio-upload-progress progress { flex:1;min-width:0;height:4px;border:0;border-radius:2px;overflow:hidden;appearance:none; }
-.audio-upload-progress progress::-webkit-progress-bar { background:var(--line); }
-.audio-upload-progress progress::-webkit-progress-value { background:var(--accent); }
 
 
 .transcription-notice { margin-block-end:12px;flex-wrap:wrap; }
@@ -1298,7 +1251,7 @@ html:not(.widget) button:focus-visible, html:not(.widget) input:focus-visible { 
 .audio-upload-when { display:grid;grid-template-columns:minmax(0,1fr);gap:6px; }
 .upload-time-error {color:var(--danger);font-size:12px;line-height:18px; }
 .audio-upload-date-row small { font-size:11px;white-space:nowrap;padding-inline:9px; }
-.audio-upload-date-positioner { z-index:110; }
+.audio-upload-date-positioner { z-index:101; }
 .audio-upload-date-picker { position:relative;border:1px solid var(--line);border-radius:9px;background:var(--float);color:var(--ink);box-shadow:var(--shadow);width:var(--anchor-width);max-width:calc(100vw - 24px);max-height:var(--available-height);overflow:auto;padding:10px; }
 .audio-upload-date-picker .agenda-navigation { margin:0 0 4px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px; }
 .audio-upload-date-picker .agenda-month { grid-column:span 5;margin:0;padding-inline:10px; }
@@ -1345,7 +1298,7 @@ html:not(.widget) button:focus-visible, html:not(.widget) input:focus-visible { 
     }
     :root.main-window :is(
       .search-panel,.menu-entry,.ask-picker,.app-modal,.editor-toolbar,.transcript-player,
-      .meeting-selection-bar,.app-toast,.finish-setup,.settings-jargon-suggest,.chat-morph-surface,
+      .meeting-selection-bar,.app-toast,.finish-setup,.chat-morph-surface,
       .citation-mass,[role=tooltip]:not(.settings-tooltip),aside[data-testid=transcript-panel],.notes-download-menu,.settings-shortcut-popover,
       .note-floating-ask>.chat-trigger,[data-testid=transcript-latest],[data-testid=transcript-follow],.note-latest,.note-notice
     ) {
@@ -1412,16 +1365,6 @@ button.primary:disabled { background:var(--control);border-color:transparent;box
 
 
 /* Settings → Dictation */
-.dictation-shortcut { flex:none;display:inline-flex;min-height:30px;border-radius:7px;border:1px solid var(--line);background:var(--bg);font-size:13px;color:var(--ink); }
-.dictation-shortcut button { background:transparent;border:0;border-radius:6px;color:inherit;padding:0 9px;font:inherit;cursor:pointer; }
-.dictation-shortcut .dictation-shortcut-clear { display:grid;place-items:center;padding:0 6px;color:var(--muted); }
-.dictation-shortcut .dictation-shortcut-clear:hover:not(:disabled) { color:var(--ink);background:var(--control-hover); }
-.dictation-shortcut kbd { font:inherit;font-weight:500;letter-spacing:.02em; }
-.dictation-shortcut:hover:not([data-disabled=true]) { border-color:var(--muted); }
-.dictation-shortcut[data-disabled=true] { opacity:.5; }
-.dictation-shortcut button:disabled { cursor:default; }
-.dictation-shortcut[data-recording=true] { border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
-.dictation-shortcut[data-taken=true] { border-color:#E5484D; }
 .dictation-clear { font-size:12px;color:var(--muted); }
 /* its text is the size of a settings row's label (.settings-label) */
 .dictation-history { list-style:none;padding:0;margin:0;font-size:13px;line-height:19px; }

@@ -25,11 +25,11 @@ export function Dictionary() {
   const editHeard = useRef<HTMLInputElement>(null)
   const restoreFocus = useRef<Kind | undefined>(undefined)
   const id = useId()
-  const load = () => window.yogurt.settings.get().then(p => { setEntries(p.dictionary); setError(undefined) }, () => setError({ target: 'load', text: t("Couldn't load settings.") }))
+  const load = () => window.panda.settings.get().then(p => { setEntries(p.dictionary); setError(undefined) }, () => setError({ target: 'load', text: t("Couldn't load settings.") }))
   useEffect(() => {
     let current = true
-    const off = window.yogurt.settings.onDictionary(next => { current = false; setEntries(next) })
-    void window.yogurt.settings.get().then(p => { if (current) setEntries(p.dictionary) }, () => { if (current) setError({ target: 'load', text: t("Couldn't load settings.") }) })
+    const off = window.panda.settings.onDictionary(next => { current = false; setEntries(next) })
+    void window.panda.settings.get().then(p => { if (current) setEntries(p.dictionary) }, () => { if (current) setError({ target: 'load', text: t("Couldn't load settings.") }) })
     return () => { current = false; off() }
   }, [])
   useEffect(() => { if (editing) editHeard.current?.focus() }, [editing?.original])
@@ -51,7 +51,7 @@ export function Dictionary() {
     if (problem) { setError({ target, text: problemText(problem) }); return false }
     pending.current = true; setBusy(true); setError(undefined)
     try {
-      const result = await window.yogurt.settings.setDictionary(next)
+      const result = await window.panda.settings.setDictionary(next)
       if (result.error) { setError({ target, text: problemText(result.error) }); return false }
       setEntries(result.entries)
       return true

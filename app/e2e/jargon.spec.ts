@@ -1,13 +1,14 @@
 import { openFromCorner } from './cornerNavigation'
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const main = join(import.meta.dirname, '../out/main/index.js')
 
-async function launch(userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-')), env: Record<string, string> = {}) {
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, ...env } })
+async function launch(userData = mkdtempSync(join(tmpdir(), 'panda-e2e-')), env: Record<string, string> = {}) {
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, ...env } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
   return { app, page, userData }
@@ -66,9 +67,9 @@ test('dictionary words: added with Enter or the Add button, never twice, removed
 })
 
 // whisper takes the meeting's words as its prompt; Parakeet takes none (its lines are respelled after), so this one
-// runs with whisper reading everything (YOGURT_ASR=whisper)
+// runs with whisper reading everything (PANDA_ASR=whisper)
 test('dictionary words reach whisper and the notes', async () => {
-  const { app, page } = await launch(undefined, { YOGURT_ASR: 'whisper' })
+  const { app, page } = await launch(undefined, { PANDA_ASR: 'whisper' })
   try {
     await openFromCorner(page, 'settings-open', 'dictionary')
     const input = page.getByTestId('dictionary-word')
@@ -78,7 +79,7 @@ test('dictionary words reach whisper and the notes', async () => {
     await fake(app, 'trayClick', 'new')
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
     await expect.poll(async () => (await fake<Prompts>(app, 'prompts')).whisper.at(-1), { timeout: 30_000 }).toContain('We talk about Kubernetes and PostHog.')
-    await expect.poll(async () => (await page.evaluate((id) => window.yogurt.transcript.get(id), (await page.evaluate(() => window.yogurt.nav.current())).slice('/note/'.length))).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
+    await expect.poll(async () => (await page.evaluate((id) => window.panda.transcript.get(id), (await page.evaluate(() => window.panda.nav.current())).slice('/note/'.length))).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
     await page.getByTestId('note-stop').click()
     await expect.poll(async () => (await fake<Prompts>(app, 'prompts')).notes.some((p) => p.includes('These are spelled right: Kubernetes, PostHog')), { timeout: 60_000 }).toBe(true)
   } finally { await app.close() }

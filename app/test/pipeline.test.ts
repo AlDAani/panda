@@ -189,7 +189,7 @@ describe('pipeline when whisper falls behind', () => {
     expect(s.warns).toEqual(['transcribe-failed'])
   })
 
-  // #156: chunks that got no lines live are never just lost: the saved recording reads the track again from there
+  // chunks that got no lines live are never just lost: the saved recording reads the track again from there
   it('says where on each track the first chunk without lines starts: failed or dropped', async () => {
     const s = setup((c) => { if (c.track === 'them' && c.startMs === 3000) throw new Error('boom'); return [line(c, 'fine')] })
     s.speak('them', 0); s.speak('them', 3000); s.speak('them', 6000); s.speak('me', 0)
@@ -224,7 +224,6 @@ describe('pipeline when whisper falls behind', () => {
 })
 
 describe('partials', () => {
-  const RATE = 16000
   it('a quick reading shows before the final line, is never saved, and is cleared by the final', async () => {
     const parts: Array<{ track: string; text: string }> = []
     const saved: string[] = [], sent: string[] = []
@@ -271,7 +270,6 @@ const apple = (startMs: number, endMs: number, text: string, final = false, word
   ({ final, startMs, endMs, text, ...(words ? { words: words.map(([t, a, b]) => ({ text: t, startMs: a, endMs: b })) } : {}) })
 
 describe('partials, held back when they would get in the way', () => {
-  const RATE = 16000
   const feed = (p: ReturnType<typeof createPipeline>, track: 'me' | 'them', all: Float32Array, at = 0) => { for (let i = 0; i < all.length; i += 1600) p.push(track, at + i / 16, all.subarray(i, i + 1600)) }
   it("Apple's live words from the mic are not shown while the other side is mid-sentence (echo would show twice)", () => {
     const parts: string[] = []
@@ -472,7 +470,6 @@ describe("round 2: Apple's partials and dropped chunks", () => {
 })
 
 describe("round 3: Apple's phrase across a whisper cut, and the next chunk's reading", () => {
-  const RATE = 16000
   const talk = (ms: number) => new Float32Array(1600).map((_, i) => 0.2 * Math.sin((ms * 16 + i) / 7) * (((ms * 16 + i) / 1600) % 3 < 2 ? 1 : 0.3))
   it("Apple keeps a phrase going past whisper's 15 s cut: its later words stay until whisper's next final, then all is gone", async () => {
     const shown = new Map<string, string>()

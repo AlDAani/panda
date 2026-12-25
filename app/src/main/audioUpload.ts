@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, open, rename, rm, type FileHandle } from 'node:fs/promises'
+import { mkdir, open, type FileHandle } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
+import { removeSoon, renameSoon } from './heldFile'
 import type { Store } from './store'
+import { isVideo, soundByHelper, stopReading, uploadTypes } from './upload'
 import { uploadDayAllowed, type AudioUploadFile, type AudioUploadStatus } from '../shared/audioUpload'
 import { t } from '../shared/i18n'
 import { wavBytes } from './asr/transcribe'
@@ -16,7 +18,7 @@ async function writeAll(file: FileHandle, bytes: Uint8Array, position: number) {
   }
 }
 
-type Job = { owner: number; file: AudioUploadFile; input: FileHandle; output?: FileHandle; dir: string; samples: number; modified: number; status?: AudioUploadStatus; id?: string; title?: string; at?: number; cancelled?: boolean; durable?: boolean; writing: Promise<void>; operation?: Promise<unknown>; wait?: Promise<void>; wake?: () => void }
+type Job = { path: string; owner: number; file: AudioUploadFile; input: FileHandle; output?: FileHandle; dir: string; samples: number; modified: number; status?: AudioUploadStatus; id?: string; title?: string; at?: number; cancelled?: boolean; durable?: boolean; writing: Promise<void>; operation?: Promise<unknown>; wait?: Promise<void>; wake?: () => void }
 type UploadStore = Pick<Store,'createMeeting'|'updateMeeting'|'meeting'|'interruptAudioPreparations'>
 /** Uploaded audio is canonical 16 kHz mono PCM; stream it without reading hours of audio into RAM. */
 export async function* uploadedAudio(file: string): AsyncGenerator<Float32Array> {
@@ -48,20 +50,22 @@ export function createAudioUploads(d:{
     }
     if(j.cancelled)throw new Error('Cancelled')
   }
-  const cleanup=async(j:Job)=>{await j.output?.close().catch(()=>{});j.output=undefined;await j.input.close().catch(()=>{});await rm(j.dir,{recursive:true,force:true})}
+  const cleanup=async(j:Job)=>{await j.output?.close().catch(()=>{});j.output=undefined;await j.input.close().catch(()=>{});await removeSoon(j.dir)}
   return {
     async select(owner:number,path:string):Promise<AudioUploadFile> {
       for(const [token,j] of jobs)if(j.status?.phase==='done')jobs.delete(token)
       if([...jobs.values()].some(j=>j.status?.phase!=='done'&&!j.cancelled))throw new Error('Audio upload is busy')
-      if(!['.mp3','.m4a','.wav'].includes(extname(path).toLowerCase()))throw new Error('Unsupported audio format')
+      if(!uploadTypes().includes(extname(path).slice(1).toLowerCase()))throw new Error('Unsupported audio format')
       const input=await open(path,'r')
       try {
-        const stat=await input.stat();if(!stat.isFile()||stat.size<12||stat.size>8*1024**3)throw new Error('Unsupported audio file')
-        const token=randomUUID(),name=basename(path),file={token,name,title:name.slice(0,-extname(name).length).trim().slice(0,200)||t('Recording'),modifiedAt:stat.mtimeMs,size:stat.size}
-        jobs.set(token,{owner,file,input,dir:join(d.root,'.uploads',token),samples:0,modified:stat.mtimeMs,writing:Promise.resolve()});return file
+        const stat=await input.stat();if(!stat.isFile()||stat.size<12||(stat.size>8*1024**3&&!isVideo(path)))throw new Error('Unsupported audio file')
+        const durationMs=await soundByHelper(path,input,stat.size);if(durationMs!=null&&durationMs>24*60*60*1000)throw new Error('Unsupported audio file')
+        const token=randomUUID(),name=basename(path),file={...(durationMs==null?{}:{durationMs}),token,name,title:name.slice(0,-extname(name).length).trim().slice(0,200)||t('Recording'),modifiedAt:stat.mtimeMs,size:stat.size}
+        jobs.set(token,{path,owner,file,input,dir:join(d.root,'.uploads',token),samples:0,modified:stat.mtimeMs,writing:Promise.resolve()});return file
       }catch(error){await input.close();throw error}
     },
     info(owner:number,token:unknown){return get(owner,token).file},
+    source(owner:number,token:unknown){const {file,path}=get(owner,token);return {file,path}},
     async start(owner:number,token:unknown,title:unknown,at:unknown):Promise<{size:number;decode:boolean}> {
       const j=get(owner,token)
       return control(j,async()=>{
@@ -102,18 +106,19 @@ export function createAudioUploads(d:{
       await writeAll(j.output,header,0);await j.output.sync();await j.output.close();j.output=undefined
       if(j.cancelled)return
       const id=j.file.token,durationMs=j.samples/16,startedAt=d.store.meeting(id)?.startedAt??j.at,folder=join(d.root,id)
-      await mkdir(folder,{recursive:true});await rename(join(j.dir,'audio.wav'),join(folder,'them.wav'))
+      await mkdir(folder,{recursive:true});await renameSoon(join(j.dir,'audio.wav'),join(folder,'them.wav'))
       j.id=id;j.durable=true;d.store.updateMeeting(id,{durationMs,endedAt:startedAt+durationMs});if(!j.cancelled){d.prepared(id);tell(j,{phase:'done',meetingId:id})}await cleanup(j)
       })
     },
     async failed(owner:number,token:unknown,error:unknown) {
       const j=get(owner,token);if(j.cancelled)return
       await j.writing.catch(()=>{});await j.output?.close().catch(()=>{});j.output=undefined
-      tell(j,{phase:'error',error:error==='format'?'format':'read'})
+      tell(j,{phase:'error',error:error==='format'||error==='silent'?error:'read'})
+      if(j.id){jobs.delete(j.file.token);await cleanup(j)}
     },
     async cancel(owner:number,token:unknown) {
       const j=get(owner,token);if(j.status?.phase==='done')return
-      j.cancelled=true;j.wake?.();tell(j,{phase:'cancelling'})
+      j.cancelled=true;stopReading(j.file.token);j.wake?.();tell(j,{phase:'cancelling'})
       await j.operation?.catch(()=>{});await j.writing.catch(()=>{})
       if(j.id){d.store.updateMeeting(j.id,{transcriptionPending:!!j.durable,transcriptionState:j.durable?'stopped':'error'});d.changed()}
       await cleanup(j);jobs.delete(j.file.token)

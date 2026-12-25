@@ -1,9 +1,9 @@
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { expect, it, vi } from 'vitest'
-import { closeAction, keepMainWindow, sendTo } from '../src/main/mainWindow'
+import { closeAction, keepMainWindow, sendTo, waitsInTaskbar } from '../src/main/mainWindow'
 
-function fixture(background = false, more: { closeTo?(): 'hide' | 'minimize'; glass?: boolean; lift?: boolean; maximize?: boolean } = {}) {
+function fixture(background = false, more: { closeTo?(): 'hide' | 'minimize'; glass?: boolean; lift?: boolean; maximize?: boolean; minimised?: boolean } = {}) {
   let quitting = false
   const window = Object.assign(new EventEmitter(), {
     isDestroyed: vi.fn(() => false), isMinimized: vi.fn(() => false),
@@ -79,7 +79,7 @@ it('cancels an unpainted show when closed, and never shows background or destroy
   expect(hidden.activate).not.toHaveBeenCalled()
 })
 
-it('Windows and Linux without a tray icon minimise on close, so Yogurt never runs out of sight; with one they hide like a Mac', () => {
+it('Windows and Linux without a tray icon minimise on close, so Panda never runs out of sight; with one they hide like a Mac', () => {
   expect(['darwin', 'win32', 'linux'].map(os => closeAction(os, true))).toEqual(['hide', 'hide', 'hide'])
   expect(['darwin', 'win32', 'linux'].map(os => closeAction(os, false))).toEqual(['hide', 'minimize', 'minimize'])
   const { window } = fixture(false, { closeTo: () => 'minimize' })
@@ -88,6 +88,21 @@ it('Windows and Linux without a tray icon minimise on close, so Yogurt never run
   expect(event.preventDefault).toHaveBeenCalledOnce()
   expect(window.minimize).toHaveBeenCalledOnce()
   expect(window.hide).not.toHaveBeenCalled()
+})
+
+it('Windows: opened at login with no icon by the clock, the window waits in the taskbar, so Panda never runs out of sight', () => {
+  expect(['darwin', 'win32', 'linux'].map(os => waitsInTaskbar(os, false))).toEqual([false, true, false])
+  expect(waitsInTaskbar('win32', true)).toBe(false)
+  const { window, show } = fixture(false, { minimised: true, maximize: true })
+  expect(window.minimize).not.toHaveBeenCalled()
+  window.emit('ready-to-show')
+  expect(window.minimize).toHaveBeenCalledOnce(); expect(window.show).not.toHaveBeenCalled(); expect(window.maximize).not.toHaveBeenCalled()
+  // from its button it comes back as it was left, and only once
+  window.emit('restore'); expect(window.maximize).toHaveBeenCalledOnce(); show(true); expect(window.maximize).toHaveBeenCalledOnce()
+  // asked for before it was painted, it is shown; a test run shows nothing
+  const asked = fixture(false, { minimised: true }); asked.show(true); asked.window.emit('ready-to-show')
+  expect(asked.window.show).toHaveBeenCalledOnce(); expect(asked.window.minimize).not.toHaveBeenCalled()
+  const hidden = fixture(true, { minimised: true }); hidden.window.emit('ready-to-show'); expect(hidden.window.minimize).not.toHaveBeenCalled()
 })
 
 it('only a window with native glass (a Mac) turns clear after first paint', () => {

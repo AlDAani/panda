@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const state = vi.hoisted(() => ({ meeting: null as null | { id: string; title: string; eventId?: string | null }, paused: false, change: () => {}, recording: (_e: { t: string; code?: string }) => {}, language: () => {}, quit: () => {}, trays: [] as any[] }))
 vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
+  globalShortcut: { isRegistered: vi.fn(() => true) }, ipcMain: { handle: vi.fn() },
   app: { quit: vi.fn(), on: vi.fn((event: string, fn: () => void) => { if (event === 'will-quit') state.quit = fn }), getSystemLocale: vi.fn(() => 'en-US') },
   systemPreferences: { getUserDefault: vi.fn(() => false) },
   powerMonitor: { on: vi.fn(), off: vi.fn() },
   Menu: { buildFromTemplate: (items: unknown) => items },
-  nativeTheme: { get shouldUseDarkColors() { return false }, on: vi.fn(), off: vi.fn() },
+  nativeTheme: { get shouldUseDarkColors() { return false }, get shouldUseDarkColorsForSystemIntegratedUI() { return false }, on: vi.fn(), off: vi.fn() },
   nativeImage: { createFromPath: (path: string) => ({ path, setTemplateImage: vi.fn() }), createFromBitmap: vi.fn(() => ({ colorBar: true, setTemplateImage: vi.fn() })) },
   Tray: class {
     on = vi.fn()
@@ -17,19 +21,21 @@ vi.mock('electron', () => ({
     setToolTip = vi.fn()
     setImage = vi.fn()
     image: any
-    constructor(image: any) { this.image = image; state.trays.push(this) }
+    id: string | undefined
+    constructor(image: any, id?: string) { this.image = image; this.id = id; state.trays.push(this) }
   },
 }))
-vi.mock('../src/main/meeting', () => ({ activeMeeting: () => state.meeting, onMeetingChange: (fn: () => void) => { state.change = fn } }))
+vi.mock('../src/main/meeting', () => ({ onMeetingStart: vi.fn(), onMeetingStop: vi.fn(), activeMeeting: () => state.meeting, onMeetingChange: (fn: () => void) => { state.change = fn } }))
 vi.mock('../src/main/capture', () => ({ recordingPaused: () => state.paused, onRecordingEvent: (fn: typeof state.recording) => { state.recording = fn } }))
 const quitByUser = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/quitByUser', () => ({ quitByUser }))
 vi.mock('../src/shared/i18n', async original => ({ ...await original<typeof import('../src/shared/i18n')>(), onLanguage: (fn: () => void) => { state.language = fn } }))
-import { app, nativeImage, nativeTheme, powerMonitor, systemPreferences } from 'electron'
+import { app, globalShortcut, ipcMain, nativeImage, nativeTheme, powerMonitor, systemPreferences } from 'electron'
 const basename = (p: string) => p.split(/[\\/]/).at(-1)
-import { createTray } from '../src/main/tray'
-import { createShareGuard, hiddenWhenSharing, hideWhenSharing } from '../src/main/windows'
-import type { MicsView } from '../src/shared/types'
+import { createTray, trayId } from '../src/main/tray'
+import { applyVisibility, currentMode, hookVisibility, openKeys, setMode } from '../src/main/visibilityHost'
+import { createShareGuard, hiddenWhenSharing, hideWhenSharing, setLevel } from '../src/main/windows'
+import type { Mode } from '../src/shared/visibility'
 
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers() })
 beforeEach(() => { vi.useFakeTimers(); state.trays = []; state.meeting = null; state.paused = false })
@@ -37,39 +43,89 @@ const actions = () => ({ open: vi.fn(), newNote: vi.fn(), stop: vi.fn(), pause: 
   calendars: vi.fn(async () => [] as import('../src/main/calendar').CalendarSource[]), elapsed: () => 723000,
 })
 
-it('keeps the item and event name outside calls, steps aside once per confirmed call, and restores both immediately when disabled', async () => {
+/** The real mode, share guard and tray together, as index.ts puts them; both shortcuts work unless said otherwise */
+function hiding(mode: Mode, d: ReturnType<typeof actions> & Partial<Parameters<typeof createTray>[0]>, shortcuts = ['R', 'O']) {
   vi.stubGlobal('process', new Proxy(process, { get: (obj, key) => key === 'platform' ? 'darwin' : Reflect.get(obj, key) }))
-  try {
-    vi.setSystemTime(new Date(2026, 11, 12, 12))
-    const d = actions(), start = Date.now()
-    d.events.mockResolvedValue([{ id: 'review', title: 'Budget review', start: start + 60_000, end: start + 3_600_000, url: null, attendees: [{ name: 'Guest', email: null }] }])
-    const tray = createTray({ show: true, os: 'darwin', ...d, namesHidden: hiddenWhenSharing })
-    const changed = vi.fn((on: boolean) => tray.stepAside(on))
-    const guard = createShareGuard({ now: Date.now, graceMs: 4_000, changed })
-    await tray.refreshCalendar()
-    const visible = () => {
-      expect(tray.shown()).toBe(true)
-      expect(state.trays.at(-1).setTitle.mock.lastCall[0]).toContain('Budget review')
-    }
-    const read = (after: number, onMic: boolean) => { vi.setSystemTime(start + after); guard.call(onMic) }
-    guard.setting(true); visible()
-    read(0, true); visible()
-    read(3_000, true)
-    expect(tray.shown()).toBe(false)
-    expect(state.trays[0].destroy).toHaveBeenCalledOnce()
-    read(6_000, false); read(9_000, true)
-    expect(changed.mock.calls).toEqual([[true]])
-    read(12_000, false); read(15_000, false)
-    expect(tray.shown()).toBe(false)
-    read(16_000, false); visible()
-    expect(state.trays).toHaveLength(2)
-    read(19_000, true); read(22_000, true)
-    expect(tray.shown()).toBe(false)
-    guard.setting(false); visible()
-    expect(changed.mock.calls).toEqual([[true], [false], [true], [false]])
-    expect(state.trays).toHaveLength(3)
-    state.quit()
-  } finally { hideWhenSharing(false); vi.unstubAllGlobals() }
+  const dir = mkdtempSync(join(tmpdir(), 'panda-tray-')), file = join(dir, 'settings.json')
+  dirs.push(dir)
+  writeFileSync(file, JSON.stringify({ welcomed: true, pandaVisibility: mode, hideWhenSharing: mode !== 'off' || undefined, recordingShortcut: 'R', openShortcut: 'O' }))
+  vi.mocked(globalShortcut.isRegistered).mockImplementation(keys => shortcuts.includes(keys))
+  // whether a call is on is known already; before that the icon waits (visibility.test.ts)
+  createShareGuard({ now: () => 0, graceMs: 0 }).call(false)
+  let tray: ReturnType<typeof createTray> | undefined
+  const changed = vi.fn((_on: boolean) => applyVisibility())
+  const guard = createShareGuard({ now: Date.now, graceMs: 4_000, changed })
+  hookVisibility({ file, win: () => undefined, tray: () => tray, guard: on => guard.setting(on), onboarding: () => false, permissions: { request: vi.fn() } as never, finished: () => false, confirm() {}, over() {}, switched() {}, stay() {}, unsaved() {}, saved() {} })
+  tray = createTray({ show: true, os: 'darwin', mode: currentMode, setMode, openKeys, ...d, namesHidden: hiddenWhenSharing })
+  guard.setting(mode !== 'off')
+  /** another mode picked in Settings */
+  const pick = (mode: Mode) => vi.mocked(ipcMain.handle).mock.calls.filter(([name]) => name === 'panda:visibility').at(-1)![1]({} as never, { mode })
+  return { tray, guard, changed, pick }
+}
+const dirs: string[] = []
+afterEach(() => { hideWhenSharing(false); setLevel('off', false); vi.unstubAllGlobals(); for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+
+it('stealth: keeps the item and event name outside calls, steps aside once per call from its first reading, and restores both immediately when disabled', async () => {
+  vi.setSystemTime(new Date(2026, 11, 12, 12))
+  const d = actions(), start = Date.now()
+  d.events.mockResolvedValue([{ id: 'review', title: 'Budget review', start: start + 60_000, end: start + 3_600_000, url: null, attendees: [{ name: 'Guest', email: null }] }])
+  const { tray, guard, changed, pick } = hiding('stealth', d)
+  await tray.refreshCalendar()
+  const visible = () => {
+    expect(tray.shown()).toBe(true)
+    expect(state.trays.at(-1).setTitle.mock.lastCall[0]).toContain('Budget review')
+  }
+  const read = (after: number, onMic: boolean) => { vi.setSystemTime(start + after); guard.call(onMic) }
+  visible()
+  read(0, true)
+  expect(tray.shown()).toBe(false)
+  expect(state.trays[0].destroy).toHaveBeenCalledOnce()
+  read(3_000, true); read(6_000, false); read(9_000, true)
+  expect(changed.mock.calls).toEqual([[true]])
+  read(12_000, false); read(15_000, false)
+  expect(tray.shown()).toBe(false)
+  read(16_000, false); visible()
+  expect(state.trays).toHaveLength(2)
+  read(19_000, true)
+  expect(tray.shown()).toBe(false)
+  pick('off'); visible()
+  expect(changed.mock.calls).toEqual([[true], [false], [true], [false]])
+  expect(state.trays).toHaveLength(3)
+  state.quit()
+})
+
+it('soft: the item stays through a call, says with a dot that it records, and names no meeting in its title or menu', async () => {
+  vi.setSystemTime(new Date(2026, 11, 12, 12))
+  const d = actions(), start = Date.now()
+  d.events.mockResolvedValue([{ id: 'review', title: 'Budget review', start: start + 60_000, end: start + 3_600_000, url: null, attendees: [{ name: 'Guest', email: null }] }])
+  const { tray, guard } = hiding('soft', d)
+  await tray.refreshCalendar()
+  const icon = state.trays[0], title = () => icon.setTitle.mock.lastCall[0]
+  expect(title()).toContain('Budget review')
+  guard.call(true)
+  expect(tray.shown()).toBe(true)
+  expect(title()).toBe('in 1 m')
+  state.meeting = { id: 'm1', title: 'Private planning' }; state.change(); guard.recording(true)
+  expect(title()).toBe('●')
+  expect(basename(icon.setImage.mock.lastCall[0].path)).toBe('tray-titled.png')
+  expect(tray.items()[0]).toBe('Recording · Meeting · 12:03')
+  expect(tray.items().join(' ')).not.toMatch(/Budget review|Private planning/)
+  state.paused = true; state.recording({ t: 'paused' })
+  expect(title()).toBe('Paused')
+  expect(state.trays).toHaveLength(1)
+  expect(icon.destroy).not.toHaveBeenCalled()
+  state.quit()
+})
+
+it.each([['a shortcut that is taken', 'stealth', ['R']], ['the mode off', 'off', ['R', 'O']]] as const)('stays during a call with %s: it may be the only way to the app', (_why, mode, shortcuts) => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { tray, guard } = hiding(mode, actions(), [...shortcuts])
+  guard.call(true); guard.recording(true)
+  // asked to go, it looks at the mode and the shortcuts itself
+  tray.stepAside(true)
+  expect(tray.shown()).toBe(true)
+  expect(state.trays[0].destroy).not.toHaveBeenCalled()
+  warn.mockRestore()
 })
 
 it('polls calendars every five minutes, refreshes on change and wake, and stops polling at quit', async () => {
@@ -97,7 +153,7 @@ it.each(['darwin', 'win32', 'linux'])('%s keeps app navigation and refreshes the
   icon.setContextMenu.mockClear()
   icon.on.mock.calls.find(([event]: [string]) => event === (os === 'darwin' ? 'mouse-down' : 'right-click'))[1]()
   expect(icon.setContextMenu).toHaveBeenCalledOnce()
-  expect(tray.items().slice(-7)).toEqual(['New recording', 'Ask Yogurt', '', 'Open Yogurt', 'Settings…', '', 'Quit Yogurt'])
+  expect(tray.items().slice(-7)).toEqual(['New recording', 'Ask Panda', '', 'Open Panda', 'Settings…', '', 'Quit Panda'])
   expect(tray.items().filter(label => ['Recent', 'Microphone', 'Calendars'].includes(label))).toEqual([])
   tray.click('open'); tray.click('settings')
   expect(d.open).toHaveBeenCalledOnce()
@@ -121,29 +177,29 @@ it('creates by default, destroys immediately, and recreates with the current rec
 })
 
 it('steps aside during a call once, comes back with the current state, and never comes back when turned off in Settings', () => {
-  const tray = createTray({ show: true, ...actions() })
+  const { tray, guard } = hiding('stealth', actions())
   expect(tray.shown()).toBe(true)
-  tray.stepAside(true); tray.stepAside(true)
+  guard.recording(true); tray.stepAside(true)
   expect(state.trays[0].destroy).toHaveBeenCalledTimes(1)
-  // closing the window then minimises it off a Mac, so Yogurt stays in reach
+  // no icon to be seen; closing the window goes by trayAway() too (windowsWiring.test.ts)
   expect(tray.shown()).toBe(false)
   // turned on in Settings meanwhile: still out of the way until the call ends
   tray.setVisible(true)
   state.meeting = { id: 'm1', title: 'Standup' }; state.change()
   expect(state.trays).toHaveLength(1)
   expect(tray.items()).toContain('Stop recording')
-  tray.stepAside(false); tray.stepAside(false)
+  guard.recording(false); tray.stepAside(false)
   expect(state.trays).toHaveLength(2)
   expect(state.trays[1].setTitle).toHaveBeenLastCalledWith('', { fontType: 'monospacedDigit' })
   expect(state.trays[1].setContextMenu).toHaveBeenCalled()
   expect(tray.shown()).toBe(true)
   // off in Settings during the next call: not put back after it
-  tray.stepAside(true); tray.setVisible(false); tray.stepAside(false)
+  guard.recording(true); tray.setVisible(false); guard.recording(false)
   expect(state.trays).toHaveLength(2)
   expect(tray.shown()).toBe(false)
 })
 
-it('Quit Yogurt is the person quitting, so an AI app won\'t start Yogurt again (#147)', () => {
+it('Quit Panda is the person quitting, so an AI app won\'t start Panda again', () => {
   const tray = createTray({ show: true, ...actions() })
   tray.click('quit')
   expect(quitByUser).toHaveBeenCalledOnce()
@@ -171,7 +227,7 @@ it('never creates a native icon in background tests, even when toggled on', () =
   const tray = createTray({ show: false, ...d })
   tray.setVisible(false); tray.setVisible(true)
   expect(state.trays).toHaveLength(0)
-  expect(tray.items()).toContain('Open Yogurt')
+  expect(tray.items()).toContain('Open Panda')
   tray.click('open'); expect(d.open).toHaveBeenCalledOnce()
 })
 
@@ -182,7 +238,7 @@ it('updates elapsed time in the tooltip each second and dispatches existing acti
   vi.advanceTimersByTime(3000)
   expect(state.trays[0].setTitle).not.toHaveBeenCalled()
   expect(state.trays[0].setToolTip).toHaveBeenCalledTimes(3)
-  expect(state.trays[0].setToolTip).toHaveBeenLastCalledWith('Yogurt is recording · 0:03')
+  expect(state.trays[0].setToolTip).toHaveBeenLastCalledWith('Panda is recording · 0:03')
   expect(tray.items()[0]).toBe('Recording · Standup · 0:03')
   tray.click('pause'); expect(d.pause).toHaveBeenLastCalledWith('m1', true)
   state.paused = true
@@ -207,7 +263,7 @@ it('shows a linked overlap ahead of a recorded block while retaining recording c
   await tray.refreshCalendar()
   const icon = state.trays[0], title = () => icon.setTitle.mock.lastCall[0]
   expect(title()).toBe('Review · 8m left')
-  expect(icon.setToolTip).toHaveBeenLastCalledWith('Yogurt is recording · 12:03')
+  expect(icon.setToolTip).toHaveBeenLastCalledWith('Panda is recording · 12:03')
   expect(tray.items()[0]).toBe('Recording · Weekly sync · 12:03')
   tray.setShowNextMeeting(false)
   expect(title()).toBe('')
@@ -317,7 +373,7 @@ it('dispatches each later meeting submenu to its own event, including solo block
   expect(d.event).toHaveBeenCalledTimes(3)
 })
 
-it('Windows and Linux: a colour icon that turns to the recording one, the time in the tooltip, and a click opens Yogurt', () => {
+it('Windows and Linux: a colour icon that turns to the recording one, the time in the tooltip, and a click opens Panda', () => {
   const d = actions()
   const tray = createTray({ show: true, os: 'win32', ...d })
   const icon = state.trays[0]
@@ -336,10 +392,25 @@ it('Windows and Linux: a colour icon that turns to the recording one, the time i
   expect(tray.accelerators()).toEqual({ 'Settings…': 'Ctrl+,' })
 })
 
+it('Windows gets the same icon back after every call, by an id that goes with the program’s place', () => {
+  const tray = createTray({ show: true, os: 'win32', ...actions() })
+  tray.setVisible(false); tray.setVisible(true)
+  expect(state.trays.map((t) => t.id)).toEqual([trayId(process.execPath), trayId(process.execPath)])
+  const home = 'C:\\Users\\Анна\\AppData\\Local\\Programs\\Panda\\Panda.exe'
+  expect(trayId(home)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/)
+  // Windows takes one path in any case for the same
+  expect(trayId(home.toUpperCase())).toBe(trayId(home)); expect(trayId('D:\\Panda\\Panda.exe')).not.toBe(trayId(home))
+  state.trays.length = 0
+  createTray({ show: true, os: 'darwin', ...actions() }); createTray({ show: true, os: 'linux', ...actions() })
+  expect(state.trays.map((t) => t.id)).toEqual([undefined, undefined])
+})
+
 it.each(['linux', 'win32'])('updates the visible %s icon on appearance and recording changes', os => {
   const theme = vi.mocked(nativeTheme)
-  const appearance = vi.spyOn(theme, 'shouldUseDarkColors', 'get')
-  appearance.mockReturnValue(true)
+  // on Windows the taskbar's own, whatever theme Panda was given: a pale icon can't be seen on a light taskbar
+  const taskbar = vi.spyOn(theme, 'shouldUseDarkColorsForSystemIntegratedUI', 'get'), own = vi.spyOn(theme, 'shouldUseDarkColors', 'get')
+  const [appearance, other] = os === 'win32' ? [taskbar, own] : [own, taskbar]
+  appearance.mockReturnValue(true); other.mockImplementation(() => !appearance())
   try {
     const tray = createTray({ show: true, os, ...actions() })
     const icon = state.trays[0]
@@ -353,7 +424,7 @@ it.each(['linux', 'win32'])('updates the visible %s icon on appearance and recor
     appearance.mockReturnValue(true); update()
     state.paused = true; tray.setVisible(true)
     expect(basename(state.trays[1].image.path)).toBe('tray-color-dark.png')
-  } finally { appearance.mockRestore() }
+  } finally { appearance.mockRestore(); other.mockRestore() }
 })
 
 it('Linux without a tray host (GNOME without its extension) says no icon is shown, so closing minimises', async () => {
@@ -420,7 +491,7 @@ it.each(['darwin', 'linux', 'win32'])('%s applies the switch immediately and ret
   expect(text()).toBe(idle)
   tray.setShowNextMeeting(true)
   state.meeting = { id: 'recording', title: 'Notes' }; state.change()
-  expect(text()).toBe(os === 'darwin' ? '' : os === 'linux' ? 'Yogurt is recording' : '● 12:03')
+  expect(text()).toBe(os === 'darwin' ? '' : os === 'linux' ? 'Panda is recording' : '● 12:03')
   tray.setShowNextMeeting(false)
   state.paused = true; state.recording({ t: 'paused' })
   const writes = state.trays.at(-1)[os === 'darwin' ? 'setTitle' : 'setToolTip']
@@ -429,8 +500,8 @@ it.each(['darwin', 'linux', 'win32'])('%s applies the switch immediately and ret
   await vi.advanceTimersByTimeAsync(3000)
   expect(writes).not.toHaveBeenCalled()
   state.paused = false; state.recording({ t: 'paused' })
-  expect(text()).toBe(os === 'darwin' ? '' : os === 'linux' ? 'Yogurt is recording' : '● 12:03')
-  // Linux: the running recording writes nothing more each second, so an open menu isn't sent again and redrawn (#265)
+  expect(text()).toBe(os === 'darwin' ? '' : os === 'linux' ? 'Panda is recording' : '● 12:03')
+  // Linux: the running recording writes nothing more each second, so an open menu isn't sent again and redrawn
   if (os === 'linux') { writes.mockClear(); await vi.advanceTimersByTimeAsync(3000); expect(writes).not.toHaveBeenCalled() }
   state.meeting = null; state.change()
   expect(text()).toBe(idle)
@@ -509,7 +580,7 @@ it('keeps the recording warning available when the pill is hidden, through pause
   let pill = true
   const tray = createTray({ show: true, showNextMeeting: false, recordingIndicatorVisible: () => pill, ...actions() })
   state.meeting = { id: 'first', title: 'Review' }; state.change()
-  const warning = 'Yogurt is falling behind. Some lines may be missing.'
+  const warning = 'Panda is falling behind. Some lines may be missing.'
   state.recording({ t: 'warn', code: 'falling-behind' })
   expect(tray.items()).not.toContain(warning)
   pill = false; tray.refresh()
@@ -532,7 +603,7 @@ it('keeps the recording warning available when the pill is hidden, through pause
   expect(menu()[1]).toMatchObject({ label: warning, enabled: false })
 })
 
-it.each(['darwin', 'win32', 'linux'])('%s hides names in the title or tooltip while keeping them in the idle, recording and paused menus', async os => {
+it.each(['darwin', 'win32', 'linux'])('%s hides names in the title or tooltip and in the idle, recording and paused menus, and brings them back', async os => {
   vi.setSystemTime(new Date(2026, 11, 11, 12))
   const d = actions(), at = Date.now()
   d.events.mockResolvedValue([{ id: 'review', title: 'Budget review', start: at + 30 * 60_000, end: at + 3_600_000, url: null, attendees: [{ name: 'Guest', email: null }] }])
@@ -541,25 +612,26 @@ it.each(['darwin', 'win32', 'linux'])('%s hides names in the title or tooltip wh
   await tray.refreshCalendar()
   const icon = state.trays[0]
   const text = () => icon[os === 'darwin' ? 'setTitle' : 'setToolTip'].mock.lastCall[0]
+  const secret = () => { expect(JSON.stringify(icon.setContextMenu.mock.lastCall[0])).not.toMatch(/Budget review|Private planning|Guest/) }
   expect(text()).toBe('in 30 m')
-  expect(tray.items().some(label => label.includes('Budget review'))).toBe(true)
+  expect(tray.items()).toEqual(['New recording', 'Ask Panda', '', 'Open Panda', 'Settings…', '', 'Quit Panda']); secret()
   state.meeting = { id: 'm1', title: 'Private planning' }; tray.refresh()
-  expect(tray.items()).toContain('Recording · Private planning · 12:03')
-  expect(tray.items()).toEqual(expect.arrayContaining(['Upcoming in 30 m', expect.stringContaining(' · Budget review')]))
-  expect(text()).toBe(os === 'darwin' ? '' : os === 'win32' ? '● 12:03' : 'Yogurt is recording')
+  // the menu of an open menu bar icon is in a share like anything else
+  expect(tray.items().slice(0, 5)).toEqual(['Recording · Meeting · 12:03', 'Pause recording', 'Stop recording', '', 'Ask Panda']); secret()
+  expect(text()).toBe(os === 'darwin' ? '' : os === 'win32' ? '● 12:03' : 'Panda is recording')
   state.paused = true; state.recording({ t: 'paused' })
-  expect(tray.items()).toContain('Paused · Private planning · 12:03')
-  expect(tray.items()).toEqual(expect.arrayContaining(['Upcoming in 30 m', expect.stringContaining(' · Budget review')]))
+  expect(tray.items().slice(0, 5)).toEqual(['Paused · Meeting · 12:03', 'Resume recording', 'Stop recording', '', 'Ask Panda']); secret()
   expect(text()).toBe('Paused')
   hidden = false; tray.refresh()
+  expect(tray.items()).toContain('Paused · Private planning · 12:03')
   expect(tray.items()).toEqual(expect.arrayContaining(['Upcoming in 30 m', expect.stringContaining(' · Budget review')]))
   expect(text()).toBe('Paused')
   state.meeting = null
   tray.refresh()
   expect(text()).toBe('Budget review · in 30 m')
-  hidden = true; tray.refresh()
-  expect(text()).toBe('in 30 m')
   expect(tray.items().some(label => label.includes('Budget review'))).toBe(true)
+  hidden = true; tray.refresh()
+  expect(text()).toBe('in 30 m'); secret()
 })
 
 it.each(['darwin', 'linux', 'win32'])('%s: while recording, today’s agenda keeps details open and refreshes remaining time without rebuilding each second', async os => {
@@ -577,7 +649,7 @@ it.each(['darwin', 'linux', 'win32'])('%s: while recording, today’s agenda kee
   const icon = state.trays[0]
   const menu = () => (icon.setContextMenu.mock.lastCall[0] as { type?: string; label?: string; enabled?: boolean }[]).map(i => i.type === 'separator' ? '—' : i.label)
   const next = () => (icon.setContextMenu.mock.lastCall[0] as { label?: string; enabled?: boolean; click?: () => void }[]).find(i => i.label?.endsWith(' · Launch planning'))!
-  expect(menu()).toEqual(['Recording · Standup · 12:03', 'Pause recording', 'Stop recording', '—', 'Now', '10:00 AM · Standup · 10m left', 'Join meeting', 'Today', '9:00 AM · Offsite · 6h 55m left', '10:30 AM · Launch planning', '—', 'Ask Yogurt', '—', 'Open Yogurt', 'Settings…', '—', 'Quit Yogurt'])
+  expect(menu()).toEqual(['Recording · Standup · 12:03', 'Pause recording', 'Stop recording', '—', 'Now', '10:00 AM · Standup · 10m left', 'Join meeting', 'Today', '9:00 AM · Offsite · 6h 55m left', '10:30 AM · Launch planning', '—', 'Ask Panda', '—', 'Open Panda', 'Settings…', '—', 'Quit Panda'])
   expect(next().enabled).toBe(true)
   next().click?.()
   expect(d.event).not.toHaveBeenCalled(); expect(d.newNote).not.toHaveBeenCalled()
@@ -671,4 +743,32 @@ it('keeps calendar colors on event rows and the mark beside the title across rec
   tray.setShowNextMeeting(true)
   d.events.mockResolvedValue([]); await tray.refreshCalendar()
   expect(basename(icon.setImage.mock.lastCall[0].path)).toBe('tray.png')
+})
+
+type NativeItem = { label?: string; type?: string; checked?: boolean; accelerator?: string; toolTip?: string; submenu?: NativeItem[]; click?(): void }
+const nativeMenu = () => state.trays.at(-1).setContextMenu.mock.lastCall[0] as NativeItem[]
+it('a mode picked in the menu is changed after the click, not in the middle of it: Full stealth takes the icon with the open menu away', async () => {
+  const { tray, guard } = hiding('soft', actions())
+  guard.call(true); expect(tray.shown()).toBe(true)
+  const icon = state.trays[0], modes = () => nativeMenu().find(i => i.label?.startsWith('Visibility: '))!.submenu!
+  expect(modes().map(i => [i.type, i.checked])).toEqual([['radio', false], ['radio', true], ['radio', false], ['separator', undefined], [undefined, undefined]])
+  expect(modes()[2].toolTip).toContain('Never in the Dock')
+  modes()[2].click!(); expect(icon.destroy).not.toHaveBeenCalled(); expect(currentMode()).toBe('soft')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(icon.destroy).toHaveBeenCalledOnce(); expect(tray.shown()).toBe(false); expect(currentMode()).toBe('stealth')
+  // the way back is at once in the menu that tests read, and in the next icon
+  tray.click('mode-off'); await vi.advanceTimersByTimeAsync(1)
+  expect(state.trays).toHaveLength(2); expect(tray.items()).toContain("Visibility: Don’t hide"); expect(modes().map(i => i.checked).slice(0, 3)).toEqual([true, false, false])
+})
+it('Open Panda carries its shortcut while that works', () => {
+  const { tray } = hiding('soft', actions()); expect(tray.accelerators()).toMatchObject({ 'Open Panda': 'O' }); expect(nativeMenu().find(i => i.label === 'Open Panda')!.accelerator).toBe('O')
+  vi.mocked(globalShortcut.isRegistered).mockReturnValue(false); expect(tray.accelerators()).toHaveProperty('Open Panda'); tray.refresh(); expect(tray.accelerators()).not.toHaveProperty('Open Panda')
+})
+it('the settings of the modes and the updates have an item of their own each, where there is somewhere to go', () => {
+  const visibilitySettings = vi.fn(), updates = vi.fn(), mode = vi.fn(() => 'soft' as Mode)
+  const tray = createTray({ show: true, os: 'win32', ...actions(), mode, setMode: vi.fn(), visibilitySettings, updates })
+  tray.click('visibility-settings'); expect(visibilitySettings).toHaveBeenCalledOnce()
+  nativeMenu().find(i => i.label === 'Check for updates…')!.click!(); expect(updates).toHaveBeenCalledOnce()
+  // no way to change it, nothing to show
+  expect(createTray({ show: true, ...actions(), mode }).items().join()).not.toContain('Visibility')
 })

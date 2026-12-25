@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { cp, mkdtemp, rm } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -21,9 +22,9 @@ vi.mock('node:fs/promises', async (original) => {
 const dirs: string[] = []
 const stores: Store[] = []
 beforeEach(() => vi.resetAllMocks())
-const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'yogurt-backup-')); dirs.push(d); return d }
+const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'panda-backup-')); dirs.push(d); return d }
 function fresh(): Store {
-  const s = openStore(join(tmp(), 'yogurt.db'))
+  const s = openStore(join(tmp(), 'panda.db'))
   stores.push(s)
   return s
 }
@@ -232,7 +233,7 @@ describe('backup file', { timeout: 60_000 }, () => {
     await exportBackup({ db: s.db, meetingsDir: tmp(), out, appVersion: '1' })
     const look = tmp()
     await unpack(out, look)
-    const db = new DatabaseSync(join(look, 'yogurt.db'))
+    const db = new DatabaseSync(join(look, 'panda.db'))
     const names = (db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'companion_%'").all() as Array<{ name: string }>).map((r) => r.name)
     expect(names).toEqual([])
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'meeting_shares'").all()).toEqual([])
@@ -268,7 +269,7 @@ describe('backup file', { timeout: 60_000 }, () => {
   })
 
   it.each([false, true])('keeps an existing backup and the original export error even if cleanup fails: %s', async (cleanupFails) => {
-    const s = fresh(), dest = tmp(), out = join(dest, 'Yogurt backup.zip')
+    const s = fresh(), dest = tmp(), out = join(dest, 'Panda backup.zip')
     fill(s, 'New meeting', 'new')
     const original = Buffer.from('previous backup bytes that must survive')
     writeFileSync(out, original)
@@ -280,7 +281,7 @@ describe('backup file', { timeout: 60_000 }, () => {
     if (cleanupFails) vi.mocked(rm).mockRejectedValueOnce(new Error('cleanup denied'))
     await expect(exportBackup({ db: s.db, meetingsDir: tmp(), out, appVersion: '1.2.3' })).rejects.toThrow('ENOSPC')
     expect(readFileSync(out)).toEqual(original)
-    expect(readdirSync(dest)).toEqual(['Yogurt backup.zip'])
+    expect(readdirSync(dest)).toEqual(['Panda backup.zip'])
   })
 
   it.each([false, true])('round-trips the recording pill preference (%s) in the archive', async showRecordingPill => {
@@ -291,21 +292,21 @@ describe('backup file', { timeout: 60_000 }, () => {
   })
 
   it('successfully replaces the same backup path with a complete, importable archive', async () => {
-    const s = fresh(), dest = tmp(), out = join(dest, 'Yogurt backup.zip'), recordings = tmp()
+    const s = fresh(), dest = tmp(), out = join(dest, 'Panda backup.zip'), recordings = tmp()
     const first = fill(s, 'First meeting', 'first')
     await exportBackup({ db: s.db, meetingsDir: recordings, out, appVersion: '1.2.3', now: 1 })
     const original = readFileSync(out)
     const second = fill(s, 'Second meeting', 'second')
     expect(await exportBackup({ db: s.db, meetingsDir: recordings, out, appVersion: '1.2.3', now: 2 })).toEqual({ meetings: 2 })
     expect(readFileSync(out)).not.toEqual(original)
-    expect(readdirSync(dest)).toEqual(['Yogurt backup.zip'])
+    expect(readdirSync(dest)).toEqual(['Panda backup.zip'])
     const restored = fresh()
     expect(await importBackup({ db: restored.db, meetingsDir: tmp(), zip: out })).toEqual({ ok: true, added: 2, skipped: 0 })
     expect(restored.meeting(first.id)?.title).toBe('First meeting')
     expect(restored.meeting(second.id)?.title).toBe('Second meeting')
   })
 
-  it('exports the database, the recordings and a manifest to one zip, and imports it into an empty Yogurt', async () => {
+  it('exports the database, the recordings and a manifest to one zip, and imports it into an empty Panda', async () => {
     const a = fresh(), aDir = tmp()
     const m = fill(a, 'Weekly sync', 'budget')
     mkdirSync(join(aDir, m.id), { recursive: true })
@@ -313,13 +314,13 @@ describe('backup file', { timeout: 60_000 }, () => {
     mkdirSync(join(aDir, m.id, 'original'))
     writeFileSync(join(aDir, m.id, 'original', 'me-source-hash.m4a'), 'retained full-quality voice')
     writeFileSync(join(aDir, m.id, 'them.live.f32'), 'a scratch copy')
-    const out = join(tmp(), 'Yogurt backup.zip')
+    const out = join(tmp(), 'Panda backup.zip')
     expect(await exportBackup({ db: a.db, meetingsDir: aDir, out, appVersion: '1.2.3', now: 42 })).toEqual({ meetings: 1 })
 
     const look = tmp()
     await unpack(out, look)
     expect(JSON.parse(readFileSync(join(look, 'manifest.json'), 'utf8'))).toEqual({ format: BACKUP_FORMAT, app: '1.2.3', createdAt: 42, meetings: 1 })
-    expect(existsSync(join(look, 'yogurt.db'))).toBe(true)
+    expect(readdirSync(look).sort()).toEqual(['manifest.json', 'meetings', 'panda.db'])
     expect(readFileSync(join(look, 'meetings', m.id, 'me.m4a'), 'utf8')).toBe('my voice')
     expect(existsSync(join(look, 'meetings', m.id, 'them.live.f32'))).toBe(false)
 
@@ -329,6 +330,124 @@ describe('backup file', { timeout: 60_000 }, () => {
     expect(readFileSync(join(bDir, m.id, 'me.m4a'), 'utf8')).toBe('my voice')
     expect(readFileSync(join(bDir, m.id, 'original', 'me-source-hash.m4a'), 'utf8')).toBe('retained full-quality voice')
     expect(await importBackup({ db: b.db, meetingsDir: bDir, zip: out })).toEqual({ ok: true, added: 0, skipped: 1 })
+  })
+
+  it('an import that was cut off while recordings were copied is made whole by the next one', async () => {
+    const a = fresh(), aDir = tmp(), voice = { 'me.m4a': 'm'.repeat(5000), 'them.m4a': 't'.repeat(5000), 'original/them-source.m4a': 'full quality' }
+    const cut = fill(a, 'Cut off', 'budget'), whole = fill(a, 'Not reached', 'roadmap')
+    for (const m of [cut, whole]) for (const [f, text] of Object.entries(voice)) { mkdirSync(join(aDir, m.id, 'original'), { recursive: true }); writeFileSync(join(aDir, m.id, f), text) }
+    const out = join(tmp(), 'Panda backup.zip')
+    await exportBackup({ db: a.db, meetingsDir: aDir, out, appVersion: '1' })
+    // 1.0.0 filled a meeting's own folder: one file broken off, one missing, and one that is longer than the backup's
+    const b = fresh(), bDir = tmp()
+    mkdirSync(join(bDir, cut.id)); writeFileSync(join(bDir, cut.id, 'them.m4a'), 't'.repeat(100)); writeFileSync(join(bDir, cut.id, 'me.m4a'), 'n'.repeat(6000))
+    // this version leaves the folder it was filling
+    mkdirSync(join(bDir, `.import-${whole.id}`)); writeFileSync(join(bDir, `.import-${whole.id}`, 'me.m4a'), 'm')
+    mkdirSync(join(bDir, '.import-another')); writeFileSync(join(bDir, '.import-another', 'me.m4a'), 'm')
+    expect(await importBackup({ db: b.db, meetingsDir: bDir, zip: out })).toEqual({ ok: true, added: 2, skipped: 0 })
+    expect(readdirSync(bDir).sort()).toEqual([cut.id, whole.id].sort())
+    for (const [f, text] of Object.entries(voice)) {
+      expect(readFileSync(join(bDir, whole.id, f), 'utf8')).toBe(text)
+      expect(readFileSync(join(bDir, cut.id, f), 'utf8')).toBe(f === 'me.m4a' ? 'n'.repeat(6000) : text)
+    }
+  })
+
+  it('a meeting has its folder only once every recording is in it, and a copy that fails leaves none', async () => {
+    const a = fresh(), aDir = tmp(), m = fill(a, 'Weekly sync', 'budget')
+    mkdirSync(join(aDir, m.id)); writeFileSync(join(aDir, m.id, 'me.m4a'), 'my voice')
+    const out = join(tmp(), 'Panda backup.zip')
+    await exportBackup({ db: a.db, meetingsDir: aDir, out, appVersion: '1' })
+    const b = fresh(), bDir = tmp(), { cp: real } = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    vi.mocked(cp).mockImplementationOnce(async (from, to, options) => {
+      await real(from, to, options)
+      expect(existsSync(join(bDir, m.id))).toBe(false)
+      throw new Error('ENOSPC')
+    })
+    expect(await importBackup({ db: b.db, meetingsDir: bDir, zip: out })).toEqual({ ok: false, error: 'failed' })
+    expect(readdirSync(bDir)).toEqual([])
+    expect(b.meeting(m.id)).toBeUndefined()
+  })
+
+  it('two imports of one backup at once: every recording is there, byte for byte, and the second finds nothing new', async () => {
+    const a = fresh(), aDir = tmp(), { cp: real } = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    const list = Array.from({ length: 6 }, (_, i) => fill(a, `Meeting ${i}`, `word${i}`)), bytes = (id: string, track: string) => `${track} of ${id} `.repeat(500)
+    for (const m of list) { mkdirSync(join(aDir, m.id)); for (const track of ['me', 'them']) writeFileSync(join(aDir, m.id, `${track}.m4a`), bytes(m.id, track)) }
+    const out = join(tmp(), 'Panda backup.zip')
+    await exportBackup({ db: a.db, meetingsDir: aDir, out, appVersion: '1' })
+    // the second one begins at any point of the first: before a copy, between two, and after the last
+    for (const wait of [0, 15, 40, 80, 140]) {
+      const b = fresh(), bDir = tmp(), from = { db: b.db, meetingsDir: bDir, zip: out }
+      vi.mocked(cp).mockImplementation(async (...args) => { await new Promise(r => setTimeout(r, 10)); await real(...args); await new Promise(r => setTimeout(r, 10)) })
+      const first = importBackup(from)
+      await new Promise(r => setTimeout(r, wait))
+      expect(await Promise.all([first, importBackup(from)])).toEqual([{ ok: true, added: 6, skipped: 0 }, { ok: true, added: 0, skipped: 6 }])
+      expect(readdirSync(bDir).sort()).toEqual(list.map(m => m.id).sort())
+      for (const m of list) for (const track of ['me', 'them']) expect(readFileSync(join(bDir, m.id, `${track}.m4a`), 'utf8')).toBe(bytes(m.id, track))
+    }
+  })
+
+  // a bad stick or a copy that went wrong. A meeting that came in damaged would be skipped when the good copy is imported
+  it.each([
+    ['written and read on this computer', pack, unpack],
+    ['of another computer', packPortable, unpack],
+    ['read on Windows or Linux', pack, unpackPortable],
+    ['written and read on Windows or Linux', packPortable, unpackPortable],
+  ])('one changed byte anywhere in a backup, and nothing of it comes in: %s', async (_where, write, read) => {
+    const a = fresh(), aDir = tmp(), dir = tmp(), good = join(dir, 'good.zip'), voice = randomBytes(5000)
+    const whole = fill(a, 'Whole', 'budget'), hurt = fill(a, 'Hurt', 'roadmap')
+    for (const m of [whole, hurt]) { mkdirSync(join(aDir, m.id)); writeFileSync(join(aDir, m.id, 'me.m4a'), m === hurt ? voice : randomBytes(5000)) }
+    vi.mocked(pack).mockImplementationOnce(write)
+    await exportBackup({ db: a.db, meetingsDir: aDir, out: good, appVersion: '1' })
+    const bytes = readFileSync(good), b = fresh(), bDir = tmp(), name = `meetings/${hurt.id}/me.m4a`
+    // bytes that can't be made smaller are in the archive as they are
+    const spots = { recording: bytes.indexOf(voice.subarray(2000, 2100)), database: bytes.indexOf('panda.db') + 600, 'a name in the list': bytes.lastIndexOf(name) + name.length - 1, 'the number of files': bytes.length - 12 }
+    for (const [what, at] of Object.entries(spots)) {
+      const zip = join(dir, 'bad.zip'), changed = Buffer.from(bytes)
+      changed[at] ^= 1
+      writeFileSync(zip, changed)
+      vi.mocked(unpack).mockImplementationOnce(read)
+      expect(await importBackup({ db: b.db, meetingsDir: bDir, zip }), what).toEqual({ ok: false, error: 'damaged' })
+      expect(b.meetings({ limit: 10 })).toEqual([])
+      expect(readdirSync(bDir)).toEqual([])
+    }
+    vi.mocked(unpack).mockImplementationOnce(read)
+    expect(await importBackup({ db: b.db, meetingsDir: bDir, zip: good })).toEqual({ ok: true, added: 2, skipped: 0 })
+    expect(readFileSync(join(bDir, hurt.id, 'me.m4a')).equals(voice)).toBe(true)
+  })
+
+  it('an import that failed does not hold up the next one', async () => {
+    const a = fresh(), b = fresh(), out = join(tmp(), 'backup.zip')
+    fill(a, 'Weekly sync', 'budget')
+    await exportBackup({ db: a.db, meetingsDir: tmp(), out, appVersion: '1' })
+    const [none, one] = await Promise.all([join(tmp(), 'missing.zip'), out].map(zip => importBackup({ db: b.db, meetingsDir: tmp(), zip })))
+    expect(none).toEqual({ ok: false, error: 'failed' }); expect(one).toMatchObject({ ok: true, added: 1 })
+  })
+
+  // ditto, which unpacks on a Mac, brings links out as links
+  it.skipIf(process.platform === 'win32')('no link comes out of a backup, into a new folder or one that is there, and a link of the person’s own stays', async () => {
+    const voice = 'the whole voice '.repeat(200), a = fresh(), src = tmp(), secret = join(tmp(), 'secret.txt'), outside = join(tmp(), 'my own.m4a')
+    writeFileSync(secret, 'of the computer'); writeFileSync(outside, 'short')
+    const ids = ['New', 'There'].map(title => fill(a, title, 'budget').id)
+    a.db.exec(`VACUUM INTO '${join(src, 'panda.db')}'`)
+    writeFileSync(join(src, 'manifest.json'), JSON.stringify({ format: BACKUP_FORMAT, app: '1', createdAt: 1, meetings: 2 }))
+    for (const id of ids) {
+      mkdirSync(join(src, 'meetings', id, 'original'), { recursive: true })
+      for (const f of ['me.m4a', 'original/me.m4a']) writeFileSync(join(src, 'meetings', id, f), voice)
+      for (const f of ['them.m4a', 'original/them.m4a']) symlinkSync(secret, join(src, 'meetings', id, f))
+    }
+    const zip = join(tmp(), 'links.zip')
+    await pack(src, zip)
+    const b = fresh(), bDir = tmp()
+    mkdirSync(join(bDir, ids[1])); symlinkSync(outside, join(bDir, ids[1], 'me.m4a'))
+    expect(await importBackup({ db: b.db, meetingsDir: bDir, zip })).toEqual({ ok: true, added: 2, skipped: 0 })
+    for (const id of ids) {
+      expect(readdirSync(join(bDir, id)).sort()).toEqual(['me.m4a', 'original'])
+      expect(readdirSync(join(bDir, id, 'original'))).toEqual(['me.m4a'])
+      expect(lstatSync(join(bDir, id, 'original', 'me.m4a')).isFile()).toBe(true)
+    }
+    expect(readFileSync(join(bDir, ids[0], 'me.m4a'), 'utf8')).toBe(voice)
+    expect(readlinkSync(join(bDir, ids[1], 'me.m4a'))).toBe(outside)
+    expect(readFileSync(outside, 'utf8')).toBe('short')
   })
 
   // a Mac zips with ditto and Windows and Linux with packPortable: each restores the other's, Opus and AAC recordings alike
@@ -343,7 +462,7 @@ describe('backup file', { timeout: 60_000 }, () => {
     writeFileSync(join(aDir, m.id, 'them.1.ogg'), 'opus part')
     writeFileSync(join(aDir, m.id, 'them.m4a'), 'aac voice')
     cross()
-    const out = join(tmp(), 'Yogurt backup.zip')
+    const out = join(tmp(), 'Panda backup.zip')
     await exportBackup({ db: a.db, meetingsDir: aDir, out, appVersion: '1', now: 1 })
     const b = fresh(), bDir = tmp()
     expect(await importBackup({ db: b.db, meetingsDir: bDir, zip: out })).toEqual({ ok: true, added: 1, skipped: 0 })
@@ -360,7 +479,7 @@ describe('backup file', { timeout: 60_000 }, () => {
     a.addToFolder(f.id, keep.id); a.addToFolder(f.id, gone.id)
     for (const m of [keep, gone]) { mkdirSync(join(aDir, m.id), { recursive: true }); writeFileSync(join(aDir, m.id, 'me.m4a'), 'voice') }
     a.trashMeeting(gone.id, 5)
-    const out = join(tmp(), 'Yogurt backup.zip')
+    const out = join(tmp(), 'Panda backup.zip')
     expect(await exportBackup({ db: a.db, meetingsDir: aDir, out, appVersion: '1', now: 1 })).toEqual({ meetings: 1 })
     const look = tmp()
     await unpack(out, look)
@@ -374,7 +493,39 @@ describe('backup file', { timeout: 60_000 }, () => {
     expect(a.meeting(gone.id)?.trashedAt).toBe(5)
   })
 
-  it('refuses a backup from a newer Yogurt and anything that is not a backup, adding nothing', async () => {
+  // made here by hand, as 1.0.0 made them: people keep backups for years, and nobody writes them again
+  it('restores a backup of 1.0.0: format 1, with the database under its old name', async () => {
+    const a = fresh(), src = tmp(), id = fill(a, 'Weekly sync', 'budget').id
+    a.db.exec(`VACUUM INTO '${join(src, 'yogurt.db')}'`)
+    writeFileSync(join(src, 'manifest.json'), JSON.stringify({ format: 1, app: '0.3.124', createdAt: 1, meetings: 1, recordingIndicator: 'off', showRecordingPill: false }))
+    mkdirSync(join(src, 'meetings', id), { recursive: true }); writeFileSync(join(src, 'meetings', id, 'me.m4a'), 'my voice')
+    const zip = join(tmp(), 'Panda backup 2026-12-24.zip')
+    await pack(src, zip)
+    const b = fresh(), bDir = tmp()
+    expect(await importBackup({ db: b.db, meetingsDir: bDir, zip })).toEqual({ ok: true, added: 1, skipped: 0, recordingIndicator: 'off', showRecordingPill: false })
+    expect(b.meeting(id)?.title).toBe('Weekly sync')
+    expect(b.notes(id)).toEqual(a.notes(id))
+    expect(b.segments(id).map(s => s.text)).toEqual(a.segments(id).map(s => s.text))
+    expect(readFileSync(join(bDir, id, 'me.m4a'), 'utf8')).toBe('my voice')
+    // the new name goes first, should a zip ever have both; and one without either is no backup that can be read
+    const newer = fresh(); fill(newer, 'From the new one', 'roadmap')
+    newer.db.exec(`VACUUM INTO '${join(src, 'panda.db')}'`)
+    const both = join(tmp(), 'both.zip'), c = fresh()
+    await pack(src, both)
+    expect(await importBackup({ db: c.db, meetingsDir: tmp(), zip: both })).toMatchObject({ ok: true, added: 1 })
+    expect(c.meetings({ limit: 10 }).map(m => m.title)).toEqual(['From the new one'])
+    for (const name of ['yogurt.db', 'panda.db']) rmSync(join(src, name))
+    const none = join(tmp(), 'none.zip')
+    await pack(src, none)
+    expect(await importBackup({ db: c.db, meetingsDir: tmp(), zip: none })).toEqual({ ok: false, error: 'failed' })
+  })
+
+  it('has another format number than 1.0.0 knows, so that one says the backup is too new and not that it failed', () => {
+    expect(BACKUP_FORMAT).toBe(2)
+    expect(checkManifest({ format: 1 })).toBe('ok')
+  })
+
+  it('refuses a backup from a newer Panda and anything that is not a backup, adding nothing', async () => {
     const b = fresh(), bDir = tmp()
     const src = tmp()
     writeFileSync(join(src, 'manifest.json'), JSON.stringify({ format: BACKUP_FORMAT + 1, app: '9.0.0', createdAt: 1, meetings: 0 }))
@@ -389,7 +540,7 @@ describe('backup file', { timeout: 60_000 }, () => {
 
   it.each(['missing manifest', 'missing meeting table'])('identifies a proven invalid archive: %s', async (reason) => {
     const b = fresh(), src = tmp(), zip = join(tmp(), 'invalid.zip')
-    const db = new DatabaseSync(join(src, 'yogurt.db'))
+    const db = new DatabaseSync(join(src, 'panda.db'))
     db.exec('CREATE TABLE unrelated (value TEXT)')
     db.close()
     if (reason !== 'missing manifest') writeFileSync(join(src, 'manifest.json'), JSON.stringify({ format: BACKUP_FORMAT }))
@@ -402,7 +553,7 @@ describe('backup file', { timeout: 60_000 }, () => {
     const b = fresh(), bDir = tmp()
     const src = tmp()
     writeFileSync(join(src, 'manifest.json'), JSON.stringify({ format: BACKUP_FORMAT, app: '1.0.0', createdAt: 1, meetings: 1 }))
-    const bad = new DatabaseSync(join(src, 'yogurt.db'))
+    const bad = new DatabaseSync(join(src, 'panda.db'))
     bad.exec(`CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT, started_at INTEGER, attendees TEXT, state TEXT);
       CREATE TABLE segments (id INTEGER PRIMARY KEY, meeting_id TEXT, track TEXT, start_ms INTEGER, end_ms INTEGER, text TEXT);
       INSERT INTO meetings VALUES ('m2', 'Broken', 2, '[]', 'done');

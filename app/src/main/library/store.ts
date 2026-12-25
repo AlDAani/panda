@@ -191,7 +191,6 @@ export class Library {
       this.db.exec('COMMIT')
     } catch (e) { this.db.exec('ROLLBACK'); throw e }
   }
-  hasChunks(meetingId: string): boolean { return !!this.db.prepare('SELECT 1 FROM library_sources WHERE meeting_id = ?').get(meetingId) }
 
   /** a meeting's chunks this model has not read yet, in order; none of a meeting in the Trash */
   unembedded(meetingId: string, model: string): Array<LibraryChunk & { title: string }> {

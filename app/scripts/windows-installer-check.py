@@ -1,21 +1,28 @@
 # CI (Windows): click through the real installer like a person would, then update over it silently like the app does.
-#   python scripts/windows-installer-check.py dist/Yogurt-windows-x64.exe <screenshots folder>
-# 1. custom install folder and models folder, chosen on the pages; 2. a silent update over it (no pages, nothing moved);
+#   python scripts/windows-installer-check.py dist/windows/Panda-windows-x64-setup.exe <screenshots folder>
+# 1. custom install folder (with a file of the person's in it) and models folder, chosen on the pages; 2. a silent update over it (no pages, nothing moved);
 # 3. the installed app (fake mode, nothing downloaded) looks for its models in the chosen folder;
-# 4. a fresh install with the defaults; 5. models already there: the models page is skipped.
+# 4. an install with the defaults, over one that broke off; 5. models already there: the models page is skipped.
+# It deletes the Panda profile of whoever runs it, meetings and all, so it starts on GitHub's computers only.
 import os, re, shutil, subprocess, sys, threading, time, winreg
 from pathlib import Path
 
 from PIL import ImageGrab
 from pywinauto import Desktop
 
+if os.environ.get('GITHUB_ACTIONS') != 'true':
+    sys.exit("this deletes Panda's profile, meetings and all: it is for GitHub's computers only")
+
 INSTALLER = Path(sys.argv[1]).resolve()
 SHOTS = Path(sys.argv[2]).resolve()
 SHOTS.mkdir(parents=True, exist_ok=True)
-APP_DIR = Path(r'C:\YogurtTest\app')
-MODELS = Path(r'C:\YogurtModels')
-PROFILE = Path(os.environ['APPDATA']) / 'Yogurt'
-DEFAULT_APP_DIR = Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'Yogurt'
+# a folder with something of the person's in it, and with "Panda" in its name: Panda gets a folder of its own there
+CHOSEN = Path(r'C:\PandaTest')
+MINE = CHOSEN / 'mine.txt'
+APP_DIR = CHOSEN / 'Panda'
+MODELS = Path(r'C:\PandaModels')
+PROFILE = Path(os.environ['APPDATA']) / 'Panda'
+DEFAULT_APP_DIR = Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'Panda'
 UNINSTALL = r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
 
 results: list[tuple[str, bool]] = []
@@ -45,7 +52,7 @@ def screenshot(name: str, win=None) -> None:
 
 
 def setup_windows() -> list:
-    return [w for w in Desktop(backend='win32').windows(class_name='#32770', visible_only=True) if 'Yogurt' in w.window_text()]
+    return [w for w in Desktop(backend='win32').windows(class_name='#32770', visible_only=True) if 'Panda' in w.window_text()]
 
 
 def page_text(win) -> str:
@@ -69,9 +76,13 @@ def wait_page(win, needle: str, timeout: float = 180) -> str:
     return wait(f'page with {needle}', lambda: (t := page_text(win)) and needle in t and t, timeout)
 
 
-def click_next(win) -> None:
+def next_button(win):
     # the window's own Next / Install / Finish button (id 1), not one on the page inside it
-    next(c for c in win.children() if c.class_name() == 'Button' and c.control_id() == 1).click()
+    return next(c for c in win.children() if c.class_name() == 'Button' and c.control_id() == 1)
+
+
+def click_next(win) -> None:
+    next_button(win).click()
 
 
 def advance(win, timeout: float = 180) -> None:
@@ -109,7 +120,7 @@ def uninstall_entries(root) -> list[dict]:
                 name = winreg.QueryValueEx(sub, 'DisplayName')[0]
             except OSError:
                 continue
-            if str(name).startswith('Yogurt'):
+            if str(name).startswith('Panda'):
                 # electron-builder leaves InstallLocation out: the uninstaller's path says where it is
                 try: un = winreg.QueryValueEx(sub, 'UninstallString')[0]
                 except OSError: un = ''
@@ -137,8 +148,8 @@ def run_app_and_read_models_dir() -> str | None:
     """The installed app in fake mode (nothing downloaded): its log says where it looks for the models."""
     log = PROFILE / 'logs' / 'main.log'
     before = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
-    exe = next(p for p in (APP_DIR / 'Yogurt.exe', DEFAULT_APP_DIR / 'Yogurt.exe') if p.exists())
-    env = {**os.environ, 'YOGURT_FAKE': '1'}
+    exe = next(p for p in (APP_DIR / 'Panda.exe', DEFAULT_APP_DIR / 'Panda.exe') if p.exists())
+    env = {**os.environ, 'PANDA_FAKE': '1'}
     proc = subprocess.Popen([str(exe)], env=env)
     try:
         def found():
@@ -149,12 +160,12 @@ def run_app_and_read_models_dir() -> str | None:
     finally:
         time.sleep(3)
         screenshot('app-running')
-        subprocess.run(['taskkill', '/IM', 'Yogurt.exe', '/F', '/T'], capture_output=True)
+        subprocess.run(['taskkill', '/IM', 'Panda.exe', '/F', '/T'], capture_output=True)
         proc.wait(30)
         time.sleep(2)
 
 
-def click_through(label: str, app_dir: Path | None, models_dir: Path | None, expect_models_page: bool = True) -> None:
+def click_through(label: str, chosen: Path | None, models_dir: Path | None, expect_models_page: bool = True) -> None:
     """Runs the installer with its pages; None keeps a page's default."""
     consent = ConsentWatch()
     proc = subprocess.Popen([str(INSTALLER)])
@@ -163,9 +174,15 @@ def click_through(label: str, app_dir: Path | None, models_dir: Path | None, exp
     check(f'{label}: the first page is the install folder (no "for all users" question, which needs an admin)',
           'Anyone who uses this computer' not in first and 'Only for me' not in first, first[:200])
     screenshot(f'{label}-install-folder', win)
-    if app_dir:
-        visible_edit(win).set_edit_text(str(app_dir))
+    if chosen:
+        # the folder of the meetings is not one to install into, nor one in it
+        for refused in (PROFILE, PROFILE / 'meetings', PROFILE.parent):
+            visible_edit(win).set_edit_text(str(refused))
+            time.sleep(0.5)
+            check(f'{label}: {refused} is refused as the install folder', not next_button(win).is_enabled())
+        visible_edit(win).set_edit_text(str(chosen))
         time.sleep(0.5)
+        check(f'{label}: {chosen} is not', next_button(win).is_enabled())
         screenshot(f'{label}-install-folder-changed', win)
     advance(win)
     time.sleep(1.5)
@@ -185,7 +202,7 @@ def click_through(label: str, app_dir: Path | None, models_dir: Path | None, exp
         advance(win)
     else:
         check(f'{label}: no models page when models are already downloaded', 'AI models' not in text, text[:200])
-    # installing, then the last page: Yogurt is not started from it here (the checks start it themselves)
+    # installing, then the last page: Panda is not started from it here (the checks start it themselves)
     wait('the installer to finish', lambda: 'Finish' in page_text(win) or 'Completing' in page_text(win), 600)
     screenshot(f'{label}-finish', win)
     for c in win.descendants(class_name='Button'):
@@ -212,11 +229,14 @@ def main() -> int:
 
     shutil.rmtree(PROFILE, ignore_errors=True)
     shutil.rmtree(MODELS, ignore_errors=True)
+    shutil.rmtree(CHOSEN, ignore_errors=True)
+    CHOSEN.mkdir()
+    MINE.write_text('mine')
 
     # 1. custom folders, clicked through
-    click_through('custom', APP_DIR, MODELS)
-    check('custom: the app is in the chosen install folder', (APP_DIR / 'Yogurt.exe').exists(), APP_DIR)
-    check('custom: nothing in the default install folder', not (DEFAULT_APP_DIR / 'Yogurt.exe').exists())
+    click_through('custom', CHOSEN, MODELS)
+    check('custom: the app is in a folder of its own in the chosen one', (APP_DIR / 'Panda.exe').exists() and not (CHOSEN / 'Panda.exe').exists(), APP_DIR)
+    check('custom: nothing in the default install folder', not (DEFAULT_APP_DIR / 'Panda.exe').exists())
     check('custom: models-dir.txt holds the chosen models folder', read_models_txt() == str(MODELS), read_models_txt())
     check('custom: the models folder was made', MODELS.is_dir())
     hkcu, hklm = uninstall_entries(winreg.HKEY_CURRENT_USER), uninstall_entries(winreg.HKEY_LOCAL_MACHINE)
@@ -226,7 +246,7 @@ def main() -> int:
 
     # 2. a silent update over it, the way the app installs one (--updated /S)
     saved = (PROFILE / 'models-dir.txt').read_bytes()
-    (APP_DIR / 'Yogurt.exe').unlink()
+    (APP_DIR / 'Panda.exe').unlink()
     seen: list[str] = []
     proc = subprocess.Popen([str(INSTALLER), '--updated', '/S'])
     while proc.poll() is None:
@@ -235,8 +255,9 @@ def main() -> int:
     check('update: exits cleanly', proc.returncode == 0, proc.returncode)
     check('update: shows no pages', not seen, sorted(set(seen)))
     check('update: models-dir.txt is unchanged', (PROFILE / 'models-dir.txt').read_bytes() == saved)
-    check('update: the app lands in the chosen install folder again', wait('Yogurt.exe back', lambda: (APP_DIR / 'Yogurt.exe').exists(), 60))
-    check('update: still nothing in the default install folder', not (DEFAULT_APP_DIR / 'Yogurt.exe').exists())
+    check('update: the app lands in the chosen install folder again', wait('Panda.exe back', lambda: (APP_DIR / 'Panda.exe').exists(), 60))
+    check("update: the person's own file beside it is still there", MINE.exists())
+    check('update: still nothing in the default install folder', not (DEFAULT_APP_DIR / 'Panda.exe').exists())
 
     # 3. the installed app looks for its models in the chosen folder
     found = run_app_and_read_models_dir()
@@ -244,9 +265,16 @@ def main() -> int:
 
     # 4. a fresh install with the defaults
     uninstall(APP_DIR)
+    check("uninstalled: the person's own file is still there", MINE.exists())
     shutil.rmtree(PROFILE, ignore_errors=True)
+    # an installation that broke off before its uninstaller was written: this one goes over it, not into a folder beside it
+    half = DEFAULT_APP_DIR / '.panda-installing'
+    DEFAULT_APP_DIR.mkdir(parents=True, exist_ok=True)
+    half.touch()
+    (DEFAULT_APP_DIR / 'icudtl.dat').write_text('half')
     click_through('defaults', None, None)
-    check('defaults: the app is in the default install folder', (DEFAULT_APP_DIR / 'Yogurt.exe').exists(), DEFAULT_APP_DIR)
+    check('defaults: the app is in the default install folder', (DEFAULT_APP_DIR / 'Panda.exe').exists(), DEFAULT_APP_DIR)
+    check('defaults: over what a broken-off installation left', not half.exists() and (DEFAULT_APP_DIR / 'icudtl.dat').stat().st_size > 4)
     check('defaults: no models-dir.txt (the profile folder is used)', read_models_txt() is None, read_models_txt())
     found = run_app_and_read_models_dir()
     check('defaults app: looks for its models in the profile', found and Path(found) == PROFILE / 'models', found)

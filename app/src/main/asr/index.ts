@@ -47,7 +47,7 @@ type Session = { abort: AbortController; complete?: () => boolean; pipeline: Pip
   speech?: string | null
   micQuickAfterFinal?: boolean
   /** Live input only: saved-file transcription must never influence call detection. */
-  live?: { quietSince: number; mic: MicInput; micFrom?: number; frames: Partial<Record<Track, number>> } }
+  live?: { themQuietSince?: number; themAt?: number; quietSince: number; mic: MicInput; micFrom?: number; frames: Partial<Record<Track, number>> } }
 
 /**
  * The saved transcript comes from whisper; Apple's words are the live view. Languages listed here are the ones where Apple's
@@ -123,7 +123,7 @@ type SessionStore = Pick<Store, 'updateMeeting'> & Partial<Pick<Store, 'segments
 type Slot = 'whisper' | 'parakeet' | 'lid' | 'cohere'
 /**
  * parakeet-server never answered in a meeting (it won't start here): the next meetings start on whisper instead of
- * finding that out again. Only until Yogurt is started again, when it gets another try.
+ * finding that out again. Only until Panda is started again, when it gets another try.
  */
 let parakeetTrouble: string | null = null
 /** cohere-server never answered in a meeting: the same, for Cohere */
@@ -143,12 +143,27 @@ export function liveSilentMs(id: string, now = Date.now()): number {
   return Math.max(0, now - live.quietSince)
 }
 
+/** The other side alone: what is said in the room after a call is no call */
+export function themSilentMs(id: string, now = Date.now()): number | undefined {
+  const s = sessions.get(id)
+  const live = s?.live ?? (deferredInput?.id === id ? deferredInput.live : undefined)
+  if (!live || recordingPaused(id) || live.themAt === undefined) return undefined
+  // the recorder starting again, or another output: the sound is missing for a moment, not for good
+  return Math.max(0, now - (now - live.themAt > 3000 ? live.themAt : live.themQuietSince ?? now))
+}
+/** Quiet on the sides that do come in: with only one of them recorded, liveSilentMs cannot tell and says 0 */
+export function nothingHeardMs(id: string, now = Date.now()): number {
+  const live = sessions.get(id)?.live ?? (deferredInput?.id === id ? deferredInput.live : undefined)
+  if (!live || recordingPaused(id) || !Object.values(live.frames).some((at) => now - (at ?? -Infinity) <= 3000)) return 0
+  return Math.max(0, now - live.quietSince)
+}
+
 /** language: a fixed code instead of the spoken setting; null explicitly selects Auto. */
 export type RecordedOptions = { nameOf?: (startMs: number, endMs: number) => string | null; signal?: AbortSignal; progress?: (ms: number) => void; fromMs?: Partial<Record<Track,number>>; save?: (segments: Omit<Segment,'id'>[]) => void; language?: string | null }
 type Recorded = (id: string, tracks: Partial<Record<Track, AsyncIterable<Float32Array>>>, stopped?: () => boolean, options?: RecordedOptions) => Promise<boolean>
 let recorded: Recorded = async () => false
 /**
- * A meeting recorded before the speech model was in (#30): its saved tracks (16 kHz) go through the same pipeline as a
+ * A meeting recorded before the speech model was in: its saved tracks (16 kHz) go through the same pipeline as a
  * live meeting. true: all of it is transcribed (the meeting no longer waits); false: no model yet, already being
  * transcribed, or the recording couldn't be read to the end (it waits for the next try).
  */
@@ -251,7 +266,7 @@ function serverFor(model: string, pidFile: string | undefined, make?: (model: st
   // Parakeet: Metal on a Mac; on Windows and Linux always the processor, where it was timed (never Vulkan, which nobody measured)
   const srv = make ? make(model, pidFile)
     : slot === 'parakeet' ? createWhisperServer({ binary: parakeetServerPath(), engine: 'parakeet', model, pidFile, cpuOnly: process.platform !== 'darwin' })
-    // Cohere: the same (Metal on a Mac, the processor elsewhere), in a utility process that goes with Yogurt
+    // Cohere: the same (Metal on a Mac, the processor elsewhere), in a utility process that goes with Panda
     : slot === 'cohere' ? createWhisperServer({ binary: 'cohere-server', engine: 'cohere', model, fork: forkCohere(join(__dirname, 'cohere.js')), cpuOnly: process.platform !== 'darwin' })
     : createWhisperServer({ binary: whisperServerPath(), model, pidFile, vadModel: vadModelPath(), gpuFallback: process.platform !== 'darwin' && !o.keepCpu, cpuOnly: o.cpuOnly || o.keepCpu, onGpuOff: () => gpuOffListener?.(), checkGpu: async (url) => { const clip = clipStart(); return !clip || hearsClip(url, clip) } })
   servers.set(slot, { srv, key })
@@ -280,7 +295,7 @@ export function hookTranscription(p: {
   modelPath: (language?: string | null) => string | undefined
   /** On a small Mac, let the notes models go before loading speech; capture keeps feeding the pipeline. */
   beforeLoad?: () => Promise<void> | undefined
-  /** smaller speech models already on disk, best first: one takes over when the processor is too slow for the model (#156) */
+  /** smaller speech models already on disk, best first: one takes over when the processor is too slow for the model */
   smallerModels?: () => string[]
   send: (seg: Omit<Segment, 'id'>) => void
   /** saved echoes changed during recording or the final sweep: the window reads them again */
@@ -303,7 +318,7 @@ export function hookTranscription(p: {
    * the small whisper that hears which language a track is in. Nothing: whisper reads everything, as before.
    */
   parakeet?: () => { model: string; lid: string } | undefined
-  /** why Parakeet is switched off (YOGURT_ASR=whisper), for the log; null: it is not */
+  /** why Parakeet is switched off (PANDA_ASR=whisper), for the log; null: it is not */
   parakeetOff?: () => string | null
   /** Cohere Transcribe's model, once setup has it downloaded: it reads the languages it is best at (asr/routes.ts) */
   cohere?: () => string | undefined
@@ -330,13 +345,13 @@ export function hookTranscription(p: {
   speech?: { host: SpeechHost; binary: string; ui: () => string; last: () => string | null; locales?: () => Promise<SpeechLocales>; install?: (locale: string) => Promise<boolean> }
   /** the spoken language picked in Settings or the note (English only when left out) */
   spoken?: () => Spoken
-  /** a live transcript came out incomplete (whisper-server died, #127): its saved recording waits to be transcribed */
+  /** a live transcript came out incomplete (whisper-server died): its saved recording waits to be transcribed */
   queued?: (meetingId: string) => void
   /** Windows and Linux, from the speed check: whisper on the processor alone (faster there than the built-in graphics) */
   cpuOnly?: (language?: string | null) => boolean
   /** Windows and Linux, from the speed check: no speech model keeps up live, so meetings are transcribed after they end */
   afterMeeting?: () => boolean
-  /** the meeting's folder, where the mic without echo is kept for listening back (#166); none: not kept */
+  /** the meeting's folder, where the mic without echo is kept for listening back; none: not kept */
   meetingDir?: (meetingId: string) => string
 }): () => void {
   idleMs = p.serverIdleMs ?? SERVER_IDLE_MS
@@ -388,7 +403,7 @@ export function hookTranscription(p: {
         const keepCpu = !!p.cpuOnly?.(options?.language)
         let srv = serverFor(model, p.pidFile, p.server, { keepCpu })
         srv.resetBudget()
-        // no other meeting on it: a graphics card set aside earlier gets another chance (#156: it stayed off until a restart)
+        // no other meeting on it: a graphics card set aside earlier gets another chance (it stayed off until a restart)
         if (!sessions.size) srv.gpuAgain(later ? 'a saved recording' : 'a new meeting')
         const pk = parakeetTrouble ? undefined : p.parakeet?.()
         const told = language()
@@ -398,7 +413,7 @@ export function hookTranscription(p: {
         const lidSrv = pk && pk.lid !== model ? serverFor(pk.lid, pidBeside('whisper-server-lid.pid'), p.server, { slot: 'lid', keepCpu: process.platform !== 'darwin' }) : undefined
         pkSrv?.resetBudget(); lidSrv?.resetBudget()
         // which engine and why, for reports: the kill switch, Parakeet not there yet, or who reads what
-        console.info('ASR', `${later ? 'a saved recording' : 'meeting start'}: ${!pk ? `whisper (${basename(model)}) reads every language: ${p.parakeetOff?.() ?? (parakeetTrouble && `parakeet-server failed earlier (${parakeetTrouble}); it is tried again when Yogurt is next started`) ?? 'Parakeet is not in use on this computer (not downloaded and checked yet, or too slow here)'}`
+        console.info('ASR', `${later ? 'a saved recording' : 'meeting start'}: ${!pk ? `whisper (${basename(model)}) reads every language: ${p.parakeetOff?.() ?? (parakeetTrouble && `parakeet-server failed earlier (${parakeetTrouble}); it is tried again when Panda is next started`) ?? 'Parakeet is not in use on this computer (not downloaded and checked yet, or too slow here)'}`
           : told ? (parakeetCovers(told) ? `Parakeet (${basename(pk.model)}) reads both tracks, the language is given as ${told}; whisper (${basename(model)}) stands by` : `whisper (${basename(model)}) reads both tracks: Parakeet does not know ${told}`)
           : `Multi-language: whisper (${basename(pk.lid)}) hears each track's language first, then Parakeet (${basename(pk.model)}) reads the languages it covers and whisper (${basename(model)}) the rest`}`)
         // the models take a few seconds to load: start now, so the first chunk does not wait for them (not for a meeting read after it ends)
@@ -418,7 +433,7 @@ export function hookTranscription(p: {
         let reading = model
         let judged: WhisperServer | undefined
         /**
-         * On the processor and slower than the audio (#156): a smaller model already on disk takes over, or live
+         * On the processor and slower than the audio: a smaller model already on disk takes over, or live
          * transcription pauses. A saved recording has no hurry: it just takes longer.
          */
         const tooSlow = () => {
@@ -447,7 +462,7 @@ export function hookTranscription(p: {
         }
         /**
          * Parakeet, or the small whisper that hears the language, on the processor slower than the audio, while whisper is
-         * on the graphics card (#217: a modest processor beside an RTX 5070; #437: the small whisper at 1.05 x on a Radeon
+         * on the graphics card (a modest processor beside an RTX 5070; the small whisper at 1.05 x on a Radeon
          * 780M laptop): whisper reads both tracks for the rest of the meeting instead of live transcription pausing.
          */
         let handedOff = false
@@ -464,7 +479,7 @@ export function hookTranscription(p: {
           ...pkTarget, ...(lidSrv ? { lid: beside(lidSrv, 'whisper-server', parakeetSlow) } : {}), handedOff: () => handedOff,
           onFailed: (f: { track: Track; error: unknown; never: boolean }) => {
             const why = f.error instanceof Error ? f.error.message : String(f.error)
-            if (f.never && !parakeetTrouble) { parakeetTrouble = why; console.warn('ASR', `parakeet-server never answered in this meeting (${why}): the next meetings start on whisper, and it is tried again when Yogurt is next started`) }
+            if (f.never && !parakeetTrouble) { parakeetTrouble = why; console.warn('ASR', `parakeet-server never answered in this meeting (${why}): the next meetings start on whisper, and it is tried again when Panda is next started`) }
             try { p.wantWhisper?.() } catch (e) { console.error('asking for the bigger whisper failed', e) }
           },
           onEngine: (track: Track, engine: string, why: string) => {
@@ -488,7 +503,7 @@ export function hookTranscription(p: {
           ...beside(coSrv, 'cohere-server'),
           onFailed: (f: { error: unknown; never: boolean }) => {
             const why = f.error instanceof Error ? f.error.message : String(f.error)
-            if (f.never && !cohereTrouble) { cohereTrouble = why; console.warn('ASR', `cohere-server never answered in this meeting (${why}): the next meetings start without it, and it is tried again when Yogurt is next started`) }
+            if (f.never && !cohereTrouble) { cohereTrouble = why; console.warn('ASR', `cohere-server never answered in this meeting (${why}): the next meetings start without it, and it is tried again when Panda is next started`) }
           },
         }
         const wantCohere = () => { try { p.wantCohere?.(later ? undefined : id) } catch (e) { console.error('asking for Cohere failed', e) } }
@@ -589,7 +604,7 @@ export function hookTranscription(p: {
   const offCapture = onCaptureStart((c, meetingId) => {
     const s = p.store.meeting?.(meetingId)?.transcriptionDeferred ? undefined : open(meetingId)
     const previous = s?.live ?? (deferredInput?.id === meetingId ? deferredInput.live : undefined)
-    const live: NonNullable<Session['live']> = { quietSince: Date.now(), mic: previous?.mic ?? new MicInput(), micFrom: previous?.micFrom, frames: {} }
+    const live: NonNullable<Session['live']> = { quietSince: Date.now(), mic: previous?.mic ?? new MicInput(), micFrom: previous?.micFrom, themAt: previous?.themAt, frames: {} }
     if (s) s.live = live
     else deferredInput = { id: meetingId, live }
     const current = () => (s ? s.live : deferredInput?.live) === live
@@ -612,10 +627,12 @@ export function hookTranscription(p: {
     c.on('pcm', (track, ms, samples) => {
       if (!current() || !samples.length || (track === 'me' && ms < (live.micFrom ?? 0))) return
       s?.pipeline?.push(track, ms, samples)
-      const talking = s ? s.pipeline?.talking('me') || s.pipeline?.talking('them') : hasVoice(samples, floors[track])
+      const talking = s?.pipeline ? s.pipeline.talking('me') || s.pipeline.talking('them') : hasVoice(samples, floors[track])
       const now = Date.now()
       // A gap, restart or pause must earn a new quiet minute, not count missing audio as silence.
       if (now - (live.frames[track] ?? -Infinity) > 3000 || recordingPaused(meetingId) || talking) live.quietSince = now
+      if (track === 'them' && (live.themQuietSince === undefined || now - (live.frames.them ?? -Infinity) > 3000 || recordingPaused(meetingId) || (s?.pipeline ? s.pipeline.talking('them') : talking))) live.themQuietSince = now
+      if (track === 'them') live.themAt = now
       live.frames[track] = now
     })
     if (!s) {
@@ -687,7 +704,7 @@ function sweepEcho(id: string, s: Session) {
 /**
  * A track with audio that got no lines live (a failed or dropped chunk, or paused): its lines from there on go, and the
  * saved recording reads the track again from that point (it starts where a track's lines end), so the transcript never
- * has a hole in it (#156).
+ * has a hole in it.
  */
 function clearAfterGaps(id: string, s: Session) {
   const gaps = s.pipeline?.gaps() ?? {}
@@ -716,7 +733,7 @@ function finishSession(id: string, s: Session, audioDone: () => Promise<void> = 
     else if (!s.replacement && s.complete?.()) {
       if (!s.store?.meeting?.(id)?.transcriptionDeferred) s.store?.updateMeeting(id, { transcriptionPending: false })
     }
-    // whisper-server went down partway (#127): the audio is all in the saved recording, so the rest is transcribed from
+    // whisper-server went down partway: the audio is all in the saved recording, so the rest is transcribed from
     // there, from where the lines end. Queued (not left as is) because a meeting with some lines is otherwise never picked up.
     else if (s.liveEngine) { s.store?.updateMeeting(id, { transcriptionState: 'queued' }); queued = true; console.warn('ASR the transcript is incomplete: the rest is transcribed from the saved recording') }
   }).catch((e) => { s.failed = true; console.error('finishing the transcript failed', e) }).finally(() => {

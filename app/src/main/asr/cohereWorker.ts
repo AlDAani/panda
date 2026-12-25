@@ -32,7 +32,7 @@ async function main() {
       const form = await new Response(Buffer.concat(parts), { headers: { 'content-type': String(req.headers['content-type']) } }).formData()
       const file = form.get('file'), language = String(form.get('language') ?? '')
       if (!(file instanceof Blob) || !language) return answer(res, 400, { error: 'needs a file and a language' })
-      // the wav Yogurt builds (transcribe.ts wavBytes): a 44-byte header, then 16-bit samples
+      // the wav Panda builds (transcribe.ts wavBytes): a 44-byte header, then 16-bit samples
       const wav = Buffer.from(await file.arrayBuffer())
       const pcm = new Float32Array((wav.length - 44) >> 1)
       for (let i = 0; i < pcm.length; i++) pcm[i] = wav.readInt16LE(44 + i * 2) / 32768

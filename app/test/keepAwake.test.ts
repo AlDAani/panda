@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createKeepAwake } from '../src/main/keepAwake'
 
-describe('keeping the computer awake while recording (#254)', () => {
+describe('keeping the computer awake while recording', () => {
   it('blocks system sleep (not the display) from start to stop, once', () => {
     const blocker = { start: vi.fn(() => 7), stop: vi.fn(), isStarted: vi.fn(() => true) }
     const k = createKeepAwake(blocker)

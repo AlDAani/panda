@@ -3,39 +3,45 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it } from 'vitest'
-import { MARK, MARK_FIT, WORD } from '../src/shared/logo'
+import { afterEach, expect, it, vi } from 'vitest'
+import { INK, MARK, TILE } from '../src/shared/logo'
+import { DownloadBlob } from '../src/renderer/src/components/DownloadBlob'
 import { Logo, Wordmark } from '../src/renderer/src/components/Logo'
 
-const svg = (name: string) => readFileSync(join(import.meta.dirname, '../build', name), 'utf8')
+afterEach(() => vi.unstubAllGlobals())
 const paths = (text: string) => [...text.matchAll(/ d="([^"]+)"/g)].map(m => m[1])
 
-it('uses the approved Glug and Close outlines in the renderer and packaging', () => {
-  const hash = (path: string) => createHash('sha256').update(path).digest('hex')
-  expect(hash(MARK)).toBe('19159fb8ef9c8643e694ad107584ead5ec7d5231360dedbb18823915acf37b2e')
-  expect(hash(WORD)).toBe('9243304490ba2a40ad48dcbfb207a55c2c6ace84839ce56e43474b8d563070a1')
-  expect(paths(svg('logo.svg'))).toEqual([MARK])
-  expect(paths(svg('wordmark.svg'))).toEqual([WORD])
-  expect(paths(svg('icon.svg'))).toEqual([MARK])
-  const lockup = renderToStaticMarkup(createElement(Wordmark, { height: 22 }))
-  expect(paths(lockup)).toEqual([MARK, WORD])
-  expect(lockup).toContain('viewBox="0 0 786.465752994 177.905"')
-  expect(lockup).toContain('translate(-24.470906765 -0.0254777349527) scale(0.470594360865)')
-  expect(lockup).toContain('translate(209.465752994 0.905) scale(1)')
+// art.mjs draws the menu bar icons and the app's icon from the same path: a change here is a new logo
+it('the mark is the approved panda', () => {
+  expect(createHash('sha256').update(MARK).digest('hex')).toBe('6f0a0514d73f6855f9d36a8de727e05b4483af5e6a5385617388731193fc7813')
 })
 
-it('keeps the small mark in its square and fills 58% of the Mac tile', () => {
+it('draws the panda wherever the app shows its mark, with its name beside it', () => {
+  const lockup = renderToStaticMarkup(createElement(Wordmark, { height: 22 }))
+  expect(paths(lockup)).toEqual([MARK])
+  expect(lockup).toContain('role="img" aria-label="Panda"')
+  expect(lockup).toMatch(/<span aria-hidden="true"[^>]*>Panda<\/span>/)
+})
+
+it('keeps the small mark in its square, in the colour around it', () => {
   const corner = renderToStaticMarkup(createElement(Logo, { size: 18, className: 'corner-brand' }))
   expect(paths(corner)).toEqual([MARK])
-  expect(corner).toContain('width="18" height="18"')
+  expect(corner).toContain('width="18" height="18" viewBox="0 0 100 100"')
   expect(corner).toContain('fill="currentColor"')
-  expect(corner).toContain(MARK_FIT)
-  const icon = svg('icon.svg')
-  expect(icon).toContain(MARK_FIT)
-  const transform = icon.match(/<g transform="translate\(([^ ]+) ([^)]+)\) scale\(([^)]+)\)" fill="#fff"/)!
-  const [, x, y, scale] = transform.map(Number)
-  const [, dx, dy, fit] = MARK_FIT.match(/translate\(([^ ]+) ([^)]+)\) scale\(([^)]+)\)/)!.map(Number)
-  expect(363 * fit * scale / 236).toBeCloseTo(.58, 6)
-  expect(x + (dx + 233.5 * fit) * scale).toBeCloseTo(128, 0)
-  expect(y + (dy + 162.5614 * fit) * scale).toBeCloseTo(128, 0)
+})
+
+it('the mark stays inside its 100 by 100 canvas', () => {
+  // each part starts with a move to its own absolute point
+  const starts = [...MARK.matchAll(/M([\d.]+) ([\d.]+)/g)].flatMap(m => [Number(m[1]), Number(m[2])])
+  expect(starts.length).toBeGreaterThan(4)
+  for (const n of starts) { expect(n).toBeGreaterThan(0); expect(n).toBeLessThan(100) }
+})
+
+it("the download takes shape in the app icon's colours, the ones art.mjs draws it with", () => {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) })
+  const blob = renderToStaticMarkup(createElement(DownloadBlob, { fraction: .5 }))
+  for (const colour of TILE) expect(blob).toContain(`stop-color="${colour}"`)
+  expect(blob).toMatch(new RegExp(`fill="${INK}"[^>]*><path d="${MARK.slice(0, 20)}`))
+  const art = readFileSync(join(import.meta.dirname, '../scripts/art.mjs'), 'utf8')
+  for (const colour of [...TILE, INK]) expect(art).toContain(colour)
 })

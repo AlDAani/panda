@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { afterEach, expect, it } from 'vitest'
+// @ts-expect-error plain script, no types
+import { hasOldHelper } from '../scripts/macHelpers.mjs'
 
 const require = createRequire(import.meta.url)
 const { uuidCommands, buildUuid, rewriteUuids, checkUuids, checkApp } = require('../scripts/mac-uuid.cjs')
 const afterPack = require('../scripts/after-pack.cjs')
 
-const id = 'so.yogurt.app'
+const id = 'io.github.aldaani.panda'
 const stock = Buffer.from('4c4c447a55553144a1216e56c3462d63', 'hex')
 const arm64 = 0x0100000c, x64 = 0x01000007
 
@@ -60,7 +62,7 @@ it.each(['thin arm64', 'fat', 'fat64'])('rewrites only LC_UUID bytes in a %s fix
   expect(original).toEqual(before)
   expect(rewriteUuids(original, id)).toEqual(rewritten)
   expect(rewriteUuids(rewritten, id)).toEqual(rewritten)
-  expect(rewriteUuids(original, 'so.yogurt.test')).not.toEqual(rewritten)
+  expect(rewriteUuids(original, 'io.github.aldaani.panda.test')).not.toEqual(rewritten)
   for (const { offset } of commands) {
     expect(rewritten[offset + 6] >>> 4).toBe(5)
     expect(rewritten[offset + 8] & 0xc0).toBe(0x80)
@@ -70,10 +72,10 @@ it.each(['thin arm64', 'fat', 'fat64'])('rewrites only LC_UUID bytes in a %s fix
 })
 
 it('uses an independently calculated UUID v5 for the app and architecture', () => {
-  // Python uuid.uuid5(uuid.NAMESPACE_DNS, '["so.yogurt.app",16777228,0]')
+  // Python uuid.uuid5(uuid.NAMESPACE_DNS, '["io.github.aldaani.panda",16777228,0]')
   expect(buildUuid(id, arm64, 0)).not.toEqual(buildUuid(id, x64, 0))
   expect(buildUuid(id, arm64, 0)).not.toEqual(buildUuid(id, arm64, 1))
-  expect(buildUuid(id, arm64, 0).toString('hex')).toBe('0d85195c34515340a0bf891a38e63e06')
+  expect(buildUuid(id, arm64, 0).toString('hex')).toBe('c43cc2f804905269ae7a6940dd4a17d3')
 })
 
 it('rejects stock, framework, wrong-app and duplicated architecture UUIDs', () => {
@@ -81,7 +83,7 @@ it('rejects stock, framework, wrong-app and duplicated architecture UUIDs', () =
   const own = rewriteUuids(thin(), id)
   const uuid = own.subarray(56, 72).toString('hex')
   expect(() => checkUuids(own, id, new Set([uuid]))).toThrow(/stock/)
-  expect(() => checkUuids(own, 'so.yogurt.test', new Set())).toThrow(/does not match/)
+  expect(() => checkUuids(own, 'io.github.aldaani.panda.test', new Set())).toThrow(/does not match/)
   const repeated = fat()
   repeated.writeUInt32BE(arm64, 8)
   repeated.writeUInt32LE(arm64, 256 + 4)
@@ -110,7 +112,7 @@ it.each([
 })
 
 const dirs: string[] = []
-function temp() { const dir = mkdtempSync(join(tmpdir(), 'yogurt-uuid-')); dirs.push(dir); return dir }
+function temp() { const dir = mkdtempSync(join(tmpdir(), 'panda-uuid-')); dirs.push(dir); return dir }
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
 it.skipIf(process.platform !== 'darwin')('checks and rewrites a bundle without the optional Electron download', () => {
@@ -139,17 +141,19 @@ it.skipIf(process.platform !== 'darwin')('checks and rewrites a bundle without t
 it.skipIf(process.platform !== 'darwin')('keeps the same UUID across app versions while preserving helpers and mode', async () => {
   const dir = temp(), app = join(dir, 'Test App.app'), main = join(app, 'Contents/MacOS/Test App')
   const framework = join(app, 'Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework')
-  const helper = join(app, 'Contents/Frameworks/Test App Helper.app/Contents/MacOS/Test App Helper')
-  for (const file of [main, framework, helper]) { mkdirSync(join(file, '..'), { recursive: true }); writeFileSync(file, thin(), { mode: 0o755 }) }
+  const helper = join(app, 'Contents/Frameworks/Test App Helper.app/Contents/MacOS/Test App Helper'), bin = join(app, 'Contents/Resources/bin')
+  for (const file of [main, framework, helper, join(bin, 'panda-mcp')]) { mkdirSync(join(file, '..'), { recursive: true }); writeFileSync(file, thin(), { mode: 0o755 }) }
   const expected = rewriteUuids(thin(), id)
   for (const version of ['0.3.95', '0.3.96']) {
     writeFileSync(join(app, 'Contents/Info.plist'), `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${id}</string><key>CFBundleShortVersionString</key><string>${version}</string><key>CFBundleExecutable</key><string>Test App</string></dict></plist>`)
     writeFileSync(main, thin())
     expect(() => checkApp(app)).toThrow(/stock/)
-    await afterPack({ electronPlatformName: 'darwin', appOutDir: dir, packager: { appInfo: { productFilename: 'Test App' } } })
+    await afterPack({ appOutDir: dir, packager: { appInfo: { productFilename: 'Test App' } } })
     expect(readFileSync(main)).toEqual(expected)
     expect(checkApp(app)).toEqual([expected.subarray(56, 72).toString('hex')])
   }
+  // the same step leaves AI apps set up with 1.0.0 their way to the helper
+  expect(hasOldHelper(bin)).toBe(true)
   expect(readFileSync(helper)).toEqual(thin())
   expect(readFileSync(framework)).toEqual(thin())
   expect(statSync(main).mode & 0o777).toBe(0o755)
@@ -159,18 +163,17 @@ it.skipIf(process.platform !== 'darwin')('keeps the same UUID across app version
   expect(() => execFileSync(process.execPath, [script, app], { stdio: 'pipe' })).toThrow()
 })
 
-it('keeps the Linux launcher hook, and on Windows adds the notes engine\'s runtime', async () => {
-  const dir = temp(), packager = { executableName: 'yogurt', addElectronFuses: undefined }
-  writeFileSync(join(dir, 'yogurt'), 'original binary')
-  await afterPack({ electronPlatformName: 'linux', appOutDir: dir, packager })
-  expect(readFileSync(join(dir, 'yogurt-bin'), 'utf8')).toBe('original binary')
-  expect(readFileSync(join(dir, 'yogurt'), 'utf8')).toContain('--ozone-platform=x11')
-  expect(typeof packager.addElectronFuses).toBe('function')
-  // an app without the engine in it is not shipped quietly (windowsRuntime.test.ts has the rest)
+it("on Windows the same step puts the C++ runtime beside the notes engine, and stops for an app without the engine", async () => {
   await expect(afterPack({ electronPlatformName: 'win32', appOutDir: temp() })).rejects.toThrow(/notes engine/)
 })
 
-it('checks packaged UUIDs in both local and CI release paths', () => {
-  expect(readFileSync(join(__dirname, '../scripts/release-mac.sh'), 'utf8')).toContain('node scripts/mac-uuid.cjs "$APP"')
-  expect(readFileSync(join(__dirname, '../../.github/workflows/release.yml'), 'utf8')).toContain('node app/scripts/mac-uuid.cjs app/dist/mac-arm64/Yogurt.app')
+it('checks the UUID in the finished app too, before it can be put in place or released', () => {
+  const read = (name: string) => readFileSync(join(__dirname, '../scripts', name), 'utf8')
+  expect(read('check.mjs')).toMatch(/require\('\.\/mac-uuid\.cjs'\)\.checkApp\(bundle\)/)
+  const build = read('build.mjs')
+  expect(build).toMatch(/import \{ check \} from '\.\/check\.mjs'/)
+  // packed, then checked, and only then marked as one that may be used
+  const steps = ["tool('electron-builder'", 'check(fresh)', 'writeFileSync(checked'].map(step => build.indexOf(step))
+  expect(steps[0]).toBeGreaterThan(-1)
+  expect(steps).toEqual([...steps].sort((a, b) => a - b))
 })

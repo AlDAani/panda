@@ -11,19 +11,31 @@ const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-$
 
 /**
  * Backup in Settings. The window only says export or import; the file always comes from the Mac's own save or open
- * panel (tests name it with YOGURT_BACKUP_PATH), and Show in Finder shows only the file just written.
+ * panel (tests name it with PANDA_BACKUP_PATH), and Show in Finder shows only the file just written.
  */
 export function hookBackup(d: { db: DatabaseSync; meetingsDir: string; window: () => BrowserWindow | undefined; recording: () => boolean; getRecordingIndicator(): RecordingIndicator; setRecordingIndicator(value: RecordingIndicator): void; changed: () => void; beforeExport: () => string | undefined }) {
   let last: string | undefined
-  const fakePath = () => (isFake() ? process.env.YOGURT_BACKUP_PATH : undefined)
-  ipcMain.handle('backup:status', () => ({ recording: d.recording() }))
-  ipcMain.handle('backup:export', async () => {
+  const fakePath = () => (isFake() ? process.env.PANDA_BACKUP_PATH : undefined)
+  // the page can be left and opened again while a big backup is still on its way: it finds it there, and a second press
+  // joins the first instead of beginning another
+  const jobs = new Map<'export' | 'import', Promise<unknown>>()
+  const once = (what: 'export' | 'import', job: () => Promise<unknown>) => {
+    const running = jobs.get(what) ?? job().finally(() => jobs.delete(what))
+    jobs.set(what, running)
+    return running
+  }
+  ipcMain.handle('backup:status', () => ({ recording: d.recording(), busy: [...jobs.keys()][0] ?? null }))
+  ipcMain.handle('backup:running', async () => {
+    const [job] = jobs
+    return job ? { what: job[0], result: await job[1] } : null
+  })
+  ipcMain.handle('backup:export', () => once('export', async () => {
     try {
       let unsaved = d.beforeExport()
       if (unsaved) return { ok: false, error: 'unsaved', meetingId: unsaved }
       let path = fakePath()
       if (!path) {
-        const opts = { title: t('Export backup'), defaultPath: join(app.getPath('documents'), `Yogurt backup ${today()}.zip`), filters: [{ name: 'Zip', extensions: ['zip'] }] }
+        const opts = { title: t('Export backup'), defaultPath: join(app.getPath('documents'), `Panda backup ${today()}.zip`), filters: [{ name: 'Zip', extensions: ['zip'] }] }
         const win = d.window()
         const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
         if (r.canceled || !r.filePath) return { ok: false, error: 'cancelled' }
@@ -40,8 +52,8 @@ export function hookBackup(d: { db: DatabaseSync; meetingsDir: string; window: (
       console.error('backup export failed', e)
       return { ok: false, error: 'failed' }
     }
-  })
-  ipcMain.handle('backup:import', async () => {
+  }))
+  ipcMain.handle('backup:import', () => once('import', async () => {
     try {
       // a recording writes into the database all the time: one thing at a time
       if (d.recording()) return { ok: false, error: 'recording' }
@@ -64,6 +76,6 @@ export function hookBackup(d: { db: DatabaseSync; meetingsDir: string; window: (
       console.error('backup import failed', e)
       return { ok: false, error: 'failed' }
     }
-  })
+  }))
   ipcMain.on('backup:show', () => { if (last && !isFake()) shell.showItemInFolder(last) })
 }

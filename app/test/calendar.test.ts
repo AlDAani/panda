@@ -132,7 +132,7 @@ describe('meetingLink', () => {
 })
 
 describe('upcoming', () => {
-  // #300: a helper started for every read, 4 to 8 times a minute, left macOS's power manager refusing every request
+  // a helper started for every read, 4 to 8 times a minute, left macOS's power manager refusing every request
   // after a day, so the displays would not wake. Reads within a minute share one helper answer.
   it('reads the calendar through the helper at most once a minute, not on every read', async () => {
     const calls: string[] = []

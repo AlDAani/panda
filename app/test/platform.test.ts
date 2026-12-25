@@ -7,30 +7,30 @@ describe('what each computer can do', () => {
     expect(capabilities('darwin')).toEqual({ calendar: true, calendarLink: false, callNames: true, permissionPrompts: true, mediaPause: true })
   })
   it('Windows and Linux have a calendar through a calendar link (no system calendar to ask), and names from calls', () => {
-    expect(capabilities('win32')).toEqual({ calendar: true, calendarLink: true, callNames: true, permissionPrompts: false, mediaPause: false })
+    expect(capabilities('win32')).toEqual({ calendar: true, calendarLink: true, callNames: true, permissionPrompts: false, mediaPause: true })
     expect(capabilities('linux')).toEqual({ calendar: true, calendarLink: true, callNames: true, permissionPrompts: false, mediaPause: false })
   })
   it('only fake mode can pretend to be another computer, so the Mac CI can try the Windows and Linux screens', () => {
-    expect(platformOf('darwin', { YOGURT_FAKE: '1', YOGURT_FAKE_PLATFORM: 'win32' })).toBe('win32')
-    expect(platformOf('darwin', { YOGURT_FAKE: '1', YOGURT_FAKE_PLATFORM: 'linux' })).toBe('linux')
-    expect(platformOf('darwin', { YOGURT_FAKE_PLATFORM: 'win32' })).toBe('darwin')
-    expect(platformOf('darwin', { YOGURT_FAKE: '1', YOGURT_FAKE_PLATFORM: 'beos' })).toBe('darwin')
+    expect(platformOf('darwin', { PANDA_FAKE: '1', PANDA_FAKE_PLATFORM: 'win32' })).toBe('win32')
+    expect(platformOf('darwin', { PANDA_FAKE: '1', PANDA_FAKE_PLATFORM: 'linux' })).toBe('linux')
+    expect(platformOf('darwin', { PANDA_FAKE_PLATFORM: 'win32' })).toBe('darwin')
+    expect(platformOf('darwin', { PANDA_FAKE: '1', PANDA_FAKE_PLATFORM: 'beos' })).toBe('darwin')
     expect(platformOf('linux', {})).toBe('linux')
   })
 })
 
 describe('helper programs', () => {
   it('a Mac keeps its helpers names', () => {
-    expect(['system', 'audio', 'mcp', 'whisper'].map((h) => helperFile(h as never, 'darwin'))).toEqual(['yogurt-mac', 'yogurt-audio', 'yogurt-mcp', 'whisper-server'])
+    expect(['system', 'audio', 'mcp', 'whisper'].map((h) => helperFile(h as never, 'darwin'))).toEqual(['panda-mac', 'panda-audio', 'panda-mcp', 'whisper-server'])
   })
-  it('Windows and Linux get yogurt-system in place of yogurt-mac, and .exe on Windows', () => {
-    expect(['system', 'audio', 'mcp', 'whisper'].map((h) => helperFile(h as never, 'linux'))).toEqual(['yogurt-system', 'yogurt-audio', 'yogurt-mcp', 'whisper-server'])
-    expect(['system', 'audio', 'mcp', 'whisper'].map((h) => helperFile(h as never, 'win32'))).toEqual(['yogurt-system.exe', 'yogurt-audio.exe', 'yogurt-mcp.exe', 'whisper-server.exe'])
+  it('Windows and Linux get panda-system in place of panda-mac, and .exe on Windows', () => {
+    expect(['system', 'audio', 'mcp', 'whisper'].map((h) => helperFile(h as never, 'linux'))).toEqual(['panda-system', 'panda-audio', 'panda-mcp', 'whisper-server'])
+    expect(['system', 'audio', 'mcp', 'whisper'].map((h) => helperFile(h as never, 'win32'))).toEqual(['panda-system.exe', 'panda-audio.exe', 'panda-mcp.exe', 'whisper-server.exe'])
   })
 })
 
 describe('the mic list', () => {
-  it("comes from yogurt-mac on a Mac and from the recorder itself on Windows and Linux", () => {
+  it("comes from panda-mac on a Mac and from the recorder itself on Windows and Linux", () => {
     expect(['darwin', 'win32', 'linux'].map(micListHelper)).toEqual(['system', 'audio', 'audio'])
   })
 })
@@ -67,7 +67,7 @@ describe('shortcuts', () => {
   })
 })
 
-describe('settingsPage: a permission row offers Manage only where the computer has a page to open (#70)', () => {
+describe('settingsPage: a permission row offers Manage only where the computer has a page to open', () => {
   it('a Mac opens System Settings for every one', () => {
     for (const k of ['mic', 'systemAudio', 'calendar', 'notifications', 'accessibility'] as const) expect(settingsPage('darwin', k)).toBe(true)
   })
@@ -89,7 +89,7 @@ describe('settingsPage agrees with the links main opens', () => {
   })
 })
 
-// #330: shortcuts were matched by where a key sits (e.code), which is QWERTY's place for it: on Dvorak ⌘K did nothing.
+// shortcuts were matched by where a key sits (e.code), which is QWERTY's place for it: on Dvorak ⌘K did nothing.
 describe('which shortcut a key press means, whatever the keyboard layout', () => {
   const dvorak = new Set(["'", ',', '.', 'p', 'y', 'f', 'g', 'c', 'r', 'l', '/', '=', 'a', 'o', 'e', 'u', 'i', 'd', 'h', 't', 'n', 's', '-', ';', 'q', 'j', 'k', 'x', 'b', 'm', 'w', 'v', 'z', '[', ']'])
   const german = new Set(['q', 'w', 'e', 'r', 't', 'z', 'u', 'i', 'o', 'p', 'ü', '+', 'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'ö', 'ä', '#', 'y', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '-'])

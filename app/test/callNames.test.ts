@@ -46,8 +46,8 @@ const webexCurrentWindows = (): WatchLine['windows'] => [{ title: 'Webex meeting
 const webexLine = (t: number): WatchLine => ({ t, app: 'Cisco-Systems.Spark', windows: webexWindows() })
 
 function setup(o: { app?: string | null; attendees?: Meeting['attendees']; micPids?: Record<string, number[]>; myNames?: string[] } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'yogurt-callnames-')); dirs.push(root)
-  const store = openStore(join(root, 'yogurt.db')); stores.push(store)
+  const root = mkdtempSync(join(tmpdir(), 'panda-callnames-')); dirs.push(root)
+  const store = openStore(join(root, 'panda.db')); stores.push(store)
   const m = store.createMeeting({ title: 'Sync', startedAt: 1_000_000, endedAt: null, eventId: null, app: o.app === undefined ? 'Zoom' : o.app, attendees: o.attendees ?? [], state: 'recording' })
   let clock = 1_000_000
   const watched: string[][] = [], watchedPids: Array<number[] | undefined> = []
@@ -95,10 +95,10 @@ describe('watchIds: only the call app the meeting is in', () => {
     expect(watchIds(null)).toContain('us.zoom.xos')
     expect(watchIds(null)).toContain('org.mozilla.firefox')
     expect(watchIds(null)).toContain('teams-for-linux')
-    // Ardia, a Chromium browser on the Mac (#123): a hand-started recording reads its Meet tab too
+    // Ardia, a Chromium browser on the Mac: a hand-started recording reads its Meet tab too
     expect(watchIds('Ardia')).toEqual(['com.ardia.browser'])
     expect(watchIds(null)).toContain('com.ardia.browser')
-    // Dia (The Browser Company, Chromium) too (#131)
+    // Dia (The Browser Company, Chromium) too
     expect(watchIds('Dia')).toEqual(['company.thebrowser.dia'])
     expect(watchIds(null)).toContain('company.thebrowser.dia')
   })
@@ -122,27 +122,27 @@ describe('Zoom tiles', () => {
 
   // "No audio connected" was 170 of 1744 tiles read on a real call: someone who never joined audio is in it as much
   // as the muted and unmuted people, and dropping them broke the counts the same way the reaction did
-  // Zoom 7.2.5 marks nobody as talking any more, in gallery or speaker view (#230; measured on a live 7.2.5 call: tiles
+  // Zoom 7.2.5 marks nobody as talking any more, in gallery or speaker view (measured on a live 7.2.5 call: tiles
   // and the participants panel say only name, audio and video). A muted person can't be heard, so with exactly one
   // other person unmuted, the other side's sound is theirs, as in Teams meetings.
   describe('nobody marked talking (Zoom 7.2.5)', () => {
-    const call = (...others: string[]) => zoomTiles('Christian Mathiesen, Computer audio muted, Video off', ...others)!
+    const call = (...others: string[]) => zoomTiles('Frederik Johannsen, Computer audio muted, Video off', ...others)!
     it('the one other person unmuted is the one talking', () => {
-      expect(readCall('zoom', call('Eric Brownrout, Computer audio unmuted, Video on', 'Ann Lee, Computer audio muted, Video off'), { myNames: ['Christian Mathiesen'] }))
-        .toMatchObject({ speaking: ['Eric Brownrout'], participants: ['Christian Mathiesen', 'Eric Brownrout', 'Ann Lee'], me: null, byMute: true })
+      expect(readCall('zoom', call('Owen Hartfield, Computer audio unmuted, Video on', 'Ann Lee, Computer audio muted, Video off'), { myNames: ['Frederik Johannsen'] }))
+        .toMatchObject({ speaking: ['Owen Hartfield'], participants: ['Frederik Johannsen', 'Owen Hartfield', 'Ann Lee'], me: null, byMute: true })
     })
     it('two others unmuted: the last tile is the one talking; one whose audio Zoom does not say names nobody', () => {
-      const me = { myNames: ['Christian Mathiesen'] }
+      const me = { myNames: ['Frederik Johannsen'] }
       expect(readCall('zoom', call('Bo Park, Computer audio unmuted, Video on', 'Ann Lee, Computer audio unmuted, Video off'), me).speaking).toEqual(['Ann Lee'])
       expect(readCall('zoom', call('Ann Lee, Computer audio unmuted, Video off', 'Bo Park, Computer audio unmuted, Video on'), me).speaking).toEqual(['Bo Park'])
-      expect(readCall('zoom', call('Eric Brownrout, Computer audio unmuted, Video on', 'Bo Park, No audio connected, Video off'), me).speaking).toEqual([])
+      expect(readCall('zoom', call('Owen Hartfield, Computer audio unmuted, Video on', 'Bo Park, No audio connected, Video off'), me).speaking).toEqual([])
     })
     it('without knowing which tile is mine, nobody is named by mute', () => {
-      expect(readCall('zoom', call('Eric Brownrout, Computer audio unmuted, Video on', 'Ann Lee, Computer audio muted, Video off')).speaking).toEqual([])
+      expect(readCall('zoom', call('Owen Hartfield, Computer audio unmuted, Video on', 'Ann Lee, Computer audio muted, Video off')).speaking).toEqual([])
     })
     it('a real active-speaker mark still wins over mute', () => {
-      expect(readCall('zoom', call('Eric Brownrout, Computer audio unmuted, Video on', 'Ann Lee, Computer audio unmuted, Video off, Active speaker'), { myNames: ['Christian Mathiesen'] }))
-        .toMatchObject({ speaking: ['Ann Lee'], participants: ['Christian Mathiesen', 'Eric Brownrout', 'Ann Lee'], me: null })
+      expect(readCall('zoom', call('Owen Hartfield, Computer audio unmuted, Video on', 'Ann Lee, Computer audio unmuted, Video off, Active speaker'), { myNames: ['Frederik Johannsen'] }))
+        .toMatchObject({ speaking: ['Ann Lee'], participants: ['Frederik Johannsen', 'Owen Hartfield', 'Ann Lee'], me: null })
     })
   })
 
@@ -152,14 +152,14 @@ describe('Zoom tiles', () => {
   it('the waiting room and the panel group rows are not people in the call', () => {
     const row = (id: string, text: string): AxNode => ({ r: 'AXRow', k: [{ r: 'AXCell', i: id, k: [{ r: 'AXStaticText', v: text }] }] })
     const windows = [{ id: 'zm.meeting.window.main', tree: { r: 'AXWindow', k: [
-      { r: 'AXTabGroup', d: 'Christian Mathiesen, Computer audio muted', k: [{ r: 'AXOutline', d: 'Participants list', k: [
+      { r: 'AXTabGroup', d: 'Frederik Johannsen, Computer audio muted', k: [{ r: 'AXOutline', d: 'Participants list', k: [
         row('ZMHCTableItemType_WAITINGLIST_Group', 'Waiting Room (1)'),
-        row('ZMHCTableItemType_WAITINGLIST', 'Eric Brownrout'),
+        row('ZMHCTableItemType_WAITINGLIST', 'Owen Hartfield'),
         row('ZMHCTableItemType_PANELIST_Group', 'In the Meeting (1)'),
-        row('ZMHCTableItemType_PANELIST', 'Christian Mathiesen (Host, me)'),
+        row('ZMHCTableItemType_PANELIST', 'Frederik Johannsen (Host, me)'),
       ] }] },
     ] } }] as WatchLine['windows']
-    expect(readCall('zoom', windows!)).toMatchObject({ speaking: [], participants: ['Christian Mathiesen'], me: 'Christian Mathiesen' })
+    expect(readCall('zoom', windows!)).toMatchObject({ speaking: [], participants: ['Frederik Johannsen'], me: 'Frederik Johannsen' })
   })
 
   it('a person who never connected their audio is a person in the call', () => {
@@ -187,7 +187,7 @@ describe('Webex accessibility roster', () => {
 })
 
 describe('hookCallNames', () => {
-  // #83 (Windows): Teams in Chrome was read with the Meet reader, and the Teams desktop app's readings were dropped
+  // Windows: Teams in Chrome was read with the Meet reader, and the Teams desktop app's readings were dropped
   const teamsTree = (): AxNode => ({ r: 'frame', k: [
     { r: 'section', t: 'Dana Smith, speaking' },
     { r: 'tree', t: 'Participants', k: [{ r: 'tree item', t: 'Dana Smith, unmuted' }, { r: 'tree item', t: 'Ann Lee, muted' }, { r: 'tree item', t: 'Alex Morgan (You)' }] },
@@ -223,7 +223,7 @@ describe('hookCallNames', () => {
     expect(s.watched).toHaveLength(2)
   })
 
-  it('a slow reader that still sends readings is never started again: it gets three times its own pace (#83)', () => {
+  it('a slow reader that still sends readings is never started again: it gets three times its own pace', () => {
     const s = setup()
     s.start()
     // a big window: the first reading takes 4 s, and the reader then reads every 8 s (it waits as long as a reading took)
@@ -237,7 +237,7 @@ describe('hookCallNames', () => {
     expect(s.logs.some((l) => /went quiet/.test(l))).toBe(false)
   })
 
-  it('a reader started again gets twice as long each time before the next start, so a first reading that takes 10 s lands (#83)', () => {
+  it('a reader started again gets twice as long each time before the next start, so a first reading that takes 10 s lands', () => {
     const s = setup()
     s.start()
     const starts: number[] = []
@@ -249,7 +249,7 @@ describe('hookCallNames', () => {
     expect(starts).toEqual([1_006_000, 1_018_000, 1_040_000])
   })
 
-  it('a recording started by hand watches every call app until its app is known, then only that one (a Teams chat window cannot hide a Meet call, #72)', () => {
+  it('a recording started by hand watches every call app until its app is known, then only that one (a Teams chat window cannot hide a Meet call)', () => {
     const s = setup({ app: null })
     s.start()
     expect(s.watched[0]).toContain('com.microsoft.teams2')
@@ -263,8 +263,8 @@ describe('hookCallNames', () => {
   })
 
   it('says what it read in main.log (info, which the log file keeps; console.log never reaches it)', () => {
-    const root = mkdtempSync(join(tmpdir(), 'yogurt-callnames-')); dirs.push(root)
-    const store = openStore(join(root, 'yogurt.db')); stores.push(store)
+    const root = mkdtempSync(join(tmpdir(), 'panda-callnames-')); dirs.push(root)
+    const store = openStore(join(root, 'panda.db')); stores.push(store)
     const m = store.createMeeting({ title: 'Sync', startedAt: 1_000_000, endedAt: null, eventId: null, app: 'FaceTime', attendees: [], state: 'recording' })
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     const starts: Array<(m: Meeting) => void> = []
@@ -350,11 +350,11 @@ describe('hookCallNames', () => {
     expect(name?.(6000, 8000)).toBe('Ann Lee')
   })
 
-  // #98: two Zoom meetings, two Zoom processes. The helper reads the processes it is given, else the frontmost one,
+  // two Zoom meetings, two Zoom processes. The helper reads the processes it is given, else the frontmost one,
   // which here is the other meeting.
   const twoMeetings: Record<number, string[]> = { 501: ['Alex Morgan', 'Dana Smith'], 502: ['Alex Morgan', 'Priya Nair', 'Omar Haddad'] }
   const helperReads = (pids: number[] | undefined) => twoMeetings[pids?.[0] ?? 502]
-  it('with two Zoom meetings open, only the one on the mic is read: no name from the other reaches this transcript or its attendees (#98)', async () => {
+  it('with two Zoom meetings open, only the one on the mic is read: no name from the other reaches this transcript or its attendees', async () => {
     const s = setup({ micPids: { Zoom: [501] } })
     s.start()
     expect(s.watchedPids).toEqual([[501]])
@@ -367,7 +367,7 @@ describe('hookCallNames', () => {
     expect(s.store.segments(s.m.id).map((x) => x.speaker)).toEqual(['Dana Smith'])
     expect(s.store.meeting(s.m.id)!.attendees.map((a) => a.name)).toEqual(['Dana Smith'])
   })
-  it('a recording whose app was not on the mic yet is read again from only the process on the mic once it is, and what was read before is dropped (#98)', () => {
+  it('a recording whose app was not on the mic yet is read again from only the process on the mic once it is, and what was read before is dropped', () => {
     const s = setup()
     s.start()
     expect(s.watchedPids).toEqual([undefined])
@@ -382,7 +382,7 @@ describe('hookCallNames', () => {
     expect(s.watchedPids).toHaveLength(2)
   })
 
-  it('a 1:1 Teams call names every line of the other side after that person, with my own name not set (#83)', async () => {
+  it('a 1:1 Teams call names every line of the other side after that person, with my own name not set', async () => {
     const s = setup({ app: 'Teams', myNames: [] })
     s.start()
     s.audio(0, 1_000_100)
@@ -400,7 +400,7 @@ describe('hookCallNames', () => {
     expect(s.store.segments(s.m.id).map((x) => x.speaker)).toEqual(['Anna Becker', 'Anna Becker'])
   })
 
-  it('a reading that shows fewer people than a moment ago (the stage changed) names nobody from who is muted (#83)', () => {
+  it('a reading that shows fewer people than a moment ago (the stage changed) names nobody from who is muted', () => {
     const s = setup({ app: 'Teams' })
     s.start()
     s.audio(0, 1_000_100)
@@ -412,7 +412,7 @@ describe('hookCallNames', () => {
     expect(s.hook.nameFor(s.m.id, 6000, 8000)).toBeNull()
   })
 
-  it('a meeting whose stage shrinks to me and one other is not taken for a call of two (#83: "0 of 13", then "0 of 2")', () => {
+  it('a meeting whose stage shrinks to me and one other is not taken for a call of two ("0 of 13", then "0 of 2")', () => {
     const s = setup()
     s.start()
     s.audio(0, 1_000_100)
@@ -426,7 +426,7 @@ describe('hookCallNames', () => {
     expect(two.hook.nameFor(two.m.id, 6000, 8000)).toBe('Dana Smith')
   })
 
-  it('after the call app is known, the first reading says what it found again, even when it is what the last one said (#83: 38 minutes with no line)', () => {
+  it('after the call app is known, the first reading says what it found again, even when it is what the last one said (38 minutes with no line)', () => {
     const s = setup({ app: null })
     s.start()
     const empty: WatchLine = { t: 1_000_000, app: 'ms-teams.exe', windows: [{ title: 'Sync | Microsoft Teams', tree: { r: 'frame', k: [{ r: 'push button', i: 'hangup-button', t: 'Leave' }] } }] }
@@ -436,7 +436,7 @@ describe('hookCallNames', () => {
     expect(s.logs.filter((l) => l === 'call names: teams talking 0 of 0')).toHaveLength(2)
   })
 
-  it('a Teams meeting of two showing my tile ("(You)" inside) and the other one names their lines, with my own name not set (#83)', async () => {
+  it('a Teams meeting of two showing my tile ("(You)" inside) and the other one names their lines, with my own name not set', async () => {
     const s = setup({ app: 'Teams', myNames: [] })
     s.start()
     s.audio(0, 1_000_100)
@@ -573,7 +573,7 @@ describe('hookCallNames', () => {
     expect(s.logs.filter((l) => l.includes('not-trusted'))).toHaveLength(1)
   })
 
-  it('a Teams that shows no call window still has its windows pictured in the log, once, without names (#138)', () => {
+  it('a Teams that shows no call window still has its windows pictured in the log, once, without names', () => {
     const s = setup({ app: 'Teams' })
     s.start()
     const windows = [{ title: 'Chat | Dana Smith | Microsoft Teams', tree: { r: 'AXWindow', k: [{ r: 'AXGroup', k: [{ r: 'AXButton', d: 'Dana Smith' }] }] } }]
@@ -584,14 +584,14 @@ describe('hookCallNames', () => {
     expect(s.logs.join('\n')).not.toContain('Dana Smith')
     expect(s.logs.filter((l) => l === 'call names: no-call-window (search unavailable)')).toHaveLength(1)
   })
-  it('says how many windows the Mac shows for Teams next to the ones it pictures, so a window accessibility leaves out shows (#138)', () => {
+  it('says how many windows the Mac shows for Teams next to the ones it pictures, so a window accessibility leaves out shows', () => {
     const s = setup({ app: 'Teams' })
     s.start()
     s.emit({ t: 1_000_000, error: 'no-call-window', app: 'com.microsoft.teams2', windows: [{ title: 'Microsoft Teams', tree: { r: 'AXWindow' } }], macWindows: 3 })
     expect(s.logs.some((l) => l.startsWith('call names: no call window in com.microsoft.teams2 (the Mac shows 3 of its windows), its windows in short:'))).toBe(true)
   })
 
-  it("pictures the window again once the call shows people, since Teams opens the mic on its join screen (#138)", () => {
+  it("pictures the window again once the call shows people, since Teams opens the mic on its join screen", () => {
     const s = setup({ app: 'Teams' })
     s.start()
     const join = { r: 'AXWindow', k: [{ r: 'AXButton', i: 'hangup-button', d: 'Leave' }, { r: 'AXHeading', t: 'Meeting join' }] }
@@ -607,7 +607,7 @@ describe('hookCallNames', () => {
     expect(s.logs.join('\n')).not.toContain('Dana Smith')
   })
 
-  it('pictures a Meet window again the first time someone is marked talking, deep enough to show the tiles: the lobby shows people too (#112)', () => {
+  it('pictures a Meet window again the first time someone is marked talking, deep enough to show the tiles: the lobby shows people too', () => {
     const s = setup({ app: 'Chrome' })
     s.start()
     const tile = (name: string, talking: boolean): AxNode => {
@@ -627,7 +627,7 @@ describe('hookCallNames', () => {
     expect(s.logs.join('\n')).not.toContain('Dana Smith')
   })
 
-  // #392: Meet in Safari read someone in the lobby, then nobody for most of the call, and the only picture was the lobby's
+  // Meet in Safari read someone in the lobby, then nobody for most of the call, and the only picture was the lobby's
   it('pictures a call window again, at length, the first time it reads nobody after it read someone', () => {
     const s = setup({ app: 'Safari' })
     s.start()
@@ -643,7 +643,7 @@ describe('hookCallNames', () => {
     expect(pictures[1].split('\n').length).toBeGreaterThan(150)
   })
 
-  it('pictures a Zoom window again the first time three or more are in the call and nobody is marked talking, so a log shows where the mark went (#230)', () => {
+  it('pictures a Zoom window again the first time three or more are in the call and nobody is marked talking, so a log shows where the mark went', () => {
     const s = setup({ app: 'Zoom' })
     s.start()
     const tile = (name: string): AxNode => ({ r: 'AXTabGroup', d: `${name}, Computer audio unmuted, Video off` })
@@ -690,12 +690,12 @@ describe('hookCallNames', () => {
     expect(summary).toContain('0 marked the other side talking')
   })
 
-  it('the app marking only the person using Yogurt does not count as marking the other side', async () => {
+  it('the app marking only the person using Panda does not count as marking the other side', async () => {
     const s = setup()
     s.start()
     s.audio(0, 1_000_100)
     s.store.addSegments([{ meetingId: s.m.id, track: 'them', startMs: 1000, endMs: 3000, text: 'hello', speaker: null }])
-    // Zoom marks Alex (the person using Yogurt, from myNames) as the active speaker and nobody else: whoAt drops
+    // Zoom marks Alex (the person using Panda, from myNames) as the active speaker and nobody else: whoAt drops
     // that mark, so counting it would say the app named a speaker when nothing it said could have named one
     for (let t = 1_000_000; t < 1_005_000; t += 500) s.emit(zoomLine(t, ['Alex Morgan', 'Dana Smith', 'Ann Lee'], 'Alex Morgan', 'Alex Morgan'))
     s.stop(); s.transcribed()
@@ -766,13 +766,13 @@ describe('hookCallNames', () => {
   })
 })
 
-// #auto-end: Christian's Zoom call (Nov 23) never stopped by itself. A call window seen and then gone is a second sign the
+// #auto-end: a Zoom call (Nov 23) never stopped by itself. A call window seen and then gone is a second sign the
 // call ended, beside the mic, which Zoom can keep after a meeting.
-describe('auto end by the call window on Windows (#83)', () => {
+describe('auto end by the call window on Windows', () => {
   it("ends a call on Windows too once its window is gone: the Windows reader says when the window is only minimised or on another desktop", () => {
     const main = readFileSync(join(__dirname, '../src/main/index.ts'), 'utf8')
     expect(main).toMatch(/process\.platform === 'darwin' \|\| process\.platform === 'win32'\) callWindowOf = /)
-    const rust = readFileSync(join(__dirname, '../native/yogurt-system/src/wincalls.rs'), 'utf8')
+    const rust = readFileSync(join(__dirname, '../native/panda-system/src/wincalls.rs'), 'utf8')
     expect(rust).toContain('Look::Hidden => return json!({ "t": t, "error": "no-call-window", "hidden": true })')
   })
 })
@@ -801,7 +801,7 @@ describe('callWindow: the call window seen, then gone', () => {
     expect(s.hook.callWindow(s.m.id)?.goneMs).toBe(8_000)
     expect(s.logs).toContain('call names: the teams call window went away')
   })
-  // #138 11-25: Teams' poor-network suggestion covered the page for 10 s; Chromium then shows only the popup, so no Leave
+  // Teams' poor-network suggestion covered the page for 10 s; Chromium then shows only the popup, so no Leave
   // button is found. The window kept its call title and Teams kept the mic: that is the call hidden, not ended.
   const popup = 'no-call-window (search unavailable (-25213); walk saw the whole window, no page in it | search unavailable (-25213); page shows only a popup; page search saw buttons, none a call control; walk saw the whole window)'
   const teamsCall = (t: number): WatchLine => ({ t, app: 'com.microsoft.teams2', windows: [{ title: 'Weekly review | Microsoft Teams', tree: { r: 'frame', k: [{ r: 'section', t: 'Dana Smith, speaking' }, { r: 'tree', t: 'Participants', k: [{ r: 'tree item', t: 'Dana Smith, unmuted' }, { r: 'tree item', t: 'Alex Morgan (You)' }] }] } }] })
@@ -942,7 +942,7 @@ describe('the last step of a call\'s names', () => {
     expect(them()).toEqual(Array(10).fill('Anna Berg'))
     expect(s.logs.at(-1)).toBe('call names: 8 of 10 lines of the other side had no name; the call had one other person, so they took theirs')
   })
-  // the count can only be trusted while the app was read: someone could have joined in a stretch it was not (Eric, 12-15)
+  // the count can only be trusted while the app was read: someone could have joined in a stretch it was not
   it('lines after the last time the app was read stay Them, since the call may not have been two by then', () => {
     const s = setup()
     // 2 s per line: lines 1 to 3 start by 4 s, the last reading of the app; lines 4 to 6 start after it

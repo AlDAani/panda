@@ -1,12 +1,13 @@
 import { closeSettings, openFromCorner, openTrash } from './cornerNavigation'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 test('the hidden sidebar peeks over a full-width page and keeps folder actions available, including at narrow widths', async () => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-peek-')),
+    ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-peek-')),
   } })
   try {
     const page = await app.firstWindow()
@@ -18,7 +19,7 @@ test('the hidden sidebar peeks over a full-width page and keeps folder actions a
     const corner = page.getByTestId('corner-menu-button')
     const footer = page.locator('.workspace-corner')
     await expect(footer).toHaveCSS('border-top-width', '0px')
-    const markInset = () => corner.locator('svg path').evaluate(mark =>
+    const markInset = () => corner.locator('.corner-brand path').evaluate(mark =>
       Math.round(mark.getBoundingClientRect().left - mark.closest('.workspace-corner')!.getBoundingClientRect().left))
     await expect.poll(markInset).toBe(21)
     const panel = page.getByRole('complementary', { name: 'Main navigation' })
@@ -27,7 +28,7 @@ test('the hidden sidebar peeks over a full-width page and keeps folder actions a
     await expect(panel).toHaveCount(0)
     await expect.poll(() => content.evaluate(el => el.getBoundingClientRect().width)).toBe(await page.evaluate(() => innerWidth))
     await expect(corner).not.toBeInViewport()
-    await expect(page.getByRole('button', { name: 'Help and settings' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Updates, visibility and more' })).toHaveCount(0)
     const toggle = page.getByTestId('sidebar-expand')
     await page.mouse.move(500, 200)
     await toggle.hover()
@@ -47,7 +48,9 @@ test('the hidden sidebar peeks over a full-width page and keeps folder actions a
     await expect(panel.getByTestId('corner-menu-button')).toBeInViewport()
     await expect.poll(() => footer.evaluate(el => innerHeight - el.getBoundingClientRect().bottom)).toBe(0)
     expect(await content.evaluate(el => el.getBoundingClientRect().x)).toBe(0)
-    await expect(panel.getByRole('button', { name: /^(Shared links|Trash|Settings)$/ })).toHaveCount(0)
+    // Trash is in the menu only; Settings stand at the foot by name
+    await expect(panel.getByRole('button', { name: 'Trash', exact: true })).toHaveCount(0)
+    await expect(panel.getByRole('button', { name: 'Settings', exact: true })).toBeInViewport()
     await expect(page.getByTestId('corner-menu')).toHaveCount(0)
     await expect(page.getByTestId('nav-chat')).toHaveAccessibleName('Ask')
     await page.getByTestId('nav-chat').click()
@@ -70,9 +73,6 @@ test('the hidden sidebar peeks over a full-width page and keeps folder actions a
     await openFromCorner(page, 'settings-open')
     await expect(page.getByTestId('settings')).toBeVisible()
     await closeSettings(page)
-    await openFromCorner(page, 'corner-shared-links')
-    await expect(page.getByTestId('shared-links-page').getByRole('heading', { level: 1 })).toHaveText('Shared links')
-    await expect(panel).toHaveCount(0)
     await openTrash(page)
     await expect(page.getByTestId('trash-page').getByRole('heading', { level: 1 })).toHaveText('Trash')
     await expect(panel).toHaveCount(0)
@@ -90,11 +90,11 @@ test('the hidden sidebar peeks over a full-width page and keeps folder actions a
     const library = page.locator('.native-home > .native-library')
     expect(await library.evaluate(el => [2, 12, 15].every(x => el.contains(document.elementFromPoint(x, 200))))).toBe(true)
     expect(await page.locator('.workspace-sidebar-body').evaluate(el => getComputedStyle(el).overflowX)).toBe('hidden')
-    await page.evaluate(() => window.yogurt.settings.setLanguage('ar'))
+    await page.evaluate(() => window.panda.settings.setLanguage('ar'))
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
     await toggle.press('ArrowDown')
     const box = (await corner.boundingBox())!
-    const mark = (await corner.locator('svg path').boundingBox())!
+    const mark = (await corner.locator('.corner-brand path').boundingBox())!
     expect(mark.x).toBeGreaterThanOrEqual(box.x)
     expect(mark.x + mark.width).toBeLessThanOrEqual(box.x + box.width)
     await corner.click()

@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { expectBesideAsk } from './toastPosition'
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,8 +9,8 @@ const main = join(import.meta.dirname, '../out/main/index.js')
 const zoom = { bundleId: 'us.zoom.xos', name: 'zoom.us' }
 
 async function launch(env: Record<string, string> = {}) {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, ...env } })
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, ...env } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
   return { app, page }
@@ -24,22 +25,11 @@ const windowOf = async (app: ElectronApplication, hash: string): Promise<Page> =
   }
   throw new Error(`no ${hash} window`)
 }
+/** the clipboard of the test copy, which is only in its memory (guard.cjs) */
 const clip = (app: ElectronApplication) => app.evaluate(async ({ clipboard }) => {
   const item = (await clipboard.read())[0]
   const get = async (type: string) => (item?.types.includes(type) ? (await item.getType(type) as Blob).text() : '')
   return { text: await get('text/plain'), html: await get('text/html') }
-})
-
-/** the person's own clipboard, put back after a test that overwrites it */
-const keepClipboard = (app: ElectronApplication) => app.evaluate(async ({ clipboard }) => {
-  const item = (await clipboard.read())[0]
-  const get = async (type: string) => (item?.types.includes(type) ? (await item.getType(type) as Blob).text() : undefined)
-  ;(globalThis as unknown as { __kept: Record<string, string | undefined> }).__kept = { 'text/plain': await get('text/plain'), 'text/html': await get('text/html') }
-})
-const putClipboardBack = (app: ElectronApplication) => app.evaluate(async ({ clipboard, ClipboardItem }) => {
-  const kept = (globalThis as unknown as { __kept?: Record<string, string | undefined> }).__kept ?? {}
-  const parts = Object.fromEntries(Object.entries(kept).filter(([, v]) => v)) as Record<string, string>
-  if (Object.keys(parts).length) await clipboard.write([new ClipboardItem(parts)]); else clipboard.clear()
 })
 
 /** a meeting recorded, heard and written up: the note is open with enhanced notes done */
@@ -56,9 +46,8 @@ async function finished(app: ElectronApplication, page: Page) {
   await expect(page.getByTestId('note-enhanced')).toBeVisible()
 }
 
-test('Share opens one menu for the link dialog, text and HTML notes, transcript, and Mac shortcut copying', async ({}, info) => {
+test('Share opens one menu for text and HTML notes, transcript, and Mac shortcut copying', async ({}, info) => {
   const { app, page } = await launch()
-  await keepClipboard(app)
   try {
     await finished(app, page)
     const trigger = page.locator('#workspace-note-actions').getByRole('button', { name: 'Share', exact: true })
@@ -71,19 +60,8 @@ test('Share opens one menu for the link dialog, text and HTML notes, transcript,
     await expect(page.getByTestId('share-group').getByRole('button')).toHaveCount(1)
     await trigger.locator('svg').click()
     const menu = page.getByRole('menu', { name: 'Share', exact: true })
-    await expect(menu.getByRole('separator')).toHaveCount(2)
-    await expect(menu.getByRole('menuitem')).toHaveText(['Create link…', /^Copy summary/, /^Copy my notes/, /^Copy transcript/, 'Download a copy…'])
-    await page.getByTestId('share-create-link').click()
-    const dialog = page.getByRole('dialog', { name: 'Create link', exact: true })
-    await expect(dialog).toBeVisible()
-    await expect(dialog.getByTestId('share-action')).toBeEnabled()
-    await expect(page.getByTestId('share-menu')).toHaveCount(0)
-    await expect.poll(() => dialog.evaluate(el => el.contains(document.activeElement))).toBe(true)
-    await page.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(0)
-    await expect(trigger).toBeFocused()
-
-    await trigger.locator('svg').click()
+    await expect(menu.getByRole('separator')).toHaveCount(1)
+    await expect(menu.getByRole('menuitem')).toHaveText([/^Copy summary/, /^Copy my notes/, /^Copy transcript/, 'Download summary and transcript…', 'Download transcript…'])
     await page.getByTestId('share-copy-summary').click()
     await expect(page.getByTestId('share-said')).toHaveText('Copied')
     await expect(page.getByTestId('share-button')).toHaveAttribute('data-state', 'copied')
@@ -109,13 +87,11 @@ test('Share opens one menu for the link dialog, text and HTML notes, transcript,
     // the keyboard: the menu opens on Enter, arrows move, Escape closes and gives focus back
     await page.getByTestId('share-button').focus()
     await page.keyboard.press('Enter')
-    await expect(page.getByTestId('share-create-link')).toBeFocused()
+    await expect(page.getByTestId('share-copy-summary')).toBeFocused()
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await page.screenshot({ path: info.outputPath(`brand-share-${colorScheme}.png`) })
     }
-    await page.keyboard.press('ArrowDown')
-    await expect(page.getByTestId('share-copy-summary')).toBeFocused()
     await expect(page.getByTestId('share-copy-notes')).toBeDisabled()
     await page.keyboard.press('ArrowDown')
     await expect(page.getByTestId('share-copy-notes')).toBeFocused()
@@ -166,12 +142,11 @@ test('Share opens one menu for the link dialog, text and HTML notes, transcript,
     await expect(page.getByTestId('share-said')).toHaveText('Copied')
     await page.getByTestId('note-transcript-toggle').click()
     await expect(inlineCopy).toHaveCount(0)
-  } finally { await putClipboardBack(app); await app.close() }
+  } finally { await app.close() }
 })
 
 test('copying part of the summary keeps its headings and bullets, one per line', async () => {
   const { app, page } = await launch()
-  await keepClipboard(app)
   try {
     await finished(app, page)
     const notes = page.getByTestId('note-enhanced').locator('[contenteditable]').first()
@@ -196,12 +171,12 @@ test('copying part of the summary keeps its headings and bullets, one per line',
     await page.evaluate(() => new Promise(requestAnimationFrame))
     await page.evaluate(() => document.execCommand('copy'))
     expect((await clip(app)).text).toBe('goes live')
-  } finally { await putClipboardBack(app); await app.close() }
+  } finally { await app.close() }
 })
 
 test('Download a copy writes the title, notes and transcript to the file the save step gives', async () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'yogurt-export-')), 'out.md')
-  const { app, page } = await launch({ YOGURT_EXPORT_PATH: file })
+  const file = join(mkdtempSync(join(tmpdir(), 'panda-export-')), 'out.md')
+  const { app, page } = await launch({ PANDA_EXPORT_PATH: file })
   try {
     await finished(app, page)
     // The auto-title is a separate job after notes finish; compare one settled snapshot.
@@ -222,8 +197,8 @@ test('Download a copy writes the title, notes and transcript to the file the sav
 })
 
 test('while the summary is being written, copy and export are disabled and the shortcut explains why', async () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'yogurt-export-')), 'out.md')
-  const { app, page } = await launch({ YOGURT_EXPORT_PATH: file, YOGURT_FAKE_LLM_MS: '500' })
+  const file = join(mkdtempSync(join(tmpdir(), 'panda-export-')), 'out.md')
+  const { app, page } = await launch({ PANDA_EXPORT_PATH: file, PANDA_FAKE_LLM_MS: '500' })
   try {
     // This app must never touch the clipboard; other apps may use the system clipboard during the test.
     await app.evaluate(({ clipboard }) => {
@@ -266,8 +241,9 @@ test('empty copy choices are disabled and a failed copy never signals success', 
       await expect(page.getByTestId(id)).toBeDisabled()
       await expect(page.getByTestId(id).locator('small')).toHaveCount(0)
     }
-    await expect(page.getByTestId('share-create-link')).toBeFocused()
-    await page.keyboard.press('ArrowDown')
+    // the menu opens on the first choice there is; the arrows reach the others, to hear why they can't be used
+    await expect(page.getByTestId('share-export')).toBeFocused()
+    await page.keyboard.press('Home')
     await expect(page.getByTestId('share-copy-summary')).toBeFocused()
     await page.keyboard.press('ArrowDown')
     await expect(page.getByTestId('share-copy-notes')).toBeFocused()
@@ -286,7 +262,7 @@ test('empty copy choices are disabled and a failed copy never signals success', 
     await share.click()
     await expect(page.getByTestId('share-copy-notes')).toBeEnabled()
     await page.getByTestId('share-copy-notes').click()
-    await expect(page.getByTestId('share-said')).toHaveText("Couldn't copy. Try again.")
+    await expect(page.getByTestId('share-said')).toHaveText("Couldn’t copy. Try again.")
     await expect(page.getByTestId('share-said')).toHaveAttribute('data-tone', 'error')
     await expect(page.getByTestId('share-said').getByTestId('share-success')).toHaveCount(0)
     await expect(share).toHaveAttribute('data-state', 'idle')

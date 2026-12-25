@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process'
+import { execFile, spawn } from '../childProcess'
 import { createInterface } from 'node:readline'
 import { helperPath } from '../calendar'
 
@@ -30,7 +30,7 @@ export function watchFn(event: (edge: FnEvent) => void, key = 'fn'): () => void 
 
 /**
  * Escape's key-downs while a dictation listens, seen but never taken: the app in front still gets the key. A Mac without
- * Accessibility for Yogurt tells none (the helper never asks for it), so the key just goes to the app.
+ * Accessibility for Panda tells none (the helper never asks for it), so the key just goes to the app.
  */
 export function watchEscape(pressed: () => void): () => void {
   return watchKeys(['escape-watch'], line => { if (line === 'escape') pressed() })

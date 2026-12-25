@@ -1,0 +1,12 @@
+{
+  "ru": "В Panda 1.1 значки видны и при звонке. Скрыть их: Настройки → Видимость.",
+  "en": "In Panda 1.1 the icons stay during calls. To hide them: Settings → Visibility.",
+  "windows": {
+    "ru": "Первая версия для Windows.",
+    "en": "First version for Windows."
+  },
+  "onGitHub": {
+    "ru": "Окно больше не исчезает, как только начался звонок: оно скрывается, когда вы в первый раз из него уходите. Названия встреч во время звонка не видны. Режим можно менять и в меню значка в строке меню, а проверить обновления — в меню Panda.\n\nПосле обновления macOS может ещё раз спросить доступ к микрофону и звуку звонков: разрешите его, иначе звонки не запишутся.\n\nЕсли вы сохраняете копии встреч в папку и вернётесь на 1.0.0, для изменённых там встреч рядом появятся файлы с «(2)» в названии. Прежние файлы останутся на месте.",
+    "en": "The window no longer disappears the moment a call begins: it hides the first time you switch away. Meeting titles are hidden during calls. You can also switch the mode from the menu bar icon, and check for updates from the Panda menu.\n\nAfter the update macOS may ask for the microphone and call sound again. Allow both, or calls are not recorded.\n\nIf you save copies of meetings to a folder and go back to 1.0.0, meetings changed there get a second file with “(2)” in its name. The first files stay."
+  }
+}

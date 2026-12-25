@@ -2,7 +2,7 @@ import { speakerName } from '../speakerName'
 
 /**
  * What a call app's window says about who is in the call and who is talking, read from its accessibility tree
- * (yogurt-mac call-watch copies it out on a Mac, yogurt-system on Linux; this reads either). Every rule fails towards
+ * (panda-mac call-watch copies it out on a Mac, panda-system on Linux; this reads either). Every rule fails towards
  * reading nothing, so a changed app means Them, never a wrong name. The signals each app gives, and how sure we are of
  * them, are in the comments.
  */
@@ -18,7 +18,7 @@ export type CallReading = { speaking: string[]; participants: string[]; me: stri
 
 // A role has two names: macOS Accessibility says AXTabGroup, AXStaticText, AXRow, AXOutline; AT-SPI (Linux) says
 // page tab, label/static/text, table row/list item, tree table/table/list. The rules below know both. Windows's helper
-// gives UI Automation's control types the AT-SPI names (yogurt-system parse.rs uia_role), so it reads as Linux does.
+// gave UI Automation's control types the AT-SPI names, so it reads as Linux does.
 const TAB_GROUP = new Set(['AXTabGroup', 'page tab'])
 const STATIC_TEXT = new Set(['AXStaticText', 'static', 'label', 'text', 'paragraph', 'heading', 'caption'])
 const ROW = new Set(['AXRow', 'table row', 'list item', 'row'])
@@ -155,10 +155,10 @@ function readZoom(windows: AxWindow[], myNames: string[] = []): CallReading {
           if (name) speaking.push(name)
         }
       }
-      // a row of the participants list: its first text is the name, "(me)" on the person using Yogurt
+      // a row of the participants list: its first text is the name, "(me)" on the person using Panda
       if (ROW.has(n.r) && up.some((a) => OUTLINE.has(a.r) && LISTS.has(low(a.d ?? a.t ?? '')))) {
         // the waiting room and the group rows ("Waiting Room (1)", "In the Meeting (2)") are no one in the call:
-        // counted, a call of two read as four for its first minute (#230)
+        // counted, a call of two read as four for its first minute
         let skip = false
         walk(n, (x) => { if (x.i && ZOOM_NOT_IN_CALL.test(x.i)) skip = true })
         if (skip) return
@@ -175,7 +175,7 @@ function readZoom(windows: AxWindow[], myNames: string[] = []): CallReading {
   // The Linux view always says "Active Speaker" on the tile it is showing, even with one person in the call, so the
   // mark is trusted only with three or more tiles (the same threshold the Mac mark has).
   if (uniq(linuxTiles.map((t) => t.name)).length >= 3) for (const t of linuxTiles) if (t.talking) speaking.push(t.name)
-  // Zoom 7.2.5 marks nobody as talking in words (#230: tiles and the panel say only name, audio, video on a live
+  // Zoom 7.2.5 marks nobody as talking in words (tiles and the panel say only name, audio, video on a live
   // call), but it keeps the tile of whoever is talking last among the window's tiles, the one it draws the green
   // border on. Trusted with three or more tiles, like the mark, and only when that tile says unmuted: muted, or no
   // audio at all, is the order left from before and nobody talking.
@@ -213,10 +213,10 @@ const NOT_A_NAME = /^\d{1,2}[:.]\d{2}(\s?[AP]M)?$|^[a-z]{3}-[a-z]{4}-[a-z]{3}$|s
 const MEET_NAME_MARK = 'notranslate'
 /** Meet's own words that stand alone like a name, English only. The People panel's section headings are written in capitals
  * ("IN THE MEETING"), so every word starts with one; any case of these is never a person. The fallback for Meet as
- * Chrome reads it today, kept until the name mark is seen in a real tree (#392); then it can go. */
+ * Chrome reads it today, kept until the name mark is seen in a real tree; then it can go. */
 const MEET_WORDS = new Set(['meet', 'reframe', 'captions', 'chat', 'people', 'activities', 'host controls', 'present', 'raise hand', 'reactions', 'recaptcha', 'upgrade',
   'in the meeting', 'contributors', 'waiting to join', 'raised hands', 'hands raised', 'viewers', 'meeting host', 'host', 'co-host', 'admit', 'deny',
-  // the words on a tile's own controls (#355: "Mute" was given lines of the transcript)
+  // the words on a tile's own controls ("Mute" was given lines of the transcript)
   'mute', 'unmute', 'muted', 'unpin', 'remove'])
 /** a control: its text is its label, never a name (Close, Mute, in whatever language) */
 const CONTROL = new Set(['AXButton', 'AXLink', 'AXMenuItem', 'AXCheckBox', 'AXRadioButton', 'AXPopUpButton', 'AXMenuButton', 'AXTab',
@@ -229,7 +229,7 @@ const MEET_PAGE = new Set(['AXWindow', 'AXWebArea', 'frame', 'document web', 'wi
 const PARTICLES = new Set(['de', 'del', 'della', 'der', 'den', 'di', 'da', 'das', 'do', 'dos', 'du', 'la', 'le', 'van', 'von', 'ter', 'ten', 'y', 'e', 'bin', 'binti', 'al', 'el', 'ibn', 'zu'])
 
 /**
- * A tile's name, or null for anything else Meet writes in a box of its own (#71): sentences from toasts and the lobby
+ * A tile's name, or null for anything else Meet writes in a box of its own: sentences from toasts and the lobby
  * ("Your camera is on.", "Reducing noise"), times and dates, a shared tab's title ("Plan - Google Docs") and control
  * labels. A name has no digits, no sentence ending, at most five words, and in a name of several words every word
  * starts with a capital letter (or is a particle like "de", or comes from a script without capitals). Getting a person
@@ -255,7 +255,7 @@ const isLive = (n: AxNode) => LIVE.has(n.r) || (!!n.s && LIVE.has(n.s))
 function readMeet(windows: AxWindow[], o: { talkingClasses?: string[] }): CallReading {
   const marks = new Set(o.talkingClasses ?? MEET_TALKING_CLASSES)
   const groups = new Map<AxNode, string[]>()
-  /** names Meet wrote with "(You)" after them: the person's own tile or People row (#112) */
+  /** names Meet wrote with "(You)" after them: the person's own tile or People row */
   const mine = new Set<string>()
   for (const w of windows) {
     if (w.title && !/\bMeet\b/.test(w.title)) continue
@@ -299,9 +299,9 @@ function readMeet(windows: AxWindow[], o: { talkingClasses?: string[] }): CallRe
 // builds), and "(You)" after the person's own name. When the roster is closed and nobody is marked, only a call of two
 // can be named (attribute.ts).
 
-// Teams' words by language: English, then German (#83). The German ones are Teams' usual wording, not yet seen in a
+// Teams' words by language: English, then German. The German ones are Teams' usual wording, not yet seen in a
 // real tree; a word that's off reads as nothing, never as a wrong name. They are extra signals only, and no language is
-// added to them (#198: Dutch Teams named nobody). Who is in the call and who is talking come from the tree's shape, the
+// added to them (Dutch Teams named nobody). Who is in the call and who is talking come from the tree's shape, the
 // same in every language: a tile's own name label (teamsTile), the People panel's element ids (rosterName), the talking
 // class (TEAMS_TALKING_CLASS), the hang-up button's id, and my own name for my own tile (ownTile).
 const TEAMS_SPEAKING = [
@@ -326,7 +326,7 @@ const TEAMS_ROW = new Set(['tree item', 'table row', 'list item', 'row', 'AXRow'
 const TEAMS_LIST = new Set(['tree', 'tree table', 'table', 'list', 'list box', 'outline', 'AXOutline', 'AXTable'])
 const TEAMS_LIST_NAME = /^(?:meeting )?(?:participants|attendees|people|in (?:this|the) meeting|teilnehm(?:er|ende)|personen|in dieser besprechung)(?![\p{L}])/iu
 
-/** new Teams gives the People panel's elements ids of its own, in every language (#198): a row is
+/** new Teams gives the People panel's elements ids of its own, in every language: a row is
  * "calling-roster-item-<id>", and the person's name is in "roster-avatar-img-<id>" inside it */
 const TEAMS_ROSTER_ROW = 'calling-roster-item-', TEAMS_ROSTER_NAME = 'roster-avatar-img-'
 /** a text that can be a person's name: letters, no digits or phone signs, not too long */
@@ -360,16 +360,16 @@ function teamsPersona(label: string): { name: string; speaking: boolean } | null
   return { name, speaking: fields.some((f) => TEAMS_SAYS.test(f)) }
 }
 
-// The call window's video tiles (new Teams on Windows, #83: a German call): each tile is a menu item whose label starts
+// The call window's video tiles (new Teams on Windows, a German call): each tile is a menu item whose label starts
 // with the person's name, then Teams' words ("Name, Video ist aus, Kontextmenü ist verfügbar"), and it holds a label
 // with just the name. That shape is the same in every language, so the name comes from it and not from words. A guest's
-// badge is an element of its own in the tile and runs on after the name with no comma (#198, Dutch: "Name
+// badge is an element of its own in the tile and runs on after the name with no comma (Dutch: "Name
 // Niet-geverifieerd, Contextmenu beschikbaar"); the name is still the label. A menu
-// that opens (settings, a person's card) is drawn in Fluent's layer host and never read. In a 1:1 call (0.3.68) the tile's
+// that opens (settings, a person's card) is drawn in Fluent's layer host and never read. In a 1:1 call the tile's
 // text is the name alone; such a tile counts only in the call window (it has the hang-up button) and outside toolbars,
 // where a menu item that is just its label is a command.
 const TEAMS_TILE = new Set(['menu item', 'AXMenuItem'])
-/** Teams' talking mark (#83, found by a reporter in an 8-person English meeting on Windows): while someone talks, the
+/** Teams' talking mark (found by a reporter in an 8-person English meeting on Windows): while someone talks, the
  * last child of their tile carries this class, and it moves with the purple speaker ring (34 of 35 readings). When they
  * stop it has other classes; a muted tile has no such child. The Mac's tree carries the page's classes too. */
 export const TEAMS_TALKING_CLASS = 'vdi-frame-occlusion'
@@ -386,14 +386,14 @@ const titleName = (title: string | undefined): string | null => {
   return name.length >= 2 && name.length <= 60 && /\p{L}/u.test(name) && !/[\d+:/@]/.test(name) && name.split(/\s+/).length <= 5 ? name : null
 }
 
-/** the mute word a meeting tile carries (#83: "Name, <meeting title>, stummgeschaltet, Kontextmenü ist verfügbar") */
+/** the mute word a meeting tile carries ("Name, <meeting title>, stummgeschaltet, Kontextmenü ist verfügbar") */
 const TEAMS_MUTED = /^(?:muted|stummgeschaltet|mic(?:rophone)? (?:is )?off|mikrofon (?:ist )?aus)$/i
 const TEAMS_UNMUTED = /^(?:unmuted|stummschaltung aufgehoben|nicht stummgeschaltet|mic(?:rophone)? (?:is )?on|mikrofon (?:ist )?(?:an|ein))$/i
-/** the last words of every tile: a tile with no label inside (English Teams on Windows, 0.3.69) is "Name, ..., <this>" */
+/** the last words of every tile: a tile with no label inside (English Teams on Windows) is "Name, ..., <this>" */
 const TEAMS_HINT = /^(?:context menu is available|has context menu|kontextmenü ist verfügbar)$/i
-/** my own tile on a Mac starts with these words: "Myself video, Name, ..., Unmuted, Has context menu" (#138) */
+/** my own tile on a Mac starts with these words: "Myself video, Name, ..., Unmuted, Has context menu" */
 const TEAMS_MYSELF = /^myself video,\s*/i
-/** status badges Teams puts before the name: "Myself video, Bad network connection indicator, Name, ..." (#138). Never a name. */
+/** status badges Teams puts before the name: "Myself video, Bad network connection indicator, Name, ...". Never a name. */
 const TEAMS_BADGE = /^(?:[^,]*\b(?:network|connection|netzwerk|verbindung)\b[^,]*|[^,]*\bindicator|(?:raised hand|hand raised|pinned|spotlighted))\s*(?:,\s*|$)/i
 /** my own tile's label adds a short word after the name: "Christa, Ich" */
 const OWN_LABEL = /^(.+?),\s*(\p{L}{1,5})$/u
@@ -412,7 +412,7 @@ const isMine = (word: string, mine: string[], loose: boolean) => {
 }
 
 // My own tile says so in words before my name ("Myself video, Name, ..."; in Dutch Teams on Windows it is an image,
-// "Video over mezelf, Name, Niet gedempt, ..., Heeft contextmenu", with no name label, #198). Those words differ by
+// "Video over mezelf, Name, Niet gedempt, ..., Heeft contextmenu", with no name label). Those words differ by
 // language, so the tile is known by my own name instead (Settings, the computer's): one of its words is that name. A
 // tile whose name comes after words nobody knows is never read as someone else: it is most likely mine, and my own tile
 // lit while I talk must not put my name on the other side's lines.
@@ -461,7 +461,7 @@ function teamsTile(n: AxNode, alone: boolean, mine: string[] = []): Tile | null 
     const fields = rest.split(/\s*,\s*/).filter(Boolean)
     return { name, speaking: fields.some((f) => TEAMS_SAYS.test(f)), me: myself || head !== raw || TEAMS_ME.test(head) || isMine(name, mine, false), muted: fields.length ? fields.some((f) => TEAMS_MUTED.test(f)) : null }
   }
-  // no label with the name inside (none, or "(You)" on my own tile, #83 18:30): the name is the first of the tile's words
+  // no label with the name inside (none, or "(You)" on my own tile): the name is the first of the tile's words
   // when they end with Teams' context-menu hint. A label that starts the words but runs on is no name.
   // Those words are known in English and German only; in any other language such a tile is read only as my own.
   const fields = label.split(/\s*,\s*/)
@@ -518,7 +518,7 @@ function readTeams(windows: AxWindow[], myNames: string[] = []): CallReading {
       const other = titled ? (!others.length || others.some((t) => low(t) === low(titled)) ? titled : null) : others.length === 1 ? others[0] : null
       if (other) { speaking.push(other); participants.push(other) }
     }
-    // A meeting marks nobody as talking, only who is muted (#83). A muted person can't be heard, so with exactly one other
+    // A meeting marks nobody as talking, only who is muted. A muted person can't be heard, so with exactly one other
     // person not muted, and at least one other muted, the sound is theirs. My own tile never counts; two or more not
     // muted, a tile that couldn't be read, or a tile that says nothing either way name nobody.
     if (call && !oneToOne && !speaking.length && !unread) {
@@ -612,7 +612,7 @@ export function summarize(windows: AxWindow[], max = 60): string {
       roles.set(n.r, (roles.get(n.r) ?? 0) + 1)
       deepest = Math.max(deepest, up.length)
       const said = texts(n).map(redact)
-      // an element carrying a talking mark or Meet's name mark shows too, words or not, so the log says where the marks sit (#112, #392)
+      // an element carrying a talking mark or Meet's name mark shows too, words or not, so the log says where the marks sit
       const mark = n.c?.some((c) => MARKS.has(c))
       // past the indent cap the depth is written out, since a Meet tile is told from the page by how deep its name is
       const indent = `${'  '.repeat(Math.min(up.length, 12))}${up.length > 12 ? `@${up.length} ` : ''}`

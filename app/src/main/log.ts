@@ -71,12 +71,12 @@ export const oldLogFile = (file: string): string => file.replace(/(\.log)?$/, '.
 
 /**
  * Append, keeping the file under cap bytes: past it, the file becomes main.old.log (replacing the one before) and a new
- * one starts. Two files are kept, so a morning's trouble is still there in the afternoon (#156: dropping the older half
+ * one starts. Two files are kept, so a morning's trouble is still there in the afternoon (dropping the older half
  * of one file lost it).
  */
 export function writeLog(file: string, line: string, cap = 4_000_000) {
   mkdirSync(dirname(file), { recursive: true })
-  // Windows refuses the rename while another program has main.old.log open: write on, and try again next line (#241)
+  // Windows refuses the rename while another program has main.old.log open: write on, and try again next line
   if (existsSync(file) && statSync(file).size + line.length > cap) try { renameSync(file, oldLogFile(file)) } catch { /* next line */ }
   appendFileSync(file, line)
 }

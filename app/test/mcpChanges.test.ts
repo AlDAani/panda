@@ -51,7 +51,7 @@ describe('folders, with changes allowed', () => {
     expect(await call(mcp, 'create_folder', { name: 42 })).toMatchObject({ isError: true, text: 'name must be text.' })
     expect(await call(mcp, 'create_folder', { name: '   ' })).toMatchObject({ isError: true, text: "name can't be blank." })
   })
-  it("accepts or dismisses Yogurt's folder suggestion", async () => {
+  it("accepts or dismisses Panda's folder suggestion", async () => {
     const { mcp, store, older, newer } = setup({ changes: true })
     const f = store.createFolder('Finance')
     expect(await call(mcp, 'accept_folder_suggestion', { id: older.id })).toMatchObject({ isError: true, text: expect.stringContaining('no folder suggestion') })
@@ -118,7 +118,7 @@ describe('notes, with changes allowed', () => {
 describe('recording, with changes allowed', () => {
   it('starts, pauses, resumes and stops a recording through the same functions as the app', async () => {
     const { mcp, calls } = setup({ changes: true })
-    for (const t of ['pause_recording', 'resume_recording', 'stop_recording']) expect(await call(mcp, t)).toMatchObject({ isError: true, text: 'Yogurt is not recording.' })
+    for (const t of ['pause_recording', 'resume_recording', 'stop_recording']) expect(await call(mcp, t)).toMatchObject({ isError: true, text: 'Panda is not recording.' })
     const m = await json(mcp, 'start_recording', { title: 'Standup' })
     expect(m).toMatchObject({ title: 'Standup', recording: true })
     expect(await call(mcp, 'start_recording')).toMatchObject({ isError: true, text: expect.stringContaining('already recording') })
@@ -169,7 +169,7 @@ describe('prepare_meeting: notes for a meeting that has not happened yet', () =>
   it('makes the note for a calendar event, which set_my_notes then fills in', async () => {
     const { mcp, store, calls } = setup({ changes: true })
     const got = await json(mcp, 'prepare_meeting', { event_id: EVENT.id, date: '2026-11-21' })
-    expect(got).toMatchObject({ id: expect.any(String), link: `yogurt://meeting/${got.id}`, title: 'Pricing sync', start: '2026-11-21T15:00:00.000Z', attendees: [{ name: 'Dana Smith', email: 'dana@acme.com' }] })
+    expect(got).toMatchObject({ id: expect.any(String), link: `panda://meeting/${got.id}`, title: 'Pricing sync', start: '2026-11-21T15:00:00.000Z', attendees: [{ name: 'Dana Smith', email: 'dana@acme.com' }] })
     expect(store.meeting(got.id)?.state).toBe('prepared')
     expect(calls.find((c) => c[0] === 'prepare')?.[1]).toBe(EVENT.id)
     await json(mcp, 'set_my_notes', { id: got.id, markdown: '## Agenda\n- New tiers' })

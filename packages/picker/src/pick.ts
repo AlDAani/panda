@@ -44,7 +44,7 @@ function evaluate(hw: Hardware, model: CatalogModel, build: CatalogBuild): Choic
     // the share of the weights on the card; the cache and overhead live there too
     const onCard = pool.gpuMemGB === undefined ? 1 : Math.min(1, Math.max(0, pool.gpuMemGB - kv(ctx) - OVERHEAD_GB) / build.sizeGB)
     if (pool.device === 'split' && onCard >= 1) continue // fits on the card: that's the gpu pool
-    // no usable card, or one too small for it (a 4 GB GTX 1650): it would run from memory, so it isn't offered (#32)
+    // no usable card, or one too small for it (a 4 GB GTX 1650): it would run from memory, so it isn't offered
     if (model.gpuOnly && (pool.device === 'cpu' || onCard < GPU_ONLY_MIN_ON_CARD)) continue
     // graphics built into the processor off a Mac (a Radeon 680M) run it from the same memory, at the processor's speed
     if (model.gpuOnly && hw.os !== 'darwin' && hw.gpu.kind === 'unified') continue

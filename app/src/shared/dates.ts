@@ -11,7 +11,7 @@ const DAY = 86_400_000
 
 /**
  * The computer's locale as a tag Intl takes, else undefined (Intl's default). macOS adds "@rg=huzzzz" for a region set
- * apart from the language (English with Hungarian formats, #270), which Intl refuses outright.
+ * apart from the language (English with Hungarian formats), which Intl refuses outright.
  */
 export function localeTag(tag: string): string | undefined {
   try { return Intl.getCanonicalLocales(tag.split('@')[0].replaceAll('_', '-'))[0] } catch { return undefined }

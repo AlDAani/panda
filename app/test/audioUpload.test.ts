@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mkdtemp, readFile, rm, writeFile, stat, utimes } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdtemp, readFile, rm, writeFile, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { createAudioUploads, uploadedAudio } from '../src/main/audioUpload'
+import { createAudioUploads } from '../src/main/audioUpload'
 import { openStore, type Store } from '../src/main/store'
 import { wavBytes } from '../src/main/asr/transcribe'
 import { AUDIO_SPEAKER, uploadDate, uploadStartedAt, uploadDateTime, uploadTime, type AudioUploadStatus } from '../src/shared/audioUpload'
@@ -49,10 +50,24 @@ it('waits for a recording and cancels a paused read without waiting for capture 
  recording=false;await uploads.start(1,file.token,'Planning',Date.now());recording=true
  const pending=uploads.read(1,file.token,0,12);const rejection=expect(pending).rejects.toThrow('Cancelled');await uploads.cancel(1,file.token);await rejection
 })
-it('rejects a changed source and can retry preparation without retaining previous samples',async()=>{
- const file=await prepare();await uploads.failed(1,file.token,'read');await uploads.start(1,file.token,'Revised title',modifiedAt)
- await uploads.write(1,file.token,new Float32Array(1600),1);await uploads.finish(1,file.token)
- expect(store.meeting(file.token)).toMatchObject({title:'Revised title',durationMs:100})
+it('rejects a changed source, marks its note and gets out of the way: the file picked again starts from nothing',async()=>{
+ const file=await prepare();await writeFile(path,wavBytes(new Float32Array(640)))
+ await expect(uploads.finish(1,file.token)).rejects.toThrow('Audio file changed');await uploads.failed(1,file.token,'read')
+ expect(last()).toEqual({phase:'error',error:'read',meetingId:file.token});expect(store.meeting(file.token)?.transcriptionState).toBe('error');expect(prepared).not.toHaveBeenCalled()
+ // the dialog is gone by now: a job left here would keep every other file out, and its sound on the disk
+ expect(uploads.tokens(1)).toEqual([]);expect(existsSync(join(root,'meetings','.uploads',file.token))).toBe(false)
+ await expect(uploads.start(1,file.token,'Revised title',modifiedAt)).rejects.toThrow('Unknown audio selection')
+ const again=await uploads.select(1,path);expect(again.token).not.toBe(file.token)
+ await uploads.start(1,again.token,'Revised title',modifiedAt);await uploads.write(1,again.token,new Float32Array(1600),1);await uploads.finish(1,again.token)
+ expect(store.meeting(again.token)).toMatchObject({title:'Revised title',durationMs:100});expect(prepared).toHaveBeenCalledExactlyOnceWith(again.token)
+ expect(store.meeting(file.token)).toMatchObject({title:'Planning',transcriptionState:'error'})
+})
+it('a failure before there is a note keeps the file for another try, and other files out',async()=>{
+ const file=await uploads.select(1,path);await uploads.failed(1,file.token,'format')
+ expect(last()).toEqual({phase:'error',error:'format'});expect(store.meetings({limit:10})).toEqual([])
+ await expect(uploads.select(1,path)).rejects.toThrow('busy')
+ await uploads.start(1,file.token,'Planning',modifiedAt);await uploads.write(1,file.token,new Float32Array(1600),1);await uploads.finish(1,file.token)
+ expect(store.meeting(file.token)).toMatchObject({title:'Planning',durationMs:100});expect(prepared).toHaveBeenCalledExactlyOnceWith(file.token)
 })
 it('marks preparation interrupted by a restart as failed rather than claiming it resumed',async()=>{
  const file=await prepare();store.interruptAudioPreparations();expect(store.meeting(file.token)?.transcriptionState).toBe('error');expect(store.meeting(file.token)?.transcriptionPending).toBeUndefined()

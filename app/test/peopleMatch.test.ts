@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { emailName, matchingEmailAttendee, mergeNamedPeople } from '../src/shared/people'
+import { emailName, mergeNamedPeople } from '../src/shared/people'
+import type { Person } from '../src/shared/types'
 
-describe('matchingEmailAttendee', () => {
+/** the invitee a name alone is folded into, if there is one */
+const matchingEmailAttendee = (name: string, people: Person[]): Person | undefined => {
+  const named = { name, email: null }, merged = mergeNamedPeople([...people, named])
+  return merged.includes(named) ? undefined : people[merged.findIndex((p, i) => p !== people[i])]
+}
+
+describe('the invitee a name belongs to', () => {
   it.each(['jamie', 'jamie.quill', 'jamie_quill', 'jamie-quill', 'jamiequill', 'jquill', 'jamieq', 'quill.jamie', 'quill'])('matches the %s local part with either email-only name representation', local => {
     const email = `${local}@example.test`
     for (const name of [email, emailName(email)]) {

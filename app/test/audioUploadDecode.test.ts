@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { open } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { inspectAudioUpload } from '../src/preload/audioUpload/inspect'
 import { expect, it, vi } from 'vitest'
 import { AudioResampler } from '../src/preload/audioUpload/resample'
@@ -20,14 +24,14 @@ function aacFile(handler='soun') {
  return Buffer.concat([ftyp,mdat,box('moov',box('mvhd',full(words(0,0,1000,47))),box('trak',box('mdia',box('mdhd',full(words(0,0,44100,2048))),box('hdlr',full(words(0),Buffer.from(handler),Buffer.alloc(12))),box('minf',stbl))))])
 }
 it('reads AAC config, chunk offsets, individual sample sizes and timestamps from M4A',async()=>{
- const audio=await m4a(reader(aacFile()));expect(audio.config).toMatchObject({codec:'mp4a.40.2',sampleRate:44100,numberOfChannels:2})
+ const {tracks:[audio],plain}=await m4a(reader(aacFile()));expect(plain).toBe(true);expect(audio.config).toMatchObject({codec:'mp4a.40.2',sampleRate:44100,numberOfChannels:2})
  expect(Array.from(new Uint8Array(audio.config.description as Uint8Array))).toEqual([0x12,0x10])
  const packets=[];for await(const p of audio.packets)packets.push(p)
  expect(packets.map(p=>Array.from(p.data))).toEqual([[1,2,3],[4,5,6,7]])
  expect(packets.map(p=>p.timestamp)).toEqual([0,23220]);expect(packets.at(-1)?.fraction).toBe(1)
 })
-it('rejects video containers, fragmented files, and malformed M4A tables',async()=>{
- await expect(m4a(reader(aacFile('vide')))).rejects.toThrow()
+it('rejects fragmented files and malformed M4A tables, and says when a movie has no sound',async()=>{
+ await expect(m4a(reader(aacFile('vide')))).rejects.toMatchObject({kind:'silent'})
  await expect(m4a(reader(Buffer.concat([aacFile(),box('moof')])))).rejects.toThrow()
  const corrupt=aacFile();const at=corrupt.indexOf('stsz')+12;corrupt.writeUInt32BE(0xffffffff,at)
  await expect(m4a(reader(corrupt))).rejects.toThrow()
@@ -142,5 +146,90 @@ it('batches decoded frames without losing samples or exceeding the main write li
  vi.stubGlobal('AudioDecoder',Decoder);vi.stubGlobal('EncodedAudioChunk',class{timestamp:number;constructor(p:{timestamp:number}){this.timestamp=p.timestamp}})
  try{const chunks:Float32Array[]=[];await decodeAudioUpload(source(bytes),async p=>{chunks.push(p.slice())},new AbortController().signal)
  expect(chunks.length).toBeLessThan(5);expect(chunks.reduce((n,p)=>n+p.length,0)).toBe(Math.floor(128*1152*16000/44100));expect(chunks.every(p=>p.length<=65536&&p.every(Number.isFinite))).toBe(true)
+ }finally{vi.unstubAllGlobals()}
+})
+
+type Made={kind?:string;on?:boolean;edits?:[duration:number,media:number,rate?:number][];wave?:boolean;coding?:string;bytes?:number[];end?:Uint8Array}
+/** A movie of several tracks, each with two frames of 1024 samples at 44.1 kHz; its times count in thousandths of a second */
+function movie(tracks:Made[],first=box('ftyp',Buffer.from('qt  '),words(0))) {
+ const data=tracks.map(t=>Buffer.from(t.bytes??[1,2,3,4,5,6,7]));let at=first.length+8
+ const traks=tracks.map((t,i)=>{
+  const offset=at;at+=data[i].length
+  const config=box('esds',full(desc(3,Buffer.concat([Buffer.from([0,1,0]),desc(4,Buffer.concat([Buffer.alloc(13),desc(5,Buffer.from([0x12,0x10]))]))]))))
+  const entry=Buffer.alloc(t.wave?44:28);entry.writeUInt16BE(t.wave?1:0,8);entry.writeUInt16BE(2,16);entry.writeUInt32BE(44100*65536,24)
+  const stbl=box('stbl',box('stsd',full(words(1),box(t.coding??'mp4a',entry,t.wave?box('wave',box('frma',Buffer.from('mp4a')),config,words(8,0)):config,t.end??Buffer.alloc(0)))),box('stsz',full(words(0,2,3,4))),box('stco',full(words(1,offset))),box('stsc',full(words(1,1,2,1))),box('stts',full(words(1,2,1024))))
+  const elst=t.edits&&box('edts',box('elst',full(words(t.edits.length),...t.edits.map(([duration,media,rate=1])=>{const b=words(duration,0,rate*65536);b.writeInt32BE(media,4);return b}))))
+  return box('trak',box('tkhd',Buffer.from([0,0,0,t.on===false?0:1]),Buffer.alloc(80)),...(elst?[elst]:[]),box('mdia',box('mdhd',full(words(0,0,44100,2048))),box('hdlr',full(words(0),Buffer.from(t.kind??'soun'),Buffer.alloc(12))),box('minf',stbl)))
+ })
+ return Buffer.concat([first,box('mdat',...data),box('moov',box('mvhd',full(words(0,0,1000,47))),...traks)])
+}
+const plainOnly=(b:Uint8Array)=>inspectAudioUpload(source(b),new AbortController().signal,true)
+const length=(b:Uint8Array)=>inspectAudioUpload(source(b),new AbortController().signal)
+const FRAMES=2048/44100*1000
+it('takes the sound out of a movie, from QuickTime files too, and leaves these to the Mac’s own decoder there',async()=>{
+ for(const file of [movie([{kind:'vide'},{}]),movie([{wave:true}]),movie([{}],box('wide')),movie([{kind:'vide'},{wave:true}],Buffer.alloc(0)),movie([{end:words(0)}])]){
+  expect(await length(file)).toBeCloseTo(FRAMES)
+  const {tracks}=await m4a(reader(file));expect(tracks).toHaveLength(1)
+  const packets=[];for await(const p of tracks[0].packets)packets.push(Array.from(p.data));expect(packets).toEqual([[1,2,3],[4,5,6,7]])
+  await expect(plainOnly(file)).rejects.toThrow()
+ }
+ expect(await plainOnly(movie([{}]))).toBeCloseTo(FRAMES);expect(await plainOnly(aacFile())).toBeCloseTo(FRAMES)
+ await expect(length(movie([{kind:'vide'}]))).rejects.toMatchObject({kind:'silent'})
+ // Apple Lossless, and sound that only one of the tracks is in: refused rather than half read
+ await expect(length(movie([{coding:'alac'}]))).rejects.toMatchObject({kind:'format'})
+ await expect(length(movie([{},{coding:'ac-3'}]))).rejects.toMatchObject({kind:'format'})
+})
+it.runIf(process.platform==='darwin')('a Mac asks panda-audio for an M4A of more than one track, and leaves an ordinary one to the window',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'panda-tracks-')),helper=join(dir,'panda-audio');writeFileSync(helper,'#!/bin/sh\necho 2000\n',{mode:0o755})
+ vi.doMock('../src/main/capture',()=>({audioHelperPath:()=>helper}));vi.doMock('electron',()=>({app:{},nativeTheme:{},screen:{},BrowserWindow:class {}}))
+ try{
+  const {soundByHelper}=await import('../src/main/upload')
+  const by=async(b:Uint8Array)=>{const path=join(dir,'a.m4a');writeFileSync(path,b);const h=await open(path);try{return await soundByHelper(path,h,b.length)}finally{await h.close()}}
+  expect(await by(movie([{},{}]))).toBe(2000);expect(await by(movie([{}]))).toBeUndefined()
+ }finally{rmSync(dir,{recursive:true,force:true});vi.doUnmock('../src/main/capture');vi.doUnmock('electron')}
+})
+it('takes every sound track that is on, and all of them when none is',async()=>{
+ const count=async(...tracks:Made[])=>(await m4a(reader(movie(tracks)))).tracks.length
+ expect(await count({},{on:false,coding:'apac'})).toBe(1);expect(await count({},{kind:'vide'},{})).toBe(2);expect(await count({on:false},{on:false})).toBe(2)
+ await expect(plainOnly(movie([{},{}]))).rejects.toThrow()
+})
+it('goes by a simple edit list: a wait before the sound, a cut at its start; one that cuts up the track is left aside',async()=>{
+ const edited=async(...edits:NonNullable<Made['edits']>)=>{const file=movie([{edits}]),r=await m4a(reader(file)),{trimSeconds,endSeconds,delaySeconds}=r.tracks[0];return{ms:Math.round(r.durationMs*10)/10,trim:trimSeconds,end:endSeconds,wait:delaySeconds,plain:r.plain}}
+ expect(await edited([20,441])).toEqual({ms:20,trim:.01,end:.03,wait:0,plain:true})
+ expect(await edited([500,-1],[20,441])).toEqual({ms:520,trim:.01,end:.03,wait:.5,plain:false})
+ const whole={ms:Math.round(FRAMES*10)/10,trim:0,end:undefined,wait:0,plain:false}
+ for(const edits of [[[10,0],[10,882]],[[20,0,2]],[[500,-1]],[[10,-1],[10,-1],[20,0]]] as NonNullable<Made['edits']>[])expect(await edited(...edits)).toEqual(whole)
+ // no length: to the end
+ expect(await edited([0,0])).toEqual(whole)
+})
+it('reads between the pictures in small steps, not the whole movie',async()=>{
+ const sizes:number[]=[],file=movie([{kind:'vide'},{}]),long=file.length+40*1024**2
+ const src:AudioSource={size:long,read:async(at,n)=>{sizes.push(n);const b=new Uint8Array(n);b.set(file.subarray(Math.min(at,file.length),Math.min(at+n,file.length)));if(at<=file.length&&at+n>=file.length+8)b.set(Buffer.concat([words(40*1024**2),Buffer.from('free')]),file.length-at);return b}}
+ const {tracks}=await m4a(new AudioReader(src,new AbortController().signal));sizes.length=0
+ for await(const _ of tracks[0].packets);expect(sizes).toEqual([128*1024])
+})
+/** A decoder whose every frame of a track is one steady value: the first byte of its packets */
+function pretendDecoder() {
+ class Decoder {
+  static async isConfigSupported(){return{supported:true}}
+  state='configured';constructor(private callbacks:{output:(frame:unknown)=>void}){}
+  configure(){};close(){this.state='closed'};async flush(){}
+  decode(packet:{timestamp:number;data:Uint8Array}){const v=packet.data[0]/100;this.callbacks.output({timestamp:packet.timestamp,sampleRate:44100,numberOfChannels:1,numberOfFrames:1024,copyTo:(plane:Float32Array)=>plane.fill(v),close(){}})}
+ }
+ vi.stubGlobal('AudioDecoder',Decoder);vi.stubGlobal('EncodedAudioChunk',class{timestamp:number;data:Uint8Array;constructor(p:{timestamp:number;data:Uint8Array}){this.timestamp=p.timestamp;this.data=p.data}})
+}
+it('mixes the tracks of a screen recording, each from its own moment, and keeps what is left of the longer one',async()=>{
+ pretendDecoder()
+ try{
+  const heard=async(b:Uint8Array)=>{const all:number[]=[],fractions:number[]=[];await decodeAudioUpload(source(b),async(p,f)=>{all.push(...p);fractions.push(f)},new AbortController().signal);expect(fractions.every((f,i)=>f>=0&&f<=1&&f>=(fractions[i-1]??0))).toBe(true);return all}
+  const steady=(n:number)=>[n,0,0,n,0,0,0],one=Math.floor(2048*16000/44100)
+  const near=(all:number[],at:number,v:number)=>expect(all[at]).toBeCloseTo(v,2)
+  const mixed=await heard(movie([{kind:'vide'},{bytes:steady(20)},{bytes:steady(30),edits:[[1000,-1],[0,0]]}]))
+  expect(mixed).toHaveLength(16000+one);near(mixed,300,.2);near(mixed,5000,0);near(mixed,16300,.3)
+  const both=await heard(movie([{bytes:steady(20)},{bytes:steady(30)}]));expect(both).toHaveLength(one);near(both,300,.5)
+  // louder than a file can say: cut off, never wrapped round
+  const loud=await heard(movie([{bytes:steady(80)},{bytes:steady(70)}]));near(loud,300,1);expect(Math.max(...loud)).toBeLessThanOrEqual(1)
+  // a single track waits too
+  const late=await heard(movie([{bytes:steady(20),edits:[[1000,-1],[0,0]]}]));expect(late).toHaveLength(16000+one);near(late,8000,0);near(late,16300,.2)
  }finally{vi.unstubAllGlobals()}
 })

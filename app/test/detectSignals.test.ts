@@ -99,7 +99,7 @@ it('checks a shared daemon owner using the native running-apps command', async (
   expect((await x.s.read(0)).runningApps).toEqual(['com.apple.FaceTime'])
   expect(x.calls).toContainEqual(['running-apps', 'com.apple.FaceTime', 'com.apple.mobilephone'])
 })
-it('asks whether the Phone app or FaceTime runs for FaceTime\'s audio service (#380)', async () => {
+it('asks whether the Phone app or FaceTime runs for FaceTime\'s audio service', async () => {
   const x = setup({ mic: [{ bundleId: 'com.apple.avconferenced', name: 'avconferenced' }], running: ['com.apple.mobilephone'] })
   expect((await x.s.read(0)).runningApps).toEqual(['com.apple.mobilephone'])
   expect(x.calls).toContainEqual(['running-apps', 'com.apple.FaceTime', 'com.apple.mobilephone'])
@@ -108,15 +108,15 @@ it('does not turn a failed owner lookup into a false call end', async () => {
   const x = createSignals({ helper: async args => args[0] === 'mic-apps' ? [{ bundleId: 'com.apple.avconferenced' }] : null, events: async () => [] })
   await expect(x.read(0)).rejects.toThrow('Could not read running call apps')
 })
-it('keeps the pid of the process on the mic, so names are read from that process only (#98)', async () => {
+it('keeps the pid of the process on the mic, so names are read from that process only', async () => {
   const x = createSignals({ helper: async (args) => args[0] === 'mic-apps' ? [{ bundleId: 'us.zoom.xos', name: 'zoom.us', pid: 501 }] : [], events: async () => [] })
   expect((await x.read(0)).micApps).toEqual([{ bundleId: 'us.zoom.xos', name: 'zoom.us', pid: 501 }])
 })
 
-// Dia's mic is held by a helper whose bundle ID matches no app; Arc ships the same one (#131). Core Audio showed it as
+// Dia's mic is held by a helper whose bundle ID matches no app; Arc ships the same one. Core Audio showed it as
 // /Applications/Dia.app/Contents/Frameworks/ArcCore.framework/Helpers/Browser Helper (Aperitif).app, parent
-// /Applications/Dia.app/Contents/MacOS/Dia. yogurt-mac reports the app the process sits inside as `app`.
-describe('a helper inside another app (#131)', () => {
+// /Applications/Dia.app/Contents/MacOS/Dia. panda-mac reports the app the process sits inside as `app`.
+describe('a helper inside another app', () => {
   const aperitif = (app: string) => ({ bundleId: 'company.thebrowser.browser.helper', name: 'Browser Helper (Aperitif)', pid: 71, app })
   it('a Meet call in Dia counts as Dia', async () => {
     const x = setup({ mic: [aperitif('company.thebrowser.dia')] })

@@ -13,7 +13,7 @@ const MODELS = new Set(['gemma-4-e4b', 'gemma-4-e4b-compact', 'gpt-oss-20b', 'ge
 export const agentEnabled = (enabled: boolean, modelId?: string): boolean => enabled && MODELS.has(modelId ?? '')
 export const AGENT_ROUNDS = 4
 export const AGENT_MS = 60000
-/** the budget when the notes model runs on the processor alone: reading one question took ~100 s there (#272) */
+/** the budget when the notes model runs on the processor alone: reading one question took ~100 s there */
 export const AGENT_CPU_MS = 5 * AGENT_MS
 export const RESULT_TOKENS = 1500
 export type AgentReadTrace = Partial<ReadSelection> & { name: string; args: unknown; status: 'executed' | 'rejected' | 'failed' | 'unavailable' | 'skipped'; origin?: 'follow-up' | 'scope'; result?: unknown; error?: string }
@@ -49,7 +49,7 @@ export async function runAgent(o: { tools: AskTools; model: AgentModel; question
   usage?: { offered: Set<string>; called: Set<string> }
   replay?: boolean
   priorAction?: AgentStep
-  /** how long it may take; longer when the notes model runs without the graphics card (#272) */
+  /** how long it may take; longer when the notes model runs without the graphics card */
   budgetMs?: number }) {
   const write = o.replay || o.priorAction ? undefined : o.write
   const declarations = write ? { ...askTools, ...actionTools } : askTools
@@ -243,7 +243,7 @@ export async function runAgent(o: { tools: AskTools; model: AgentModel; question
     }
     // The card or a folder clarification is the entire answer, including for model calls.
     const finishMove = () => {
-      const answer = moveAnswer ?? t("Yogurt couldn't make that change.")
+      const answer = moveAnswer ?? t("Panda couldn't make that change.")
       if (answer) o.onToken?.(answer)
       return { answer, sources, steps, rounds, seconds: (clock() - start) / 1000, read, written, timedOut: false }
     }

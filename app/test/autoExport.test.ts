@@ -1,11 +1,11 @@
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openStore, type Store } from '../src/main/store'
 import { audioName, createAutoExporter, Debounce, exportMarkdown, exportStem, idInFile, keepFrontMatter, pickName, recordingLine } from '../src/main/autoExport'
 import type { Meeting, Segment } from '../src/shared/types'
-import { importMeetings } from '../../integrations/obsidian/src/sync'
 
 const at = new Date(2026, 2, 7, 9, 5).getTime()
 
@@ -58,65 +58,64 @@ describe('pickName', () => {
 
 describe('idInFile', () => {
   it('reads the meeting id from the front matter', () => {
-    expect(idInFile('---\nyogurt-id: abc-123\n---\n\n# Hi')).toBe('abc-123')
-    expect(idInFile('---\r\nyogurt-id: abc\r\n---')).toBe('abc')
+    expect(idInFile('---\npanda-id: abc-123\n---\n\n# Hi')).toBe('abc-123')
+    expect(idInFile('---\r\npanda-id: abc\r\n---')).toBe('abc')
+  })
+  it('reads it from a file of 1.0.0 too, whose property has another name', () => {
+    for (const line of ['yogurt-id: abc-123', '"yogurt-id": "abc-123"', "'yogurt-id' : 'abc-123' # mine"]) expect(idInFile(`---\nproject: Atlas\n${line}\n---\n\n# Hi`)).toBe('abc-123')
+    for (const line of ['yogurt-id-2: abc', 'my-yogurt-id: abc', '"yogurt-id: abc']) expect(idInFile(`---\n${line}\n---\n\n# Hi`)).toBeNull()
   })
   it('is null for any other file', () => {
-    expect(idInFile('# Notes\nyogurt-id: abc')).toBeNull()
+    expect(idInFile('# Notes\npanda-id: abc')).toBeNull()
     expect(idInFile('')).toBeNull()
   })
   it('finds it wherever the person put it, such as after a property they added', () => {
-    expect(idInFile('---\nproject: Atlas\nyogurt-id: abc-123\ntags: [work]\n---\n\n# Hi')).toBe('abc-123')
-    expect(idInFile('---\nproject: Atlas\n---\n\nyogurt-id: abc')).toBeNull()
+    expect(idInFile('---\nproject: Atlas\npanda-id: abc-123\ntags: [work]\n---\n\n# Hi')).toBe('abc-123')
+    expect(idInFile('---\nproject: Atlas\n---\n\npanda-id: abc')).toBeNull()
   })
 })
 
 describe('keepFrontMatter', () => {
-  const generated = '---\nyogurt-id: m1\n---\n\n# Roadmap\n'
-  it('keeps the properties the person added, and only one yogurt-id', () => {
-    const kept = keepFrontMatter('---\nproject: Atlas\nyogurt-id: m1\nstatus: draft\n---\n\n# Old\n', generated)
-    expect(kept).toBe('---\nproject: Atlas\nyogurt-id: m1\nstatus: draft\n---\n\n# Roadmap\n')
+  const generated = '---\npanda-id: m1\n---\n\n# Roadmap\n'
+  it('keeps the properties the person added, and only one panda-id', () => {
+    const kept = keepFrontMatter('---\nproject: Atlas\npanda-id: m1\nstatus: draft\n---\n\n# Old\n', generated)
+    expect(kept).toBe('---\nproject: Atlas\npanda-id: m1\nstatus: draft\n---\n\n# Roadmap\n')
   })
-  it('the folders in the file are Yogurt’s too: the generated ones take their place', () => {
-    const kept = keepFrontMatter('---\nyogurt-id: m1\nfolders:\n  - "Old"\n  - "Older"\nstatus: draft\n---\n\n# Old\n', '---\nyogurt-id: m1\nfolders:\n  - "New"\n---\n\n# Roadmap\n')
-    expect(kept).toBe('---\nyogurt-id: m1\nfolders:\n  - "New"\nstatus: draft\n---\n\n# Roadmap\n')
-    expect(keepFrontMatter('---\nfolders: [Old]\nyogurt-id: m1\ntags:\n  - work\n---\n\n# Old\n', generated)).toBe('---\nyogurt-id: m1\ntags:\n  - work\n---\n\n# Roadmap\n')
+  it('gives the id of a file from 1.0.0 its new name where it stands, once', () => {
+    expect(keepFrontMatter('---\nproject: Atlas\nyogurt-id: m1\nstatus: draft\n---\n\n# Old\n', generated)).toBe('---\nproject: Atlas\npanda-id: m1\nstatus: draft\n---\n\n# Roadmap\n')
+    expect(keepFrontMatter('---\n"yogurt-id": "m1"\nstatus: draft\npanda-id: m1\n---\n\n# Old\n', generated)).toBe('---\npanda-id: m1\nstatus: draft\n---\n\n# Roadmap\n')
+  })
+  it('the folders in the file are Panda’s too: the generated ones take their place', () => {
+    const kept = keepFrontMatter('---\npanda-id: m1\nfolders:\n  - "Old"\n  - "Older"\nstatus: draft\n---\n\n# Old\n', '---\npanda-id: m1\nfolders:\n  - "New"\n---\n\n# Roadmap\n')
+    expect(kept).toBe('---\npanda-id: m1\nfolders:\n  - "New"\nstatus: draft\n---\n\n# Roadmap\n')
+    expect(keepFrontMatter('---\nfolders: [Old]\npanda-id: m1\ntags:\n  - work\n---\n\n# Old\n', generated)).toBe('---\npanda-id: m1\ntags:\n  - work\n---\n\n# Roadmap\n')
   })
   it('replaces legacy times and people, removes absent optional keys, and keeps custom properties in place', () => {
-    const old = '---\nyogurt-id: m1\nstart: 2026-03-07T09:05\n"date": old\nend: old\nproject: Atlas\nevent-title: Old\nattendees:\n  - name: Ada\n    email: null\n# my comment\nattendee-emails: [old@example.com]\nstatus: draft\nconstructor: personal\n---\n\n# Old\n'
-    const fresh = '---\nyogurt-id: m1\ndate: 2026-03-07T09:05\nattendees: []\nattendee-emails: []\nfolders: []\n---\n\n# Roadmap\n'
-    expect(keepFrontMatter(old, fresh)).toBe('---\nyogurt-id: m1\ndate: 2026-03-07T09:05\nproject: Atlas\nattendees: []\n# my comment\nattendee-emails: []\nstatus: draft\nconstructor: personal\nfolders: []\n---\n\n# Roadmap\n')
+    const old = '---\npanda-id: m1\nstart: 2026-03-07T09:05\n"date": old\nend: old\nproject: Atlas\nevent-title: Old\nattendees:\n  - name: Ada\n    email: null\n# my comment\nattendee-emails: [old@example.com]\nstatus: draft\nconstructor: personal\n---\n\n# Old\n'
+    const fresh = '---\npanda-id: m1\ndate: 2026-03-07T09:05\nattendees: []\nattendee-emails: []\nfolders: []\n---\n\n# Roadmap\n'
+    expect(keepFrontMatter(old, fresh)).toBe('---\npanda-id: m1\ndate: 2026-03-07T09:05\nproject: Atlas\nattendees: []\n# my comment\nattendee-emails: []\nstatus: draft\nconstructor: personal\nfolders: []\n---\n\n# Roadmap\n')
   })
   it('takes the generated body and id while preserving an existing custom front matter block', () => {
     expect(keepFrontMatter('# Notes\n', generated)).toBe(generated)
-    expect(keepFrontMatter('---\nproject: Atlas\n---\n\n# Old\n', generated)).toBe('---\nproject: Atlas\nyogurt-id: m1\n---\n\n# Roadmap\n')
+    expect(keepFrontMatter('---\nproject: Atlas\n---\n\n# Old\n', generated)).toBe('---\nproject: Atlas\npanda-id: m1\n---\n\n# Roadmap\n')
   })
 })
 
 const meeting = (over: Partial<Meeting> = {}): Meeting => ({ id: 'm1', title: 'Roadmap', startedAt: at, endedAt: at + 60_000, eventId: null, app: 'Zoom',
   attendees: [{ name: 'Ada', email: null }, { name: 'Lin', email: null }], state: 'done', language: null, titleSource: 'manual', ...over } as Meeting)
 /** the fixture meeting's front matter up to its folders: started 9:05, ended a minute later, two people with no email */
-const front = '---\nyogurt-id: m1\ndate: 2026-03-07T09:05\nend: 2026-03-07T09:06\nattendees:\n  - Ada\n  - Lin\nattendee-emails: []\n'
+const front = '---\npanda-id: m1\ndate: 2026-03-07T09:05\nend: 2026-03-07T09:06\nattendees:\n  - Ada\n  - Lin\nattendee-emails: []\n'
 const seg = (startMs: number, track: 'me' | 'them', text: string, speaker: string | null = null): Segment => ({ id: startMs, meetingId: 'm1', track, startMs, endMs: startMs + 1000, text, speaker })
 
 describe('exportMarkdown', () => {
   const segments = [seg(0, 'me', 'Hello there.'), seg(65_000, 'them', 'Hi!', 'Ada')]
-  it.each([false, true])('writes the same front matter as the Obsidian import, linked event %s', async linked => {
+  it.each([false, true])('quotes in the front matter only what YAML would read as something else, linked event %s', async linked => {
     const m = meeting({ eventId: linked ? 'event-1' : null, eventTitle: linked ? 'Clients: "Q3"' : null, endedAt: linked ? at + 60_000 : null,
       attendees: [{ name: ' Smith, Jane ', email: ' jane@example.com ' }, { name: 'No', email: null }, { name: '', email: 'only@example.com' }, { name: '2026-03-07', email: null }] })
-    const folders = ['Client work', '#important'], files: string[] = [], calls: string[] = []
-    const summary = { id: m.id, title: m.title, start: new Date(m.startedAt).toISOString(), end: m.endedAt == null ? null : new Date(m.endedAt).toISOString(), attendees: m.attendees, folders: folders.map(name => ({ name })) }
-    await importMeetings({ call: async name => {
-      calls.push(name)
-      if (name === 'list_meetings') return JSON.stringify([summary])
-      if (name === 'get_meeting') return JSON.stringify({ ...summary, calendar_event: linked ? { title: m.eventTitle } : null })
-      return '# Roadmap\n\nNotes\n'
-    } }, { notes: () => [], read: async () => '', write: async (_path, text) => { files.push(text) }, create: async (_path, text) => { files.push(text) } }, { folder: '', includeTranscript: false })
-    const exported = exportMarkdown(m, { mine: 'Notes', enhanced: null, edited: false }, [], false, {}, folders)
-    const head = (text: string) => text.split('\n---\n')[0]
-    expect(files).toHaveLength(1)
-    expect(head(files[0])).toBe(head(exported))
-    expect(calls).toContain('get_meeting')
+    const text = exportMarkdown(m, { mine: 'Notes', enhanced: null, edited: false }, [], false, {}, ['Client work', '#important'])
+    expect(text.split('\n---\n')[0]).toBe(['---', 'panda-id: m1', 'date: 2026-03-07T09:05', ...(linked ? ['end: 2026-03-07T09:06', 'event-title: "Clients: \\"Q3\\""'] : []),
+      'attendees:', '  - Smith, Jane', '  - "No"', '  - "2026-03-07"', 'attendee-emails:', '  - jane@example.com', '  - only@example.com',
+      'folders:', '  - Client work', '  - "#important"'].join('\n'))
   })
   it('has the id up front, then title, date, people, summary, own notes and the transcript with names and times', () => {
     const out = exportMarkdown(meeting(), { mine: 'call the bank', enhanced: '## Summary\n- ship it', edited: false }, segments, false)
@@ -147,7 +146,7 @@ describe('exportMarkdown', () => {
   })
   it('has the linked event’s title, and no end while it has none', () => {
     const out = exportMarkdown(meeting({ eventId: 'event-1', eventTitle: 'Q3 "planning"', endedAt: null, attendees: [] }), { mine: 'x', enhanced: null, edited: false }, [], false)
-    expect(out.startsWith('---\nyogurt-id: m1\ndate: 2026-03-07T09:05\nevent-title: Q3 "planning"\nattendees: []\nattendee-emails: []\nfolders: []\n---\n')).toBe(true)
+    expect(out.startsWith('---\npanda-id: m1\ndate: 2026-03-07T09:05\nevent-title: Q3 "planning"\nattendees: []\nattendee-emails: []\nfolders: []\n---\n')).toBe(true)
     expect(exportMarkdown(meeting({ eventTitle: 'Stale title' }), { mine: 'x', enhanced: null, edited: false }, [], false)).not.toContain('event-title')
   })
   it('adds the credit when the setting is on, like Export Markdown', () => {
@@ -224,7 +223,7 @@ describe('createAutoExporter', () => {
 
   beforeEach(() => {
     store = openStore(':memory:')
-    root = mkdtempSync(join(tmpdir(), 'yogurt-auto-export-'))
+    root = mkdtempSync(join(tmpdir(), 'panda-auto-export-'))
     folder = join(root, 'Notes'); mkdirSync(folder)
     on = true; busy = new Set(); now = 0; statuses.length = 0; recordings = undefined
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -259,7 +258,7 @@ describe('createAutoExporter', () => {
     const m = add('Standup')
     await settle(x)
     const file = join(folder, files()[0])
-    writeFileSync(file, readFileSync(file, 'utf8').replace(`yogurt-id: ${m.id}`, `project: Atlas\nyogurt-id: ${m.id}\nstatus: draft`))
+    writeFileSync(file, readFileSync(file, 'utf8').replace(`panda-id: ${m.id}`, `project: Atlas\npanda-id: ${m.id}\nstatus: draft`))
     await settle(x)
     expect(readFileSync(file, 'utf8')).toContain('project: Atlas')
     store.setNotes(m.id, { mine: 'later' }); await settle(x)
@@ -267,7 +266,205 @@ describe('createAutoExporter', () => {
     expect(after).toContain('project: Atlas')
     expect(after).toContain('status: draft')
     expect(after).toContain('later')
-    expect(after.match(/^yogurt-id:/gm)).toHaveLength(1)
+    expect(after.match(/^panda-id:/gm)).toHaveLength(1)
+  })
+
+  it('goes on with a folder that 1.0.0 wrote: the same files, no second copies, the person’s own properties kept', async () => {
+    let x = make(); x.start()
+    const changed = add('Standup'), renamed = add('Plans'), left = add('Budget')
+    await settle(x)
+    const read = (name: string) => readFileSync(join(folder, `2026-03-07 0905 ${name}.md`), 'utf8')
+    for (const name of files()) writeFileSync(join(folder, name), readFileSync(join(folder, name), 'utf8').replace('panda-id: ', 'project: Atlas\nyogurt-id: '))
+    const untouched = read('Budget')
+    x = make()
+    store.setNotes(changed.id, { mine: 'later' }); store.updateMeeting(renamed.id, { title: 'Roadmap' }); await settle(x)
+    const names = ['2026-03-07 0905 Budget.md', '2026-03-07 0905 Roadmap.md', '2026-03-07 0905 Standup.md']
+    expect(files()).toEqual(names)
+    expect(read('Standup')).toContain('later')
+    for (const [name, id] of [['Standup', changed.id], ['Roadmap', renamed.id]]) {
+      expect(read(name).startsWith(`---\nproject: Atlas\npanda-id: ${id}\ndate: `)).toBe(true)
+      expect(read(name)).not.toContain('yogurt')
+    }
+    // a file gets the new name of its id only when its meeting changes
+    expect(read('Budget')).toBe(untouched)
+    // and without the list of what was written, each file is still known by its id
+    rmSync(join(root, 'auto-export.json'), { force: true })
+    x = make(); await x.saveEarlier()
+    expect(files()).toEqual(names)
+    expect(idInFile(read('Budget'))).toBe(left.id)
+  })
+
+  /** what 1.0.0 does with a meeting changed there: our file is not one of its own, so it goes on in its own second one */
+  const older = (id: string, name: string, text: string) => {
+    const list = join(root, 'auto-export.json'), index = JSON.parse(readFileSync(list, 'utf8')), mine = join(folder, `2026-03-07 0905 ${name}.md`)
+    expect(idInFile(readFileSync(mine, 'utf8').replace(/^yogurt-id: .*\n/m, ''))).toBe(id)
+    const second = `2026-03-07 0905 ${name} (2).md`
+    if (existsSync(join(folder, second))) expect(readFileSync(join(folder, second), 'utf8')).toMatch(/^yogurt-id: /m)
+    writeFileSync(join(folder, second), `---\nyogurt-id: ${id}\ndate: 2026-03-07T09:05\n---\n\n${text}\n`)
+    index.files[id] = { ...index.files[id], name: second, hash: 'its own' }
+    writeFileSync(list, JSON.stringify(index))
+  }
+
+  it('back from 1.0.0 it goes on with the first file and what the person added to it, however often', async () => {
+    let x = make(); x.start()
+    const m = add('Standup'), first = join(folder, '2026-03-07 0905 Standup.md'), both = ['2026-03-07 0905 Standup (2).md', '2026-03-07 0905 Standup.md']
+    await settle(x)
+    writeFileSync(first, readFileSync(first, 'utf8').replace('panda-id: ', 'tags: [work]\npanda-id: '))
+    for (const round of ['one', 'two', 'three']) {
+      older(m.id, 'Standup', `older ${round}`)
+      x = make(); store.setNotes(m.id, { mine: `newer ${round}` }); await settle(x)
+      expect(files()).toEqual(both)
+      expect(readFileSync(first, 'utf8')).toContain(`newer ${round}`)
+      expect(readFileSync(first, 'utf8')).toContain('tags: [work]')
+      // left as it is: 1.0.0 knows it for its own, and begins no third one
+      expect(readFileSync(join(folder, both[0]), 'utf8')).toContain(`older ${round}`)
+    }
+    // a new title takes the first file along
+    older(m.id, 'Standup', 'older'); x = make()
+    store.updateMeeting(m.id, { title: 'Daily' }); await settle(x)
+    expect(files()).toEqual(['2026-03-07 0905 Daily.md', both[0]])
+    expect(readFileSync(join(folder, files()[0]), 'utf8')).toContain('tags: [work]')
+  })
+
+  it('back from 1.0.0 with the first file gone, deleted or moved by the person, it goes on with the second', async () => {
+    let x = make(); x.start()
+    const m = add('Standup'); await settle(x)
+    older(m.id, 'Standup', 'older'); rmSync(join(folder, '2026-03-07 0905 Standup.md'))
+    x = make(); store.setNotes(m.id, { mine: 'newer' }); await settle(x)
+    expect(files()).toEqual(['2026-03-07 0905 Standup (2).md'])
+    expect(readFileSync(join(folder, files()[0]), 'utf8')).toContain('newer')
+    expect(statuses).toEqual([])
+  })
+
+  /** as after a restart, once its quiet time is over */
+  const restart = async () => { const x = make(); await x.tick(); now += 2000; await x.tick(); return x }
+  const inFile = (name: string) => readFileSync(join(folder, `2026-03-07 0905 ${name}.md`), 'utf8')
+  const list = () => join(root, 'auto-export.json')
+
+  it('a change read before Panda quit is written after the next start: in its quiet time, or while notes were being written', async () => {
+    const x = make(); x.start()
+    const m = add('Standup'), other = add('Budget'); await settle(x)
+    store.setNotes(m.id, { mine: 'last words before quitting' }); await x.tick()
+    expect(inFile('Standup')).not.toContain('last words')
+    const y = await restart()
+    expect(inFile('Standup')).toContain('last words before quitting')
+    busy.add(m.id); store.setNotes(m.id, { mine: 'and more' }); await settle(y)
+    // the list of what is left is saved with every other file that is written
+    store.setNotes(other.id, { mine: 'something else' }); await settle(y)
+    expect(JSON.parse(readFileSync(list(), 'utf8')).pending).toEqual([m.id])
+    busy.clear(); await restart()
+    expect(inFile('Standup')).toContain('and more')
+    // done, it is off the list, and so is one that went into the Trash meanwhile
+    expect(JSON.parse(readFileSync(list(), 'utf8')).pending).toEqual([])
+    busy.add(other.id); store.setNotes(other.id, { mine: 'x' }); const z = make(); await settle(z)
+    store.trashMeeting(other.id); await settle(z)
+    expect(JSON.parse(readFileSync(list(), 'utf8')).pending).toEqual([])
+  })
+
+  it('a change made while the folder was away is written after a restart that finds it back', async () => {
+    const x = make(); x.start(); renameSync(folder, `${folder} away`)
+    add('Trip'); await settle(x)
+    expect(x.status().failed).toBe(true)
+    renameSync(`${folder} away`, folder)
+    const y = await restart()
+    expect(files()).toEqual(['2026-03-07 0905 Trip.md'])
+    expect(y.status().failed).toBe(false)
+  })
+
+  it('turned off and on again, it owes nothing from before', async () => {
+    const x = make(); x.start(); add('Before'); await x.tick()
+    on = false; const y = make(); on = true; y.start(); await settle(y)
+    expect(files()).toEqual([])
+    await restart(); expect(files()).toEqual([])
+    // in the same run as well
+    add('Between'); await y.tick(); y.start(); await restart()
+    expect(files()).toEqual([])
+  })
+
+  it('earlier meetings are owed from the moment they are asked for: a quit halfway leaves none behind', async () => {
+    for (let i = 0; i < 6; i++) add(`Old ${i}`, { startedAt: at + i * 60_000 })
+    const x = make(); x.start()
+    // ended at the third one: what is on disk then is all that is left of this run
+    const real = store.meeting.bind(store); let onDisk = '', n = 0
+    const spy = vi.spyOn(store, 'meeting').mockImplementation((id) => { if (++n < 3) return real(id); onDisk ||= readFileSync(list(), 'utf8'); throw new Error('ended') })
+    await x.saveEarlier(); spy.mockRestore(); writeFileSync(list(), onDisk)
+    expect(files()).toHaveLength(2)
+    const y = await restart()
+    expect(files()).toHaveLength(6); expect(y.status().failed).toBe(false)
+    expect(JSON.parse(readFileSync(list(), 'utf8')).pending).toEqual([])
+  })
+
+  it('earlier meetings the folder would not take are written after a restart that finds it back', async () => {
+    add('One'); add('Two', { startedAt: at + 60_000 })
+    const x = make(); x.start(); renameSync(folder, `${folder} away`)
+    expect(await x.saveEarlier()).toEqual({ saved: 0, failed: true })
+    renameSync(`${folder} away`, folder)
+    // the offer is not made again, so this is on disk and not only in this run
+    expect(JSON.parse(readFileSync(list(), 'utf8')).pending).toHaveLength(2)
+    await restart()
+    expect(files()).toEqual(['2026-03-07 0905 One.md', '2026-03-07 0906 Two.md'])
+  })
+
+  it('1.0.0 kept no list of what it still had to write: what changed in its last minute is looked at, and nothing older', async () => {
+    const x = make(); x.start()
+    const last = add('Standup'), old = add('Budget'), done = add('Plans'); await settle(x)
+    store.setNotes(last.id, { mine: 'last words in 1.0.0' }); await x.tick()
+    store.db.prepare('UPDATE companion_changes SET at = at - 3600000 WHERE entity_id = ?').run(old.id)
+    // its files have the old name of the id, and it knows them by a hash of that
+    const { pending: _none, ...index } = JSON.parse(readFileSync(list(), 'utf8'))
+    for (const m of [last, old, done]) {
+      const { name } = index.files[m.id], text = readFileSync(join(folder, name), 'utf8').replace('panda-id:', 'yogurt-id:')
+      writeFileSync(join(folder, name), text); index.files[m.id].hash = createHash('sha256').update(text).digest('hex')
+    }
+    writeFileSync(list(), JSON.stringify(index))
+    const untouched = [inFile('Budget'), inFile('Plans')]
+    const spy = vi.spyOn(store, 'meeting')
+    await restart()
+    expect(inFile('Standup')).toContain('last words in 1.0.0')
+    expect(spy.mock.calls.map(c => c[0]).sort()).toEqual([last.id, done.id].sort())
+    // one that was written in time is left alone, until it is asked for
+    expect([inFile('Budget'), inFile('Plans')]).toEqual(untouched)
+    await make().saveEarlier()
+    for (const name of ['Budget', 'Plans', 'Standup']) expect(inFile(name)).toMatch(/^---\npanda-id: /)
+  })
+
+  /** the index as 1.0.0 leaves it: no list of what it owes */
+  const byOlder = (change: (index: any) => void = () => {}) => {
+    const { pending: _none, ...index } = JSON.parse(readFileSync(list(), 'utf8'))
+    change(index); writeFileSync(list(), JSON.stringify(index))
+  }
+
+  it('a folder renamed in the last minute of 1.0.0 has its new name in the files after the next start', async () => {
+    const f = store.createFolder('Team'), m = add('Standup'), x = make(); store.addToFolder(f.id, m.id); x.start()
+    store.setNotes(m.id, { mine: 'one' }); await settle(x)
+    expect(inFile('Standup')).toMatch(/^folders:\n  - Team$/m)
+    // the meeting itself is long done
+    store.db.exec('UPDATE companion_changes SET at = at - 3600000')
+    store.renameFolder(f.id, 'Crew'); await x.tick(); byOlder()
+    await restart()
+    expect(inFile('Standup')).toMatch(/^folders:\n  - Crew$/m)
+  })
+
+  it('back from 1.0.0, which wrote its own second file in time, the first one is brought up to date as well', async () => {
+    const x = make(); x.start(); const m = add('Standup'); await settle(x)
+    store.setNotes(m.id, { mine: 'written in 1.0.0' }); await x.tick()
+    // the second file has what the first would have now, and the index its hash
+    const now = exportMarkdown(store.meeting(m.id)!, store.notes(m.id), [], false).replace('panda-id:', 'yogurt-id:'), second = '2026-03-07 0905 Standup (2).md'
+    writeFileSync(join(folder, second), now)
+    byOlder((index) => { index.files[m.id] = { ...index.files[m.id], name: second, hash: createHash('sha256').update(now).digest('hex') } })
+    expect(inFile('Standup')).not.toContain('written in 1.0.0')
+    await restart()
+    expect(inFile('Standup')).toContain('written in 1.0.0'); expect(readFileSync(join(folder, second), 'utf8')).toBe(now)
+  })
+
+  it('a second file stays the one of its meeting where the first is another meeting’s', async () => {
+    let x = make(); x.start()
+    const one = add('Sync'), two = add('Sync')
+    await settle(x)
+    x = make(); store.setNotes(two.id, { mine: 'of the second' }); await settle(x)
+    expect(files()).toHaveLength(2)
+    expect(idInFile(readFileSync(join(folder, '2026-03-07 0905 Sync.md'), 'utf8'))).toBe(one.id)
+    expect(readFileSync(join(folder, '2026-03-07 0905 Sync (2).md'), 'utf8')).toContain('of the second')
   })
 
   it('keeps the people in the file up as they change, each key once, beside the person’s own properties', async () => {
@@ -275,12 +472,12 @@ describe('createAutoExporter', () => {
     const m = add('Standup', { attendees: [{ name: 'Ada', email: null }] })
     await settle(x)
     const file = join(folder, files()[0])
-    writeFileSync(file, readFileSync(file, 'utf8').replace(`yogurt-id: ${m.id}`, `project: Atlas\nyogurt-id: ${m.id}`))
+    writeFileSync(file, readFileSync(file, 'utf8').replace(`panda-id: ${m.id}`, `project: Atlas\npanda-id: ${m.id}`))
     store.updateMeeting(m.id, { attendees: [{ name: 'Ada', email: 'ada@acme.com' }, { name: 'Lin', email: null }] }); await settle(x)
     const head = readFileSync(file, 'utf8').split('\n---\n')[0]
     expect(head).toContain('attendees:\n  - Ada\n  - Lin\nattendee-emails:\n  - ada@acme.com')
     expect(head).toContain('project: Atlas')
-    for (const key of ['yogurt-id', 'date', 'end', 'attendees', 'attendee-emails']) expect(head.match(new RegExp(`^${key}:`, 'gm'))).toHaveLength(1)
+    for (const key of ['panda-id', 'date', 'end', 'attendees', 'attendee-emails']) expect(head.match(new RegExp(`^${key}:`, 'gm'))).toHaveLength(1)
     expect(head.match(/^  - Ada$/gm)).toHaveLength(1)
   })
 
@@ -289,7 +486,7 @@ describe('createAutoExporter', () => {
     const m = add('Standup')
     await settle(x)
     const file = join(folder, files()[0]), custom = `description: "${'Café 😀 '.repeat(800)}"`
-    writeFileSync(file, readFileSync(file, 'utf8').replace(`yogurt-id: ${m.id}`, `${custom}\n"yogurt-id": "${m.id}"`))
+    writeFileSync(file, readFileSync(file, 'utf8').replace(`panda-id: ${m.id}`, `${custom}\n"panda-id": "${m.id}"`))
     store.setNotes(m.id, { mine: 'later' }); await settle(x)
     expect(files()).toEqual(['2026-03-07 0905 Standup.md'])
     const after = readFileSync(file, 'utf8')
@@ -303,7 +500,7 @@ describe('createAutoExporter', () => {
     const m = add('Standup')
     await settle(x)
     const file = join(folder, files()[0])
-    writeFileSync(file, `---\nproject: Atlas\nyogurt-id: ${m.id}\n\n# Half written\n`)
+    writeFileSync(file, `---\nproject: Atlas\npanda-id: ${m.id}\n\n# Half written\n`)
     store.setNotes(m.id, { mine: 'later' }); await settle(x)
     expect(readFileSync(file, 'utf8')).toContain('Half written')
     expect(files().some((name) => name.includes('(2)'))).toBe(true)
@@ -476,7 +673,7 @@ describe('createAutoExporter', () => {
     })
 
     it('an index from before names were kept looks once at the files it wrote, rewrites only one whose folder was renamed, then stays quiet', async () => {
-      const file = join(root, 'yogurt.db')
+      const file = join(root, 'panda.db')
       store = openStore(file)
       const a = store.createFolder('Acme'), b = store.createFolder('Board')
       // in a folder since before this was turned on, and never written
@@ -557,7 +754,21 @@ describe('createAutoExporter', () => {
       expect(note('2026-03-07 0905 Daily.md')).toContain('(2026-03-07%200905%20Daily%20-%20me.m4a)')
     })
 
-    it('keeps the copy and its link after the recording is deleted in Yogurt, or the option is turned off', async () => {
+    // .ogg is what Windows records
+    it.each(['m4a', 'ogg'])('back from 1.0.0, the first note keeps its own recording, and gets the longer one: %s', async (ext) => {
+      let x = make(); x.start()
+      const m = add('Sync'); record(m.id, 'me', 'my voice', ext); await settle(x)
+      record(m.id, 'me', 'my voice, and more', ext); older(m.id, 'Sync', 'older')
+      writeFileSync(join(folder, `2026-03-07 0905 Sync (2) - me.${ext}`), 'my voice, and more')
+      const list = join(root, 'auto-export.json'), index = JSON.parse(readFileSync(list, 'utf8'))
+      index.files[m.id].audio = { me: `2026-03-07 0905 Sync (2) - me.${ext}` }; writeFileSync(list, JSON.stringify(index))
+      x = make(); store.setNotes(m.id, { mine: 'later' }); await settle(x)
+      expect(files()).toEqual([`2026-03-07 0905 Sync (2) - me.${ext}`, '2026-03-07 0905 Sync (2).md', `2026-03-07 0905 Sync - me.${ext}`, '2026-03-07 0905 Sync.md'])
+      expect(note(`2026-03-07 0905 Sync - me.${ext}`)).toBe('my voice, and more')
+      expect(note('2026-03-07 0905 Sync.md')).toContain(`Recording: [You](2026-03-07%200905%20Sync%20-%20me.${ext})`)
+    })
+
+    it('keeps the copy and its link after the recording is deleted in Panda, or the option is turned off', async () => {
       const x = make(); x.start()
       const m = add('Sync'); record(m.id, 'me', 'my voice'); await settle(x)
       rmSync(join(recordings!, m.id), { recursive: true })

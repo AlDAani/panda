@@ -79,7 +79,6 @@ vi.mock('../src/main/meeting', () => ({
 const send = (channel: string, ...args: unknown[]) => state.handlers.get(channel)!({ sender: win.webContents }, ...args)
 let win: any
 const open = vi.fn()
-const stop = vi.fn()
 const onScreenChanged = vi.fn()
 let indicator: RecordingIndicator
 let notch: DisplayNotch | null
@@ -89,13 +88,13 @@ beforeEach(async () => {
   vi.useFakeTimers()
   state.cursor = { x: 500, y: 400 }
   state.displays = [display(1, 0, 0, 1200, 800), display(2, -1000, -200, 1000, 900)]
-  vi.stubEnv('YOGURT_BACKGROUND', '0')
+  vi.stubEnv('PANDA_BACKGROUND', '0')
   vi.resetModules(); state.handlers.clear(); state.windows.length = 0
   state.notifications.length = 0; state.fake = false; state.stopPending = false; state.supported = true
-  state.finished.mockReset().mockResolvedValue(); open.mockReset(); stop.mockReset(); onScreenChanged.mockReset()
+  state.finished.mockReset().mockResolvedValue(); open.mockReset(); onScreenChanged.mockReset()
   const { createWidget } = await import('../src/main/widget')
   indicator = 'pill'; notch = null; foreground = false
-  widget = createWidget({ open, stop, foreground: () => foreground, platform: 'darwin', recordingIndicator: () => indicator, notch: () => notch, onScreenChanged })
+  widget = createWidget({ open, foreground: () => foreground, platform: 'darwin', recordingIndicator: () => indicator, notch: () => notch, onScreenChanged })
   state.start!({ id: 'meeting', title: 'Review', startedAt: 0 })
   win = state.windows[0]
 })
@@ -112,20 +111,20 @@ describe('floating recorder placement', () => {
   })
   it('uses a tool window on Windows without taking focus', async () => {
     const { createWidget } = await import('../src/main/widget')
-    createWidget({ open, stop: vi.fn(), foreground: () => false, windowOs: 'win32', platform: 'win32' })
+    createWidget({ open, foreground: () => false, windowOs: 'win32', platform: 'win32' })
     state.start!({ id: 'meeting2', title: 'Review', startedAt: 0 })
     expect(state.windows.at(-1).options).toMatchObject({ type: 'toolbar', focusable: false, skipTaskbar: true })
   })
-  it('on Linux, never takes keyboard focus: a notification window, not a tool window (#193)', async () => {
+  it('on Linux, never takes keyboard focus: a notification window, not a tool window', async () => {
     const { createWidget } = await import('../src/main/widget')
-    createWidget({ open, stop: vi.fn(), foreground: () => false, windowOs: 'linux', platform: 'linux' })
+    createWidget({ open, foreground: () => false, windowOs: 'linux', platform: 'linux' })
     state.start!({ id: 'meeting2', title: 'Review', startedAt: 0 })
     expect(state.windows.at(-1).options).toMatchObject({ type: 'notification', focusable: false, skipTaskbar: true })
   })
   it('on Linux, hides a stopped pill and destroys it only once the next recording has its own', async () => {
     // X11: Electron crashes on a window destroyed while the X server still answers about its size (a quick stop)
     const { createWidget } = await import('../src/main/widget')
-    const linux = createWidget({ open, stop: vi.fn(), foreground: () => false, platform: 'linux' })
+    const linux = createWidget({ open, foreground: () => false, platform: 'linux' })
     state.start!({ id: 'first', title: 'Review', startedAt: 0 })
     const first = state.windows.at(-1)
     state.stop!({ id: 'first' })
@@ -154,9 +153,7 @@ describe('floating recorder placement', () => {
     state.start!({ id: 'next', title: 'Next meeting', startedAt: 1 })
     const next = state.windows.at(-1)
     send('widget:open')
-    send('widget:stop')
     expect(open).not.toHaveBeenCalled()
-    expect(stop).not.toHaveBeenCalled()
     win.webContents.emit('did-stop-loading')
     expect(win.dead).toBe(true)
     expect(next.dead).toBe(false)
@@ -336,6 +333,7 @@ describe('floating recorder placement', () => {
     const chosen = widget.snapshot().bounds
     state.recording!({ t: 'warn', code: 'no-mic' })
     expect(widget.snapshot().view?.note?.code).toBe('no-mic')
+    state.recording!({ t: 'warn', code: 'mic-back' }); expect(widget.snapshot().view?.note).toBeNull()
     expect(state.windows).toHaveLength(1)
     state.recording!({ t: 'paused', meetingId: 'meeting', paused: true, at: 100 })
     expect(widget.snapshot().visible).toBe(false)
@@ -371,16 +369,10 @@ describe('finished meeting notifications', () => {
     await Promise.resolve()
     expect(state.notifications).toHaveLength(1)
   })
-  it('skips the success banner when the person ended it from the pill, but keeps the in-app notice', async () => {
-    send('widget:stop')
-    finish(); await Promise.resolve()
-    expect(widget.snapshot().notice).toMatchObject({ title: 'Meeting captured', body: 'Review' })
-    expect(state.notifications).toHaveLength(0)
-  })
-  it('skips the success banner when Yogurt was in front, but still warns', async () => {
+  it('skips the success banner when Panda was in front, but still warns', async () => {
     vi.resetModules()
     const { createWidget } = await import('../src/main/widget')
-    widget = createWidget({ open, stop: vi.fn(), foreground: () => true, platform: 'darwin' })
+    widget = createWidget({ open, foreground: () => true, platform: 'darwin' })
     state.start!({ id: 'meeting', title: 'Review', startedAt: 0 })
     finish(); await Promise.resolve()
     expect(widget.snapshot().notice).toMatchObject({ title: 'Meeting captured' })
@@ -393,8 +385,8 @@ describe('finished meeting notifications', () => {
   it('uses the existing save warning and does not notify again when Retry succeeds', async () => {
     state.stopPending = true
     finish(); await Promise.resolve()
-    expect(widget.snapshot().notice?.title).toBe('Recording stopped. Open Yogurt to finish saving.')
-    expect(widget.snapshot().view?.note?.text).toBe('Recording stopped. Open Yogurt to finish saving.')
+    expect(widget.snapshot().notice?.title).toBe('Recording stopped. Open Panda to finish saving.')
+    expect(widget.snapshot().view?.note?.text).toBe('Recording stopped. Open Panda to finish saving.')
     state.stopPending = false; state.change!(stopped)
     await Promise.resolve()
     expect(state.notifications).toHaveLength(1)
@@ -417,9 +409,9 @@ describe('finished meeting notifications', () => {
   })
   it.each(['fake', 'background', 'unsupported'] as const)('does not deliver a native notification in %s mode', async (mode) => {
     if (mode === 'background') {
-      vi.stubEnv('YOGURT_BACKGROUND', '1'); vi.resetModules()
+      vi.stubEnv('PANDA_BACKGROUND', '1'); vi.resetModules()
       const { createWidget } = await import('../src/main/widget')
-      widget = createWidget({ open, stop: vi.fn(), foreground: () => false, platform: 'darwin' })
+      widget = createWidget({ open, foreground: () => false, platform: 'darwin' })
       state.start!({ id: 'meeting', title: 'Review', startedAt: 0 })
     } else if (mode === 'fake') state.fake = true
     else state.supported = false
@@ -430,7 +422,7 @@ describe('finished meeting notifications', () => {
   it('does not notify for startup/recovery changes without a recording started in this run', async () => {
     vi.resetModules()
     const { createWidget } = await import('../src/main/widget')
-    widget = createWidget({ open, stop: vi.fn(), foreground: () => false, platform: 'darwin' })
+    widget = createWidget({ open, foreground: () => false, platform: 'darwin' })
     finish(); await Promise.resolve()
     expect(widget.snapshot().notice).toBeNull()
     expect(state.notifications).toHaveLength(0)
@@ -438,10 +430,10 @@ describe('finished meeting notifications', () => {
 })
 
 describe('hidden, the recorder does no work (the audit: its 4/s clock and meter kept running behind the main window)', () => {
-  it('is throttled like any hidden window while Yogurt is in front, and runs freely while it floats', async () => {
+  it('is throttled like any hidden window while Panda is in front, and runs freely while it floats', async () => {
     let front = true
     const { createWidget } = await import('../src/main/widget')
-    const w = createWidget({ open, stop: vi.fn(), foreground: () => front, platform: 'darwin' })
+    const w = createWidget({ open, foreground: () => front, platform: 'darwin' })
     state.start!({ id: 'meeting3', title: 'Review', startedAt: 0 })
     const win3 = state.windows.at(-1)
     send('widget:size', 79, 42)
@@ -462,7 +454,7 @@ it('hides an expanded pill immediately and keeps the note recording and warning 
   indicator = 'off'; widget.visibilityChanged()
   expect(hide).toHaveBeenCalled()
   state.recording!({ t: 'warn', code: 'falling-behind' })
-  expect(widget.snapshot()).toMatchObject({ visible: false, view: { kind: 'recording', note: { text: 'Yogurt is falling behind. Some lines may be missing.' } } })
+  expect(widget.snapshot()).toMatchObject({ visible: false, view: { kind: 'recording', note: { text: 'Panda is falling behind. Some lines may be missing.' } } })
   expect(win.webContents.send).toHaveBeenCalledWith('widget:reset')
   expect(show).not.toHaveBeenCalled()
   expect(state.notifications).toHaveLength(0)
@@ -472,7 +464,7 @@ it('hides an expanded pill immediately and keeps the note recording and warning 
 })
 
 describe('on screen, for the menu bar’s timer (Y593: one live timer)', () => {
-  it('a pill counts once painted, and not while paused, behind Yogurt, set to Off, or stopped; each change is reported once', () => {
+  it('a pill counts once painted, and not while paused, behind Panda, set to Off, or stopped; each change is reported once', () => {
     expect(widget.onScreen()).toBe(false) // shown, but its window waits for the first paint
     send('widget:surface', { x: 0, y: 0, width: 79, height: 42, radius: 10 })
     expect(widget.onScreen()).toBe(true)
@@ -592,7 +584,7 @@ describe('the MacBook notch during a background recording', () => {
     expect(widget.snapshot().view?.meetingId).toBe('sample')
   })
 
-  it('shows the same panel when switching from Yogurt’s Space to another app’s Space', () => {
+  it('shows the same panel when switching from Panda’s Space to another app’s Space', () => {
     expect(win.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
     const frame = win.getBounds()
     foreground = true; widget.visibilityChanged()

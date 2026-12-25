@@ -1,4 +1,4 @@
-import { asrFor, type Installed } from '../src/main/setup'
+import { asrFor } from '../src/main/setup'
 import { existsSync } from 'node:fs'
 import { activeMeeting, getMeeting, initMeetings, onMeetingStart, onMeetingStop, onMeetingStopSaved, startMeeting, stopMeeting } from '../src/main/meeting'
 import { createSavedTranscriptions } from '../src/main/savedTranscription'
@@ -439,7 +439,7 @@ describe('whisper-server between meetings', () => {
   })
 })
 
-// #156: on a processor too slow for the model, live transcription gave up mid-meeting, and the audio it missed was never read
+// on a processor too slow for the model, live transcription gave up mid-meeting, and the audio it missed was never read
 describe('when whisper cannot keep up', () => {
   /** a whisper-server stand-in that answers every request with one line */
   async function inference() {
@@ -559,7 +559,7 @@ describe('when whisper cannot keep up', () => {
     restore()
   })
 
-  // #217: Parakeet on a modest processor read at 1.15 to 1.74 x the audio, and live transcription paused for the rest of
+  // Parakeet on a modest processor read at 1.15 to 1.74 x the audio, and live transcription paused for the rest of
   // the meeting, while whisper sat on an RTX 5070 that keeps up easily
   it('Parakeet too slow on the processor, whisper on the graphics card: whisper reads on live, nothing pauses', async () => {
     const restore = quietly()
@@ -781,7 +781,7 @@ it('refreshes saved live echoes with their IDs before recording ends', async () 
   await r.stop(m)
 })
 
-describe('a meeting recorded before the speech model was in (#30)', () => {
+describe('a meeting recorded before the speech model was in', () => {
   async function* track(...phrases: number[]): AsyncGenerator<Float32Array> {
     // a phrase (1 s of tone, 1 s of quiet) at each given second
     let at = 0
@@ -868,7 +868,7 @@ describe('a meeting recorded before the speech model was in (#30)', () => {
     expect(await transcribeRecorded(m.id, { them: track(1) })).toBe(false)
     expect(store.meeting(m.id)?.transcriptionPending).toBe(true)
   })
-  it('whisper failing partway through a live meeting queues the rest of its saved recording for later (#127)', async () => {
+  it('whisper failing partway through a live meeting queues the rest of its saved recording for later', async () => {
     let calls = 0
     const queued: string[] = []
     const r = rig('transcription-first', { transcriber: async (c) => { if (calls++) throw new Error('whisper-server exited (SIGKILL)'); return says(c) }, queued: (id) => queued.push(id) })
@@ -975,9 +975,9 @@ describe('live silence for call detection', () => {
 })
 
 describe('the Transcript tab from Stop to the summary', () => {
-  // Opening Transcript after Stop, before the summary, used to offer "Continue transcription" for words Yogurt was
+  // Opening Transcript after Stop, before the summary, used to offer "Continue transcription" for words Panda was
   // still finishing on its own
-  it.each([true, false])('never offers to transcribe while Yogurt finishes the live transcript (lines before Stop: %s)', async heard => {
+  it.each([true, false])('never offers to transcribe while Panda finishes the live transcript (lines before Stop: %s)', async heard => {
     initMeetings(store, () => ({ transcriptionTiming: 'live' }))
     const proc = fakeProc()
     let release!: () => void

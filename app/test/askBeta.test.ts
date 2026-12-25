@@ -79,7 +79,7 @@ it('Ask uses tool calls for everyone: no Beta switch for it, and settings saved 
   // AI picked for notes (Settings → Models): tools need this computer's model
   expect(source).toContain('agentEnabled: () => !isFake() && model.local() && agentEnabled(')
   expect(source).not.toContain("'askAgent'")
-  expect(source).not.toContain('YOGURT_ASK_AGENT')
+  expect(source).not.toContain('PANDA_ASK_AGENT')
 })
 
 it.each([[false, false], [false, true], [true, true]])('saves follow-ups immediately and answers them in order with completed history (improved %s, scoped %s)', async (enabled, scoped) => {

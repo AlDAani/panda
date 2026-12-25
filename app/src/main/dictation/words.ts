@@ -1,7 +1,7 @@
 /**
  * The person's own words (Settings → Language: names, products, acronyms) spelled as they typed them in a dictation.
  * Parakeet takes no prompt, so they are put right afterwards: any case, a word heard as two ("post hog", "open-ai"),
- * and for longer words one letter off ("post hoc", "Frigate"), as long as it starts with the same letter.
+ * and for longer words one letter off ("post hoc", "Falcone"), as long as it starts with the same letter.
  */
 const escape = (c: string) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')

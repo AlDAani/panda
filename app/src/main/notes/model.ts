@@ -59,7 +59,7 @@ export function createNotesModel(o: { engine: Engine; modelPath: () => string | 
   }
   /**
    * Windows and Linux: the graphics card gave up (stuck or crashed while starting); the engine now runs without it, once
-   * more. Out of memory on it, once for each step down to the processor (half the layers each time, #165).
+   * more. Out of memory on it, once for each step down to the processor (half the layers each time).
    */
   const again = <T>(run: () => Promise<T>, ok = () => true, full = 0): Promise<T> => run().catch((e) => {
     if (!(e instanceof GraphicsGaveUpError) || !ok()) throw e

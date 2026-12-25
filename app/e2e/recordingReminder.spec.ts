@@ -1,6 +1,7 @@
 import { closeSettings, openFromCorner } from './cornerNavigation'
 import { expectBesideAsk } from './toastPosition'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +9,7 @@ import { join } from 'node:path'
 for (const theme of ['light', 'dark'] as const) test(`standard recording reminder toast in ${theme}, once per recording`, async ({}, info) => {
   test.setTimeout(180_000)
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-reminder-')),
+    ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-reminder-')),
   } })
   try {
     const page = await app.firstWindow()
@@ -23,7 +24,7 @@ for (const theme of ['light', 'dark'] as const) test(`standard recording reminde
     await page.locator('#workspace-actions').getByRole('button', { name: 'Record', exact: true }).click()
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
     const toast = page.getByTestId('recording-reminder')
-    await expect(toast).toHaveText("Let everyone know you're recording.")
+    await expect(toast).toHaveText("Let everyone know you’re recording.")
     await expect(toast).toHaveClass(/app-toast/)
     await expect(page.locator('p.recording-reminder')).toHaveCount(0)
     await expect(page.getByTestId('transcript-consent')).toHaveCount(0)

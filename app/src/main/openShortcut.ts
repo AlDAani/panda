@@ -2,8 +2,9 @@ import { BrowserWindow, globalShortcut, ipcMain } from 'electron'
 import { DEFAULT_SHORTCUT, dictationAvailable, sameShortcut, systemShortcut, type RecordingShortcutSettings } from '../shared/dictation'
 import { loadSettings, updateSettings } from './settings'
 import { registerShortcut } from './systemShortcut'
+import { tellShortcutTaken } from './discreet'
 
-/** Open Yogurt from any app: brings the main window forward, the way opening Yogurt again does. No keys until the person picks some. */
+/** Open Panda from any app: brings the main window forward, the way opening Panda again does. No keys until the person picks some. */
 export function hookOpenShortcut(d: { settingsFile: string; open(): void }) {
   const available = dictationAvailable(process.platform)
   let registered: string | undefined, picker: BrowserWindow | undefined, taken = false
@@ -19,7 +20,8 @@ export function hookOpenShortcut(d: { settingsFile: string; open(): void }) {
   const apply = () => {
     const keys = shortcut()
     if (registered && (picker || registered !== keys || conflict(keys))) { globalShortcut.unregister(registered); registered = undefined }
-    taken = conflict(keys)
+    // off a Mac a saved shortcut may be one that is refused there: it is said, not left dead without a word
+    taken = conflict(keys) || (available && process.platform !== 'darwin' && !!keys && systemShortcut(keys, false))
     if (available && keys && !picker && !registered && !taken && !systemShortcut(keys, process.platform === 'darwin')) {
       try { taken = !registerShortcut(keys, () => { if (registered === keys) d.open() }) } catch { taken = true }
       if (!taken) registered = keys
@@ -46,5 +48,6 @@ export function hookOpenShortcut(d: { settingsFile: string; open(): void }) {
     return settings()
   })
   apply()
+  if (taken) tellShortcutTaken(shortcut(), true)
   return { stop() { leavePicker(); if (registered) globalShortcut.unregister(registered); registered = undefined } }
 }

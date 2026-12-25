@@ -1,30 +1,18 @@
-import { projectRepository, projectWebsite } from '../../../shared/project'
-import type { UpdateStatus } from '../../../shared/types'
+import { t } from '../../../shared/i18n'
+import { say } from '../../../shared/say'
+import type { PandaUpdate } from '../../../shared/updateRules'
 
 /** Top to bottom. The corner button sits below the last item. */
-export const cornerRows = ['news', 'github', 'discord', 'ios', 'shortcuts', 'feedback', 'divider', 'shared-links', 'trash', 'settings'] as const
-export const cornerLinks = {
-  news: projectWebsite + '/updates',
-  github: projectRepository,
-  discord: projectWebsite + '/discord',
-  /** the public TestFlight link to Yogurt for iPhone and Apple Watch */
-  ios: 'https://testflight.apple.com/join/hRhjUzfx',
-  feedback: projectRepository + '/issues/new',
-}
+export const cornerRows = ['updates', 'visibility', 'shortcuts', 'divider', 'trash', 'settings'] as const
 
-export function restartState(status: UpdateStatus | undefined, recording: boolean) {
-  if (status?.state !== 'ready') return 'hidden'
-  return recording ? 'after-recording' : 'ready'
-}
-
-// Only published, stable versions identify a changelog release. Ignore build metadata.
-function release(version?: string) { return version?.match(/^(\d+\.\d+\.\d+)(?:\+[\w.-]+)?$/)?.[1] }
-
-export function newerRelease(candidate?: string, opened?: string | null) {
-  const a = release(candidate), b = release(opened ?? undefined)
-  return !!a && (!b || a.localeCompare(b, 'en', { numeric: true }) > 0)
-}
-
-export function knownRelease(status?: UpdateStatus) {
-  return newerRelease(status?.next, status?.version) ? release(status?.next) : release(status?.version)
+/** The first row: what is up with updates. It leads to the dialog in every state and does nothing by itself. notice: what the dot on the panda says. */
+export function updateRow(s?: PandaUpdate): { label: string; notice?: string } {
+  if (s?.able && s.next) {
+    if (s.state === 'available') return { label: say(`Update to Panda ${s.next}…`, `Обновить до Panda ${s.next}…`), notice: say('Update available', 'Есть обновление') }
+    if (s.state === 'downloading') return { label: say(`Downloading Panda ${s.next}…`, `Загрузка Panda ${s.next}…`) }
+    // the restart was tried and did nothing: the dialog says why, and what else there is
+    if (s.state === 'ready' && s.blocked === 'place') return { label: say('Update didn’t install…', 'Обновление не установилось…'), notice: say('The update didn’t install', 'Обновление не установилось') }
+    if (s.state === 'ready') return { label: say('Restart to update…', 'Перезапустить и обновить…'), notice: t('Update ready') }
+  }
+  return { label: say('Check for updates…', 'Проверить обновления…') }
 }

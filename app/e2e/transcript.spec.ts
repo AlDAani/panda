@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,8 +8,8 @@ const main = join(import.meta.dirname, '../out/main/index.js')
 const zoom = { bundleId: 'us.zoom.xos', name: 'zoom.us' }
 
 async function launch(env: Record<string, string> = {}) {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, ...env } })
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, ...env } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
   return { app, page }
@@ -52,9 +53,9 @@ test('live, each turn says who: You on the mic, and the name the call app shows 
     await expect(whoOf(page, 'Can we go over the launch plan')).toHaveText('You', { timeout: 15_000 })
     await expect(whoOf(page, 'The site goes live on Tuesday')).toHaveText('Ann Lee')
     await expect(whoOf(page, 'She will send a draft')).toHaveText('Bo Park')
-    // everyone seen in the call is at the meeting now, the person using Yogurt left out
-    const id = (await page.evaluate(() => window.yogurt.nav.current())).slice('/note/'.length)
-    await expect.poll(async () => (await page.evaluate((i) => window.yogurt.meetings.get(i), id))?.attendees.map((a) => a.name)).toEqual(['Ann Lee', 'Bo Park', 'Cy Dao'])
+    // everyone seen in the call is at the meeting now, the person using Panda left out
+    const id = (await page.evaluate(() => window.panda.nav.current())).slice('/note/'.length)
+    await expect.poll(async () => (await page.evaluate((i) => window.panda.meetings.get(i), id))?.attendees.map((a) => a.name)).toEqual(['Ann Lee', 'Bo Park', 'Cy Dao'])
   } finally { await app.close() }
 })
 
@@ -79,8 +80,8 @@ test('while someone talks, a quick lighter reading shows first; the final line r
 })
 
 test("with Apple's on-device speech (macOS 26), its words show as they are said and the final line replaces them", async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_SPEECH: '1', YOGURT_USER_DATA: userData } })
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_FAKE_SPEECH: '1', PANDA_USER_DATA: userData } })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible()
@@ -155,7 +156,7 @@ test('selecting a heavier note tab keeps all three labels and buttons in place',
   try {
     await page.setViewportSize({ width: 1100, height: 760 })
     const id = await fake<string>(app, 'bigMeeting', 20)
-    await page.evaluate(id => window.yogurt.notes.setEnhanced(id, 'Review the draft.', 1), id)
+    await page.evaluate(id => window.panda.notes.setEnhanced(id, 'Review the draft.', 1), id)
     await fake(app, 'go', `/note/${id}`)
     const list = page.getByRole('tablist', { name: 'Meeting view' })
     const tabs = list.getByRole('tab')
@@ -184,7 +185,7 @@ test('the note and player stay centred between the sidebar and Agenda as panels 
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const id = await fake<string>(app, 'bigMeeting', 80)
-    await page.evaluate(id => window.yogurt.notes.setEnhanced(id, '## Launch\n- Review the draft.', 1), id)
+    await page.evaluate(id => window.panda.notes.setEnhanced(id, '## Launch\n- Review the draft.', 1), id)
     await fake(app, 'go', `/note/${id}`)
     await page.getByTestId('note-transcript-toggle').click()
 
@@ -220,7 +221,7 @@ test('the note and player stay centred between the sidebar and Agenda as panels 
 })
 
 test('transcription trouble shows in the widget in plain words', async () => {
-  const { app, page } = await launch({ YOGURT_BACKGROUND: '1' })
+  const { app, page } = await launch({ PANDA_BACKGROUND: '1' })
   try {
     await fake(app, 'signals', { micApps: [zoom], events: [] })
     await (await windowOf(app, '#prompt')).getByTestId('prompt-take-notes').click()
@@ -229,14 +230,14 @@ test('transcription trouble shows in the widget in plain words', async () => {
     await fake(app, 'warn', 'falling-behind')
     // the recorder shows a warning sign; the words are inside the expanded recorder
     const w = await windowOf(app, '#widget')
-    await expect(w.getByTestId('widget-note')).toHaveText('Yogurt is falling behind. Some lines may be missing.')
+    await expect(w.getByTestId('widget-note')).toHaveText('Panda is falling behind. Some lines may be missing.')
     await fake(app, 'warn', 'transcribe-failed')
-    await expect(w.getByTestId('widget-note')).toHaveText('Some lines are missing for now. Yogurt will fill them in from the recording after the meeting.')
+    await expect(w.getByTestId('widget-note')).toHaveText('Some lines are missing for now. Panda will fill them in from the recording after the meeting.')
   } finally { await app.close() }
 })
 
 test('without Accessibility the other side is Them, live and after; nothing is guessed', async () => {
-  const { app, page } = await launch({ YOGURT_FAKE_AX: 'denied' })
+  const { app, page } = await launch({ PANDA_FAKE_AX: 'denied' })
   try {
     await fake(app, 'signals', { micApps: [zoom], events: [] })
     await (await windowOf(app, '#prompt')).getByTestId('prompt-take-notes').click()
@@ -390,13 +391,13 @@ async function stopped(app: ElectronApplication, page: Page) {
     await expect(page.getByTestId('note-summary-tab')).toHaveAttribute('aria-selected', 'true')
     await page.getByTestId('note-transcript-toggle').click()
   await expect(page.getByTestId('player')).toBeVisible({ timeout: 15_000 })
-  return (await page.evaluate(() => window.yogurt.nav.current())).slice('/note/'.length)
+  return (await page.evaluate(() => window.panda.nav.current())).slice('/note/'.length)
 }
 /** replaces a track's stand-in file: seconds of silence, or bytes that are not audio, or nothing */
 const setTrack = (app: ElectronApplication, id: string, track: string, what: number | 'garbage' | 'gone') =>
   app.evaluate((_e, [id, track, what]) => {
     const fs = process.getBuiltinModule('node:fs') as typeof import('node:fs'), path = process.getBuiltinModule('node:path') as typeof import('node:path')
-    const file = path.join(process.env.YOGURT_USER_DATA!, 'meetings', id, `${track}.wav`)
+    const file = path.join(process.env.PANDA_USER_DATA!, 'meetings', id, `${track}.wav`)
     if (what === 'gone') { fs.rmSync(file); return }
     if (what === 'garbage') { fs.writeFileSync(file, Buffer.alloc(4000, 7)); return }
     const n = (what as number) * 16000, b = Buffer.alloc(44 + n * 2)
@@ -434,14 +435,14 @@ test('a side that ends early, is missing, or cannot be read: the other still pla
     // their side unreadable: it is dropped, they are told, and your side plays
     await setTrack(app, id, 'them', 'garbage')
     await reopen(page)
-    await expect(page.getByTestId('player-note')).toHaveText("Part of this recording can't be played.")
+    await expect(page.getByTestId('player-note')).toHaveText("Part of this recording can’t be played.")
     await expect(audioOf(page)).toHaveCount(1)
     await lines.filter({ hasText: 'She will send a draft' }).getByText('She will send a draft').click()
     await expect.poll(async () => (await audioState(page)).every((a) => !a.paused && a.time >= 12.2)).toBe(true)
     // nothing readable: no controls, just the note
     await setTrack(app, id, 'me', 'garbage')
     await reopen(page).catch(() => {})
-    await expect(page.getByTestId('player-note')).toHaveText("This recording can't be played.")
+    await expect(page.getByTestId('player-note')).toHaveText("This recording can’t be played.")
     await expect(page.getByTestId('player-retry')).toBeEnabled()
     await page.getByTestId('player-open-transcript').click()
     await expect(page.getByTestId('transcript-line').first()).toBeFocused()
@@ -516,6 +517,11 @@ async function playingLong(app: ElectronApplication, page: Page) {
   })
   const comfy = async () => { const at = await where(); return at !== null && at > 0 && at < 0.75 }
   const scrollTop = () => list.evaluate((el) => el.scrollTop)
+  /** scrolled to the top, the line being played would be out of sight */
+  const belowFirstScreen = () => page.evaluate(() => {
+    const l = document.querySelector('[data-testid="note-page-scroll"]')!, r = document.querySelector('[data-testid="transcript-line"][data-playing]')?.getBoundingClientRect()
+    return !!r && r.top - l.getBoundingClientRect().top + l.scrollTop > l.clientHeight
+  })
   const box = (await list.boundingBox())!
   /** they turn the wheel up over the list */
   const scrollUp = async () => {
@@ -527,7 +533,7 @@ async function playingLong(app: ElectronApplication, page: Page) {
   await expect(page.getByTestId('player-speed')).toHaveText('2×')
   // the panel settled, so a click lands where it is aimed
   await page.getByTestId('transcript-panel').evaluate((el) => Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)))
-  return { playingLine, playingNo, where, comfy, scrollTop, scrollUp }
+  return { playingLine, playingNo, where, comfy, scrollTop, scrollUp, belowFirstScreen }
 }
 
 for (const reducedMotion of ['no-preference', 'reduce'] as const) test(`scrubbing follows the playhead while paused and after scrolling away (${reducedMotion})`, async () => {
@@ -577,7 +583,7 @@ test('playing follows along: the line being played moves down the list and stays
   test.setTimeout(90_000)
   const { app, page } = await launch()
   try {
-    const { playingNo, where, comfy, scrollTop, scrollUp } = await playingLong(app, page)
+    const { playingNo, where, comfy, scrollTop, scrollUp, belowFirstScreen } = await playingLong(app, page)
     // the mark moves line to line, from a second before the one clicked
     await page.getByTestId('transcript-line').nth(4).click()
     await expect.poll(playingNo).toBeGreaterThanOrEqual(4)
@@ -595,7 +601,8 @@ test('playing follows along: the line being played moves down the list and stays
     }
     await expect(page.getByTestId('transcript-follow')).toHaveCount(0)
 
-    // they scroll back up to read: the list stays where they put it, and offers a way back
+    // they scroll back up to read: the list stays where they put it, and offers a way back. While the line still shows from there, the list goes on following it
+    await expect.poll(belowFirstScreen, { timeout: 20_000 }).toBe(true)
     await scrollUp()
     await expect(page.getByTestId('transcript-follow')).toBeVisible()
     await expect(page.getByTestId('transcript-follow')).toHaveText('Back to playing')

@@ -49,7 +49,7 @@ describe('the notes model when the graphics card gives up (Windows and Linux)', 
     expect(words).toEqual(['Hi'])
   })
 
-  it('the card running out of memory: tried again each time the engine steps down, until the processor (#165)', async () => {
+  it('the card running out of memory: tried again each time the engine steps down, until the processor', async () => {
     const r = rig({ chatFails: 3, chatError: () => new GraphicsFullError('out of memory') })
     const llm = await r.model.llm()
     await expect(llm.chat('the prompt', () => {})).resolves.toBe('Hi')

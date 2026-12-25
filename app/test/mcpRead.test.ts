@@ -7,11 +7,11 @@ import type { AgentModel } from '../src/main/library/agent'
 import { setup, call, json, EVENT } from './mcpRig'
 
 describe('reading more through MCP', () => {
-  it("ask gives Yogurt's own answer with its sources, read from the folder or meetings named", async () => {
+  it("ask gives Panda's own answer with its sources, read from the folder or meetings named", async () => {
     const { mcp, store, older, calls } = setup()
     const f = store.createFolder('Finance')
     const got = await json(mcp, 'ask', { question: 'What happened to travel?', folder: 'finance', meeting_ids: [older.id] })
-    expect(got).toEqual({ answer: 'Travel stays flat [1].', sources: [{ n: 1, meeting_id: older.id, link: `yogurt://meeting/${older.id}`, title: 'Budget review', start: '2026-11-01T17:00:00.000Z', at: '01:05', excerpt: 'Travel spend is down a little.' }] })
+    expect(got).toEqual({ answer: 'Travel stays flat [1].', sources: [{ n: 1, meeting_id: older.id, link: `panda://meeting/${older.id}`, title: 'Budget review', start: '2026-11-01T17:00:00.000Z', at: '01:05', excerpt: 'Travel spend is down a little.' }] })
     expect(calls).toContainEqual(['ask', 'What happened to travel?', [{ kind: 'folder', id: f.id }, { kind: 'meeting', id: older.id }]])
   })
   it.each([false, true])('keeps ask read-only for a single meeting with change permission %s', async changes => {
@@ -30,7 +30,7 @@ describe('reading more through MCP', () => {
     expect(store.meeting(older.id)?.title).toBe(older.title)
   })
   it('ask says plainly when the notes model is not there yet, or a recording needs the room', async () => {
-    // one Yogurt for both: a slow Windows runner took over 30 s to set up two
+    // one Panda for both: a slow Windows runner took over 30 s to set up two
     let unavailable: 'model' | 'recording' = 'model'
     const { mcp } = setup({ app: { ask: async () => ({ unavailable }) } })
     for (unavailable of ['model', 'recording'] as const) {
@@ -88,7 +88,7 @@ describe('reading more through MCP', () => {
     expect((await call(mcp, 'export_meeting', { id: older.id, side: 'my_notes' })).text).toContain('travel flat')
     expect(await call(mcp, 'export_meeting', { id: older.id, side: 'both' })).toMatchObject({ isError: true })
   })
-  it('says which folder Yogurt suggests for a meeting not filed yet', async () => {
+  it('says which folder Panda suggests for a meeting not filed yet', async () => {
     const { mcp, store, older } = setup()
     const f = store.createFolder('Finance')
     store.saveFolderSuggestion(older.id, { folderId: f.id, confidence: 0.9 }, 'v')

@@ -79,7 +79,7 @@ describe('falling back to the local model kept as a backup', () => {
     await llm.chat('again', () => {})
     expect(calls).toEqual(['provider'])
     // Settings still hears why
-    expect(r.problem()).toBe('Yogurt couldn’t reach Ollama. Check that it’s running.')
+    expect(r.problem()).toBe('Panda couldn’t reach Ollama. Check that it’s running.')
   })
 
   it('every kind of "can’t be reached": not installed, not signed in, too slow, stopped before a word', async () => {
@@ -95,7 +95,7 @@ describe('falling back to the local model kept as a backup', () => {
 
   it('never when the local models were deleted, when it answered wrongly, or after it wrote something', async () => {
     const deleted = router({ saved: { kind: 'ollama', model: 'm' }, localReady: false, provider: () => unreachable([]) })
-    await expect((await deleted.r.llm()).chat('hi', () => {})).rejects.toThrow('Yogurt couldn’t reach Ollama')
+    await expect((await deleted.r.llm()).chat('hi', () => {})).rejects.toThrow('Panda couldn’t reach Ollama')
     const wrongKey = router({ saved: { kind: 'server', url: 'https://x.example/v1', model: 'm' }, provider: () => ({ ...answer('x'), chat: async () => { throw notesAiFailed.key('x.example') } }) })
     await expect((await wrongKey.r.llm()).chat('hi', () => {})).rejects.toThrow('didn’t accept the key')
     const partway = router({ saved: { kind: 'ollama', model: 'm' }, provider: () => ({ ...answer('x'), chat: async (_p, onToken) => { onToken('Half'); throw notesAiFailed.stalled('Ollama') } }) })

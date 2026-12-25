@@ -36,7 +36,7 @@ describe('readAheadAllowed', () => {
     expect(readAheadAllowed(32 * 2 ** 30, 'darwin')).toBe(true)
     expect(readAheadAllowed(64 * 2 ** 30, 'darwin')).toBe(true)
   })
-  it('never on Windows or Linux, however much memory: there the model and whisper share a graphics card of its own (#37)', () => {
+  it('never on Windows or Linux, however much memory: there the model and whisper share a graphics card of its own', () => {
     for (const platform of ['win32', 'linux']) expect(readAheadAllowed(64 * 2 ** 30, platform)).toBe(false)
   })
 })
@@ -111,9 +111,9 @@ describe('hookReadAhead', () => {
   afterEach(() => { stores.splice(0).forEach((s) => s.close()); dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })) })
 
   function setup(o: { summaryManual?: boolean; live?: boolean; smallMac?: boolean; backlog?: () => number; contextSize?: number; gate?: Promise<void>; language?: string | null; attendees?: Array<{ name: string; email: string | null }> } = {}) {
-    const d = mkdtempSync(join(tmpdir(), 'yogurt-ahead-'))
+    const d = mkdtempSync(join(tmpdir(), 'panda-ahead-'))
     dirs.push(d)
-    const store = openStore(join(d, 'yogurt.db'))
+    const store = openStore(join(d, 'panda.db'))
     stores.push(store)
     const m = store.createMeeting({ summaryManual: o.summaryManual, title: 'Sync', startedAt: 0, endedAt: null, eventId: null, app: null, attendees: o.attendees ?? [{ name: 'Ann Lee', email: null }, { name: 'Bo Park', email: null }, { name: 'Cy Ross', email: null }], state: 'recording', language: o.language ?? null })
     let now = 0, live = o.live ?? true

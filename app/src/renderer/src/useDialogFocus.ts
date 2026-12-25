@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { visibleFocus } from './focusNavigation'
+import { focusFromHeldKey } from './heldKey'
 
 type Opener = { target: HTMLElement; options: FocusOptions }
 const dialogOpeners = new WeakMap<Element, () => Opener | undefined>()
@@ -23,7 +24,7 @@ export function useDialogFocus() {
     queueMicrotask(() => {
       if (document.activeElement !== document.body) return
       const opener = resolveOpener()
-      opener?.target.focus(opener.options)
+      focusFromHeldKey(opener?.target, opener?.options)
     })
   }, [resolveOpener])
   return { popup, popupRef }

@@ -1,3 +1,4 @@
+import { createLanguageCheck } from '../languages'
 import type { Segment } from '../store'
 import type { Track } from '../capture'
 import type { Chunk } from './chunker'
@@ -147,7 +148,7 @@ export const PARAKEET_LOCK_MS = 10_000
 
 /**
  * One request to a speech server's /inference, the server brought back and the request tried again when it crashed or
- * hung: twice at most (a graphics card that hangs twice moves to the processor on the second, #76, and the chunk still gets read).
+ * hung: twice at most (a graphics card that hangs twice moves to the processor on the second, and the chunk still gets read).
  */
 async function post(t: Target, samples: Float32Array, fields: Record<string, string>, o: { signal?: AbortSignal; fetchFn?: typeof fetch; timed?: boolean; name?: string }): Promise<unknown> {
   const fetchFn = o.fetchFn ?? fetch
@@ -184,7 +185,7 @@ function linesOf(c: Chunk, segments: Heard[], prompt: string): Line[] {
   const lines: Line[] = []
   for (const s of wholeSegments(segments)) {
     const said = s.text.replace(/\s+/g, ' ').trim()
-    // names from the prompt read back as a speaker label ("Eric and Sam Lee: so..."): the speech after it stays
+    // names from the prompt read back as a speaker label ("Owen and Sam Lee: so..."): the speech after it stays
     const text = withoutPromptLabel(said, prompt)
     if (!text || NOISE.test(text)) continue
     if ((s.no_speech_prob ?? 0) > 0.6 && (s.avg_logprob ?? 0) < -1) continue
@@ -307,8 +308,9 @@ export function createTranscriber(o: Opts): Transcribe {
   const readParakeet = pk && createParakeetReader(pk, { signal: o.signal, fetchFn: o.fetchFn })
   /**
    * whisper that hears a track's language (and reads it meanwhile): the small one where there is one, until whisper on
-   * the graphics card took both tracks over (#437: the small one on the processor could not keep up)
+   * the graphics card took both tracks over (the small one on the processor could not keep up)
    */
+  const leftLanguage = createLanguageCheck()
   const hears = (): Target => (pk?.handedOff?.() ? o : pk?.lid ?? o)
   const watch = garbageWatch<Track>()
   /** tracks Parakeet could not read although their language was picked: whisper keeps them */
@@ -466,6 +468,7 @@ export function createTranscriber(o: Opts): Transcribe {
     const forced = o.language?.()
     if (forced) {
       let engine = route(c.track, forced)
+      if (engine === 'whisper' && !parakeetCovers(forced)) uncovered(languageName(forced))
       if (engine === 'cohere') {
         const lines = await viaCohere(c, forced, { ...opt, heard: languageName(forced) })
         if (lines) return lines
@@ -491,6 +494,11 @@ export function createTranscriber(o: Opts): Transcribe {
       const r = await call(c, forced, !!opt?.partial, false)
       if (!opt?.partial && r.text.trim() && !isGarbled(r.text)) o.onLanguage?.(c.track, languageName(forced), r.text.length, true)
       return r.lines
+    }
+    const lock = locked[c.track]
+    if (lock && !opt?.partial && best(c.track, lock).engine === 'cohere' && await leftLanguage(c.track, c.samples, lock, () => call(c, 'auto', false, true, { url: hears().url, timeoutMs: hears().timeoutMs }))) {
+      console.info(`ASR ${c.track}: no longer in ${lock}, so the language is heard again`)
+      delete locked[c.track]; delete evidence[c.track]; delete reader[c.track]
     }
     const had = locked[c.track]
     /** Parakeet has this track but not this chunk: whisper reads it with the language open, and the lock stays */

@@ -20,14 +20,14 @@ const toConsole: EngineLog = (level, text) => console[level](text)
 
 /**
  * The notes model itself: load, count tokens, write. Used by the worker process. Callers run one thing at a time (the worker's serial()).
- * log: only Yogurt's own lines about memory and fallbacks, never meeting text.
+ * log: only Panda's own lines about memory and fallbacks, never meeting text.
  */
 export function createLlm(o: { platform?: string; log?: EngineLog } = {}) {
   const platform = o.platform ?? process.platform
   const log = o.log ?? toConsole
   const warn = (text: string, e: unknown) => log('warn', `${text} (${(e as Error).message})`)
   let llama: Llama | undefined
-  /** the processor alone, when the graphics have no room at all (#57) */
+  /** the processor alone, when the graphics have no room at all */
   let cpuLlama: Llama | undefined
   let model: LlamaModel | undefined
   let context: LlamaContext | undefined
@@ -35,12 +35,12 @@ export function createLlm(o: { platform?: string; log?: EngineLog } = {}) {
   let main: LlamaContextSequence | undefined
   /** the embedding model (meaning search across meetings): small, its own context, kept until let go */
   let embedder: { path: string; model: LlamaModel; context: LlamaEmbeddingContext } | undefined
-  // YOGURT_ENGINE_GPU=off: the graphics card crashed the engine before, on Windows or Linux; =vulkan: the default
-  // (CUDA) build found no card but Vulkan did (#32). Both come from src/main/engine.ts.
-  const gpu = process.env.YOGURT_ENGINE_GPU
+  // PANDA_ENGINE_GPU=off: the graphics card crashed the engine before, on Windows or Linux; =vulkan: the default
+  // (CUDA) build found no card but Vulkan did. Both come from src/main/engine.ts.
+  const gpu = process.env.PANDA_ENGINE_GPU
   /** the graphics memory as node-llama-cpp found it, before the cap below: what the probe reports */
   let found: { total: number; unifiedSize: number } | undefined
-  /** plans only for the card's own memory, less room for whisper-server (#165: a 4 GB card counted as 21 GB) */
+  /** plans only for the card's own memory, less room for whisper-server (a 4 GB card counted as 21 GB) */
   const fitCard = async (l: Llama): Promise<Llama> => {
     if (!l.gpu) return l
     found = await l.getVramState()
@@ -85,7 +85,7 @@ export function createLlm(o: { platform?: string; log?: EngineLog } = {}) {
       if (embedder?.path !== modelPath) {
         await unloadEmbed()
         const l = await getL()
-        // The notes model can fill the card first (#190): then the processor alone, where a 300M model is quick. No layers
+        // The notes model can fill the card first: then the processor alone, where a 300M model is quick. No layers
         // on the card is no help: node-llama-cpp still plans the context and its buffers on a card with no room left.
         const steps: { cpu?: true }[] = [{}, ...(l.gpu ? [{ cpu: true as const }] : [])]
         for (const [i, step] of steps.entries()) {
@@ -100,7 +100,7 @@ export function createLlm(o: { platform?: string; log?: EngineLog } = {}) {
           try {
             // a chunk is about 300 words: well inside the model's own 2,048 tokens
             const context = await model.createEmbeddingContext({ contextSize: Math.min(2048, model.trainContextSize), ...threads(used) })
-            // the card can run out only as it first computes (#165)
+            // the card can run out only as it first computes
             try { await context.getEmbeddingFor('Hello') } catch (e) { await context.dispose(); throw e }
             embedder = { path: modelPath, model, context }
             break
@@ -117,7 +117,7 @@ export function createLlm(o: { platform?: string; log?: EngineLog } = {}) {
       return out
     },
     /** gpu: what it runs on (cuda, vulkan, metal, or false: the processor alone), for the log */
-    /** maxGpuLayers: the most layers on the card, after it ran out of memory with more (#165); 0: the processor alone */
+    /** maxGpuLayers: the most layers on the card, after it ran out of memory with more; 0: the processor alone */
     async load(modelPath: string, contextSize: number, minContext: number, maxGpuLayers?: number): Promise<{ contextSize: number; gpu: string | false; gpuLayers: number }> {
       await unload()
       // the processor alone never touches the graphics
@@ -126,8 +126,8 @@ export function createLlm(o: { platform?: string; log?: EngineLog } = {}) {
       // The model fills the graphics card first and keeps room for only a tiny context; on a card with little memory the
       // notes' context then doesn't fit (InsufficientMemoryError, every summary failing). So: load again leaving room for
       // the smallest context we accept, then with nothing on the card. A computer where it fits loads once, as before.
-      // A model that doesn't fit on the card at all can fail to load outright (#37): that gets the same fewer layers.
-      // Integrated graphics can say the context won't fit even with no layers on them (an Intel Arc, #57): last, the
+      // A model that doesn't fit on the card at all can fail to load outright: that gets the same fewer layers.
+      // Integrated graphics can say the context won't fit even with no layers on them (an Intel Arc): last, the
       // graphics are left out altogether and the processor does it all.
       // With a cap the same steps, never over it.
       const max = maxGpuLayers ? { max: maxGpuLayers } : {}
@@ -151,7 +151,7 @@ export function createLlm(o: { platform?: string; log?: EngineLog } = {}) {
         }
         main = context.getSequence()
         // the first evaluation pages the weights in from disk: pay it here, not on the first word of the notes. The card
-        // can run out of memory only now, as it first computes (#165): fewer layers again.
+        // can run out of memory only now, as it first computes: fewer layers again.
         try { await main.evaluateWithoutGeneratingNewTokens(model.tokenize('Hello')); break } catch (e) {
           if (!outOfGraphicsMemory((e as Error).message) || last) throw e
           warn('the graphics card ran out of memory reading in; loading it again with fewer layers on the graphics', e)

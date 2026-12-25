@@ -24,7 +24,7 @@ export function pickAsr(hw: Hardware, c: Catalog, opts: { exclude?: string[] } =
 export const KEEPS_UP_RTF = 0.5
 /**
  * small may take up to 1.25 times the clip's length rather than fall back to base or tiny, which are very weak outside
- * English (#107). It lags behind live; whisper skips silence, so with each side talking about half the time a meeting's
+ * English. It lags behind live; whisper skips silence, so with each side talking about half the time a meeting's
  * transcript ends at most about a quarter of its length after the meeting does.
  */
 export const LAGS_A_LITTLE_RTF = 1.25
@@ -39,7 +39,7 @@ export const parakeetKeepsUp = (rtf: number | null | undefined): boolean => type
 export const SPEED_CHECK_VERSION = 'v3'
 /**
  * A model that reads the clip within twice its length is good enough to transcribe a meeting from its recording after
- * it ends (#107: small on a slow processor, for languages base and tiny read poorly). The speed check times up to this.
+ * it ends (small on a slow processor, for languages base and tiny read poorly). The speed check times up to this.
  */
 export const AFTER_MEETING_RTF = 2
 
@@ -65,7 +65,7 @@ export function asrCandidates(hw: Hardware, c: Catalog, opts: { exclude?: string
  * else the fastest, else the smallest. A meeting is recorded either way and its transcript follows.
  *
  * weak: models poor outside English (base, tiny). When one is kept, the best model before it that read the clip within
- * AFTER_MEETING_RTF is named too (multi): meetings in other languages are read with it after they end (#107).
+ * AFTER_MEETING_RTF is named too (multi): meetings in other languages are read with it after they end.
  */
 export async function pickBySpeed<M extends { id: string }>(candidates: M[], measure: (m: M, onCpu?: boolean) => Promise<number | null>, opts: { lagsOk?: (m: M) => boolean; cpuToo?: (m: M) => boolean; weak?: (m: M) => boolean } = {}): Promise<{ model: M | null; rtf: Record<string, number | null>; cpuRtf?: Record<string, number | null>; cpu?: true; afterMeeting?: true; multi?: { model: M; cpu?: true } }> {
   const rtf: Record<string, number | null> = {}

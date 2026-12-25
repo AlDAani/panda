@@ -2,12 +2,13 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { RecordingPill } from '../src/renderer/src/components/RecordingPill'
-import { MARK, MARK_FIT } from '../src/shared/logo'
+import { MARK } from '../src/shared/logo'
 
 it.each([false, true])('keeps the same mark, meter and timer mounted (expanded %s)', expanded => {
   const html = renderToStaticMarkup(createElement(RecordingPill, { time: '1:02:03', expanded, muted: true }, createElement('p', { role: 'status' }, 'Microphone unavailable')))
-  expect(html).toContain(`d="${MARK}"`)
-  expect(html).toContain(`transform="${MARK_FIT}"`)
+  // the face fills its own 100-unit canvas, and its eyes and nose are holes
+  expect(html).toMatch(/<svg data-testid="logo"[^>]*viewBox="0 0 100 100"/)
+  expect(html).toContain(`<path fill="currentColor" fill-rule="evenodd" d="${MARK}"></path>`)
   expect(html.match(/data-testid="logo"/g)).toHaveLength(1)
   expect(html).toContain('widget-time')
   expect(html).toContain('1:02:03')

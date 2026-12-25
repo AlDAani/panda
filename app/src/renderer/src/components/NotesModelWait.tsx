@@ -14,14 +14,14 @@ export function NotesModelWait({ children, downloading, setup: supplied, label }
   const [retryFailed, setRetryFailed] = useState(false)
   useEffect(() => {
     if (supplied !== undefined) return
-    const off = window.yogurt.setup.onState((s) => { setSetup(s); if (!s.notesError) setRetryFailed(false) })
-    void window.yogurt.setup.state().then((s) => setSetup((current) => current ?? s))
+    const off = window.panda.setup.onState((s) => { setSetup(s); if (!s.notesError) setRetryFailed(false) })
+    void window.panda.setup.state().then((s) => setSetup((current) => current ?? s))
     return off
   }, [supplied !== undefined])
   useEffect(() => { if (!setup?.notesError) setRetryFailed(false) }, [setup?.notesError])
   const retry = async () => {
     setRetrying(true); setRetryFailed(false)
-    try { await window.yogurt.setup.retry() } catch { setRetryFailed(true) }
+    try { await window.panda.setup.retry() } catch { setRetryFailed(true) }
     finally { setRetrying(false) }
   }
   if (!setup?.notesError) {

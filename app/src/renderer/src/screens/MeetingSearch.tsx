@@ -12,7 +12,8 @@ import { meetingRowPeople, useMyName } from '../components/People'
 import { LibraryEmpty } from './Home'
 import { SearchFilter } from '../components/SearchFilter'
 import { InlineError } from '../components/InlineError'
-import { Marked } from '../components/Search'
+import { Marked, searchSettingsLabel } from '../components/Search'
+import { settingsKnow } from '../settingsSections'
 import { dayLabel, timeOf } from '../dates'
 import { searchDateLabel } from '../searchFilters'
 
@@ -27,8 +28,8 @@ function SearchFolders({ hit, open }: { hit: SearchResult; open: (id: string) =>
   </span>
 }
 
-export function MeetingSearch({ state, change, position, folders, open }: {
-  state: SearchRequest; change: (s: SearchRequest) => void; position: RefObject<number>; folders?: Folder[]; open: (id: string) => void
+export function MeetingSearch({ state, change, position, folders, open, searchSettings }: {
+  state: SearchRequest; change: (s: SearchRequest) => void; position: RefObject<number>; folders?: Folder[]; open: (id: string) => void; searchSettings: (text: string) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [people, setPeople] = useState<Person[]>([])
@@ -39,13 +40,13 @@ export function MeetingSearch({ state, change, position, folders, open }: {
   const [failed, setFailed] = useState(false)
   const refresh = () => setRevision(v => v + 1)
   useEffect(() => {
-    const offMeetings = window.yogurt.meetings.onChange(refresh)
-    const offFolders = window.yogurt.folders.onChange(refresh)
+    const offMeetings = window.panda.meetings.onChange(refresh)
+    const offFolders = window.panda.folders.onChange(refresh)
     return () => { offMeetings(); offFolders() }
   }, [])
   useEffect(() => {
     let live = true
-    void Promise.all([window.yogurt.search.peopleWithCounts(), window.yogurt.search.companies()]).then(([rows, domains]) => {
+    void Promise.all([window.panda.search.peopleWithCounts(), window.panda.search.companies()]).then(([rows, domains]) => {
       if (live) { setPeople(rows.map(({ name, email }) => ({ name, email }))); setCompanies(domains); setDirectoryFailed(false) }
     }, () => { if (live) setDirectoryFailed(true) })
     return () => { live = false }
@@ -54,7 +55,7 @@ export function MeetingSearch({ state, change, position, folders, open }: {
     let live = true
     setFailed(false)
     const timer = setTimeout(() => {
-      void window.yogurt.search.page(state).then(data => {
+      void window.panda.search.page(state).then(data => {
         if (!live) return
         if (state.offset && state.offset >= data.total) change({ ...state, offset: Math.floor(Math.max(0, data.total - 1) / SEARCH_PAGE_SIZE) * SEARCH_PAGE_SIZE })
         else setPage({ state, data })
@@ -149,6 +150,8 @@ export function MeetingSearch({ state, change, position, folders, open }: {
       </> : <LibraryEmpty testId="search-empty" icon={<Search size={28} aria-hidden="true" />} title={t('No matching meetings')}
         description={state.text.trim() ? t('Nothing found for “{query}”.', { query: state.text.trim() }) : t('No meetings match these filters.')}>
         {filtered && <button className="workspace-button" onClick={() => { set({ people: undefined, companies: undefined, folders: undefined, date: undefined, field: undefined }); input.current?.focus() }}>{t('Clear filters')}</button>}
+        {/* somebody who looks for Panda's own window or icon types that here too */}
+        {settingsKnow(state.text) && <button className="workspace-button" data-testid="search-settings" onClick={() => searchSettings(state.text.trim())}>{searchSettingsLabel(state.text.trim())}</button>}
       </LibraryEmpty>)}
     </main>
   </div></div>

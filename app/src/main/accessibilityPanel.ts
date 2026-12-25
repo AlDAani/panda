@@ -1,6 +1,6 @@
 import { app, nativeImage, screen, type BrowserWindow, type Rectangle } from 'electron'
 import { dirname, join } from 'node:path'
-import standardIcon from '../renderer/src/assets/app-icons/mac-default.png?inline'
+import appIcon from '../renderer/src/../public/app-icon.png?inline'
 import { floatOverFullScreen } from './float'
 import type { HelperWatchProc } from './micWatch'
 import { isFake } from './paths'
@@ -40,7 +40,7 @@ export function hookAccessibilityPanel(owner: BrowserWindow, onboarding: () => b
   owner.webContents.ipc.on('permissions:accessibility-panel', (event, show: unknown) => {
     if (event.senderFrame !== owner.webContents.mainFrame) return
     if (show === false) return close()
-    const background = process.env.YOGURT_BACKGROUND === '1'
+    const background = process.env.PANDA_BACKGROUND === '1'
     if (show !== true || panel || !onboarding() || (!background && !owner.isVisible())) return
     const file = runningBundle()
     if (!file && !isFake()) return
@@ -77,7 +77,7 @@ export function hookAccessibilityPanel(owner: BrowserWindow, onboarding: () => b
       })
       w.webContents.ipc.on('permissions:drag-application', e => {
         if (panel !== w || e.senderFrame !== w.webContents.mainFrame || !onboarding()) return
-        const icon = nativeImage.createFromDataURL(standardIcon)
+        const icon = nativeImage.createFromDataURL(appIcon)
         if (!icon.isEmpty()) w.webContents.startDrag({ file, icon: icon.resize({ width: 38 }) })
       })
     }

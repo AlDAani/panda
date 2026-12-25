@@ -1,18 +1,19 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 /**
  * Who said what, after the meeting: voices told apart before the summary (voices/, here the fake stand-in
- * YOGURT_FAKE_VOICES).
+ * PANDA_FAKE_VOICES).
  */
 const main = join(import.meta.dirname, '../out/main/index.js')
 const zoom = { bundleId: 'us.zoom.xos', name: 'zoom.us' }
 
 async function launch(env: Record<string, string> = {}) {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, ...env } })
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, ...env } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
   return { app, page }
@@ -41,7 +42,7 @@ async function finished(app: ElectronApplication, page: Page) {
 // voices are told apart only in a room on one microphone: on a call the other side is already its own track, and
 // numbering its voices got people wrong
 test('on a call the voices number no one: a meeting whose call app named no one stays Them, with telling speakers apart on', async () => {
-  const { app, page } = await launch({ YOGURT_FAKE_AX: 'denied', YOGURT_FAKE_VOICES: '1' })
+  const { app, page } = await launch({ PANDA_FAKE_AX: 'denied', PANDA_FAKE_VOICES: '1' })
   try {
     await finished(app, page)
     await page.getByTestId('note-transcript-toggle').click()
@@ -52,7 +53,7 @@ test('on a call the voices number no one: a meeting whose call app named no one 
 })
 
 test('without the voices, a meeting whose call app named no one stays Them', async () => {
-  const { app, page } = await launch({ YOGURT_FAKE_AX: 'denied' })
+  const { app, page } = await launch({ PANDA_FAKE_AX: 'denied' })
   try {
     await finished(app, page)
     await page.getByTestId('note-transcript-toggle').click()
@@ -62,7 +63,7 @@ test('without the voices, a meeting whose call app named no one stays Them', asy
 })
 
 test('the mic\'s own turns are always You, and no name can be clicked to change it', async () => {
-  const { app, page } = await launch({ YOGURT_FAKE_AX: 'denied' })
+  const { app, page } = await launch({ PANDA_FAKE_AX: 'denied' })
   try {
     await finished(app, page)
     await page.getByTestId('note-transcript-toggle').click()

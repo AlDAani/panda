@@ -73,7 +73,7 @@ export function NoteDate({ m }: { m: Meeting }) {
   const dateOptions: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }
   const when = eventTitle ? `${date.toLocaleDateString(language(), { ...dateOptions, weekday: 'short' })}, ${eventTimeRange(start, end)}`
     : t('Created {date}', { date: date.toLocaleString(language(), { ...dateOptions, hour: 'numeric', minute: '2-digit' }) })
-  const canLink = window.yogurt.capabilities.calendar
+  const canLink = window.panda.capabilities.calendar
   const label = eventTitle ? `${eventTitle}, ${when}` : canLink ? `${t('Link a calendar event')} · ${when}` : when
   const alternate = eventTitle !== m.title ? eventTitle?.replace(/[ \t\r\n\f]+/g, ' ').trim() : undefined
   const { slot, name } = useEventName(alternate)
@@ -97,12 +97,12 @@ export function NoteDate({ m }: { m: Meeting }) {
 function DateCard({ m, details, event, eventTitle, color, refreshLinked, chip, motionProps, onClose }: { m: Meeting; details?: NoteCalendar; event?: CalEvent; eventTitle?: string; color?: string; refreshLinked: () => void; chip: RefObject<HTMLButtonElement | null>; motionProps: ReturnType<typeof usePopoverPresence>['props']; onClose: (restore?: boolean) => void }) {
   const card = useRef<HTMLDivElement>(null)
   // no calendar on this computer (Windows, Linux): the date and length only, as for a note with no event
-  const calendar = window.yogurt.capabilities.calendar
+  const calendar = window.panda.capabilities.calendar
   const linked = calendar && !!m.eventId
   const [revision, setRevision] = useState(0)
   const [picking, setPicking] = useState(false)
   const [day, setDay] = useState(m.eventStartedAt ?? m.startedAt)
-  const [dayResult, setResult] = useState<Awaited<ReturnType<typeof window.yogurt.calendar.day>> | undefined>(details?.result)
+  const [dayResult, setResult] = useState<Awaited<ReturnType<typeof window.panda.calendar.day>> | undefined>(details?.result)
   const result = linked ? details?.result : dayResult
   const reserveCalendar = useRef(linked && !details)
   const [linking, setLinking] = useState(false)
@@ -121,7 +121,7 @@ function DateCard({ m, details, event, eventTitle, color, refreshLinked, chip, m
     ;(toggle.current ?? heading.current)?.focus({ preventScroll: true })
   }, [m.eventId, linking])
   const mountCard = useNotePopover(card, chip, onClose, !motionProps.inert)
-  const days = useRef(new Map<string, Awaited<ReturnType<typeof window.yogurt.calendar.day>>>())
+  const days = useRef(new Map<string, Awaited<ReturnType<typeof window.panda.calendar.day>>>())
   if (details) {
     if (details.result.status !== 'granted') days.current.clear()
     days.current.set(new Date(m.eventStartedAt ?? m.startedAt).toDateString(), details.result)
@@ -137,7 +137,7 @@ function DateCard({ m, details, event, eventTitle, color, refreshLinked, chip, m
   useEffect(() => {
     if (!calendar || linked) return
     let active = true
-    void window.yogurt.calendar.day(day, 'link-event').catch(() => ({ status: 'error' as const, events: [] })).then(value => {
+    void window.panda.calendar.day(day, 'link-event').catch(() => ({ status: 'error' as const, events: [] })).then(value => {
       if (!active) return
       if (value.status !== 'granted') days.current.clear()
       days.current.set(new Date(day).toDateString(), value)
@@ -155,13 +155,13 @@ function DateCard({ m, details, event, eventTitle, color, refreshLinked, chip, m
   useEffect(() => {
     if (!calendar || linked) return
     const refresh = () => setRevision(n => n + 1)
-    const off = window.yogurt.calendar.onChange(refresh)
-    const offEvents = window.yogurt.calendar.onEventsChange(refresh)
+    const off = window.panda.calendar.onChange(refresh)
+    const offEvents = window.panda.calendar.onEventsChange(refresh)
     window.addEventListener('focus', refresh)
     return () => { off(); offEvents(); window.removeEventListener('focus', refresh) }
   }, [calendar, linked])
   const refresh = () => linked ? refreshLinked() : setRevision(n => n + 1)
-  const connect = () => void window.yogurt.calendar.connect().then(refresh, () => linked ? refreshLinked() : setResult({ status: 'error', events: [] }))
+  const connect = () => void window.panda.calendar.connect().then(refresh, () => linked ? refreshLinked() : setResult({ status: 'error', events: [] }))
   const available = result?.status === 'granted'
   const browsing = calendar && !linked && (!result || available)
   useEffect(() => {
@@ -197,7 +197,7 @@ function DateCard({ m, details, event, eventTitle, color, refreshLinked, chip, m
     </div>
   </div>
   const recoveryAction = result && !available ? <div className="note-date-access flex flex-wrap items-center gap-x-3 gap-y-2">
-    <p role="status" className="text-xs text-muted">{result.status === 'error' ? t("Yogurt couldn't read your calendar") : t('Calendar access is off')}</p>
+    <p role="status" className="text-xs text-muted">{result.status === 'error' ? t("Panda couldn't read your calendar") : t('Calendar access is off')}</p>
     <div className="ms-auto flex shrink-0"><button ref={recovery} className="workspace-button" onClick={result.status === 'error' ? refresh : connect}>{result.status === 'error' ? t('Try again') : result.status === 'denied' ? t('Open System Settings') : t('Connect calendar')}</button></div>
   </div> : null
   return <PopupLayer anchor={chip} align="start"><div ref={mountCard} data-testid="note-date-card" {...motionProps} data-anchor="start" data-picking={browsing || picking} role="dialog" aria-label={t('Date')}
@@ -259,7 +259,7 @@ function EventPicker({ open = true, keyboard, m, day, result, loading, previous,
   const link = async (eventId: string | null) => {
     if (linking) return
     onLinking(true); setLinkError(false)
-    try { await window.yogurt.meetings.linkEvent(m.id, eventId, day) }
+    try { await window.panda.meetings.linkEvent(m.id, eventId, day) }
     catch { setLinkError(true) }
     finally { onLinking(false) }
   }
@@ -282,7 +282,7 @@ function EventPicker({ open = true, keyboard, m, day, result, loading, previous,
         </button>)}
     </div></ScrollFade>}
     {m.eventId && <button ref={unlink} data-testid="note-date-unlink" className="note-date-link" disabled={linking} onClick={() => void link(null)}><Unlink size={14} aria-hidden="true" /><span>{t('Unlink calendar event')}<small>{t('Keep the title, attendees and notes.')}</small></span></button>}
-    {linkError && <p role="alert" className="text-xs text-danger">{t("Yogurt couldn't update the calendar link.")}</p>}
+    {linkError && <p role="alert" className="text-xs text-danger">{t("Panda couldn't update the calendar link.")}</p>}
   </div>
 }
 

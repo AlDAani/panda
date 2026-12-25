@@ -36,7 +36,7 @@ function harness(recording = true, lineCount = 1) {
   const listeners = new Set<(line: Segment) => void>()
   const line = (startMs: number): Segment => ({ id: startMs, meetingId: 'meeting', track: 'them', speaker: null, startMs, endMs: startMs + 1000, text: `We reviewed item ${startMs}.` })
   const off = () => () => {}
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: true }), yogurt: {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: true }), panda: {
     transcript: { get: async () => Array.from({ length: lineCount }, (_, i) => line(i * 1000)), draft: async () => [], onDraft: off, onSpeakers: off, onReplaced: off, onPartial: off,
       onSegment: (fn: (line: Segment) => void) => { listeners.add(fn); return () => listeners.delete(fn) } },
     audio: { tracks: async () => [], onDeleted: off }, meetings: { onChange: off },

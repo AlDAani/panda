@@ -188,7 +188,7 @@ function NoticeArt() {
   return (
     <div className="ob-scene ob-notice">
       <div className="ob-prompt" data-testid="notice-art">
-        <AppIcon onboarding className="ob-prompt-icon" />
+        <AppIcon className="ob-prompt-icon" />
         <span className="ob-prompt-copy"><span className="ob-prompt-label">{t('Take notes?')}</span><span className="ob-prompt-title">{t('{app} call', { app: 'Zoom' })}</span></span>
         <span className="ob-prompt-button">{t('Start recording')}</span>
         <X size={13} className="ob-prompt-close" />
@@ -274,7 +274,7 @@ export function DictationArt({ shortcut }: { shortcut: string }) {
   )
 }
 
-/** Where to click in System Settings: its pane with Yogurt in the list, the switch turning on, and + for when it isn't listed */
+/** Where to click in System Settings: its pane with Panda in the list, the switch turning on, and + for when it isn't listed */
 export function SettingsWindowArt({ pane, section }: { pane: string; section?: string }) {
   return (
     <div data-testid="settings-window-art" className="ob-settings">
@@ -287,9 +287,9 @@ export function SettingsWindowArt({ pane, section }: { pane: string; section?: s
         {section && <p className="ob-settings-section">{section}</p>}
         <div className="ob-settings-list">
           <div className="ob-settings-row ob-settings-other"><span className="ob-app-icon" /><span className="ob-app-name" /><span className="ob-switch" /></div>
-          <div className="ob-settings-row ob-settings-yogurt">
-            <AppIcon onboarding className="ob-app-icon ob-app-yogurt" />
-            <span className="ob-settings-app">Yogurt</span>
+          <div className="ob-settings-row ob-settings-panda">
+            <AppIcon className="ob-app-icon ob-app-panda" />
+            <span className="ob-settings-app">Panda</span>
             <span className="ob-switch ob-switch-on" />
           </div>
           <div className="ob-settings-tools"><Plus size={11} /><span className="ob-settings-minus" /></div>

@@ -1,8 +1,9 @@
-import { closeSync, existsSync, openSync, renameSync, rmSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, openSync, rmSync, writeSync } from 'node:fs'
+import { renameNow } from '../heldFile'
 import { join } from 'node:path'
 
 /**
- * The mic without the other side's echo, for listening back (#166). Without headphones the mic hears them from the
+ * The mic without the other side's echo, for listening back. Without headphones the mic hears them from the
  * speakers, and the player plays both tracks at once, so their voice came out twice, a little apart. The echo canceller
  * already cleans the mic's 16 kHz copy for whisper (aec.ts); that copy is written here too, on meeting time, and kept
  * only for a meeting where echo was heard. The recording itself stays as it was: transcribing again, AI apps and backups
@@ -85,7 +86,7 @@ export function createCleanMic(dir: string) {
       fd = null
       buf = Buffer.alloc(0)
       try {
-        if (keep && !broken) { renameSync(part, file); return }
+        if (keep && !broken) { renameNow(part, file); return }
         rmSync(part, { force: true })
         // the recording changed (continued) or had no echo after all: an older copy would not match it
         if (!end.failed && existsSync(file)) rmSync(file, { force: true })

@@ -1,4 +1,8 @@
-import { newWindow } from './windows'
+import { discreet, hiddenWhenSharing, newWindow, stealthy } from './windows'
+import { autoGate } from './auto'
+import { callLog } from './calls'
+import { signalCall, signalOn } from './signals'
+import { autoRecord, recordByItself } from './visibilityHost'
 import { BrowserWindow, ipcMain, Notification, screen, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import type { Prompt } from './detect'
@@ -9,7 +13,7 @@ import { t } from '../shared/i18n'
 import { floatingType, floatOverFullScreen } from './float'
 import { activeMeeting, onMeetingStop } from './meeting'
 
-const BACKGROUND = process.env.YOGURT_BACKGROUND === '1'
+const BACKGROUND = process.env.PANDA_BACKGROUND === '1'
 const ACTIONS: readonly string[] = ['join-record', 'take-notes', 'close', 'stop', 'keep-going'] satisfies PromptAction[]
 const CARD_WIDTH = 381, MIN_REMINDER = 380, MAX_REMINDER = 520
 const FRAME_WAIT_MS = 300
@@ -23,7 +27,7 @@ function cardBounds(width: number) {
 function createCard(kind: PromptView['kind'], os = 'darwin'): BrowserWindow {
   const background = () => nativeTheme.shouldUseDarkColors ? '#29292B' : '#FFFFFF'
   // A Mac: the Take notes card is a non-activating panel like the widget, so clicking it (its X included) never makes
-  // Yogurt the active app and brings its window forward. The stop card takes keyboard focus, so it stays a plain window.
+  // Panda the active app and brings its window forward. The stop card takes keyboard focus, so it stays a plain window.
   const type = floatingType(os, kind !== 'stop' ? 'panel' : undefined, kind === 'stop')
   const w = newWindow({
     ...(type ? { type } : {}),
@@ -47,7 +51,7 @@ function createCard(kind: PromptView['kind'], os = 'darwin'): BrowserWindow {
  * Main decides what the buttons mean; this only shows the card and passes the click on.
  */
 export function createPrompts(d: {
-  /** the call-ended notice notifies only while Yogurt is away; every other prompt is the card alone */
+  /** the call-ended notice notifies only while Panda is away; every other prompt is the card alone */
   windowVisible(): boolean
   takeNotes(p: Prompt): void
   stop(meetingId: string): void
@@ -67,11 +71,11 @@ export function createPrompts(d: {
   let view: PromptView | null = null
   let prompt: Prompt | null = null
   let joinRecord: (() => void) | null = null
-  /** the call-ended system notification, while nothing of Yogurt is on screen; kept so its click still arrives */
+  /** the call-ended system notification, while nothing of Panda is on screen; kept so its click still arrives */
   let notice: { title: string; body: string; click: () => void; n?: Notification } | null = null
 
   const close = () => {
-    clearTimeout(fallback)
+    clearTimeout(fallback); autoGate.cancel()
     view = null; prompt = null; joinRecord = null
     if (card && !card.isDestroyed()) card.destroy()
     card = undefined
@@ -116,6 +120,23 @@ export function createPrompts(d: {
     }, FRAME_WAIT_MS)
   }
   const show = (v: PromptView) => {
+    if (v.kind === 'start' && autoRecord() && prompt) {
+      const p = prompt, how = autoGate.may(p.app)
+      const record = () => {
+        if (activeMeeting() || !autoRecord() || recordByItself(p, d.takeNotes)) return
+        // it could not start: offered as any call is
+        autoGate.block(); prompt = p; show(v)
+      }
+      if (how !== 'no') {
+        close()
+        return how === 'now' ? record() : autoGate.wait(p.app!, record)
+      }
+    }
+    if (discreet() && v.kind === 'start') { signalCall(v.app); if (stealthy()) return close() }
+    if (discreet() && v.kind === 'reminder' && hiddenWhenSharing()) return close()
+    // asked only when recordings do not stop by themselves; a sound says that this one still runs
+    if (v.kind === 'stop' && stealthy() && hiddenWhenSharing()) { signalOn(); return close() }
+    if (hiddenWhenSharing()) v = { ...v, title: '' }
     clearTimeout(fallback)
     const reuse = view?.kind === 'reminder' && v.kind !== 'stop'
     view = v
@@ -166,6 +187,7 @@ export function createPrompts(d: {
   })
   ipcMain.handle('prompt:act', (_e, action: unknown, reminderKey?: unknown) => {
     if (reminderKey !== undefined && (view?.kind !== 'reminder' || view.key !== reminderKey)) return
+    if (action === 'timeout') { callLog.unanswered(); act('close'); callLog.takeUnanswered() }
     if (ACTIONS.includes(action as PromptAction)) act(action as PromptAction)
   })
 
@@ -187,10 +209,10 @@ export function createPrompts(d: {
     offer,
     askStop(m: Meeting) { prompt = null; show({ kind: 'stop', meetingId: m.id, title: m.title }) },
     hide: close,
-    /** the recording stopped by itself because the call ended: no card, a notification while Yogurt is away; clicking it opens the note to resume */
+    /** the recording stopped by itself because the call ended: no card, a notification while Panda is away; clicking it opens the note to resume */
     stopped(m: Meeting) {
       close()
-      if (d.windowVisible()) return
+      if (discreet() || d.windowVisible()) return
       const title = t('Recording stopped when the call ended.'), body = m.title
       const click = () => {
         if (notice?.click !== click) return

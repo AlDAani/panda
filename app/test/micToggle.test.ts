@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { MicToggle } from '../src/renderer/src/components/MicToggle'
 import type { MicState } from '../src/shared/types'
 
-it('keeps red mute feedback on neutral surfaces and white pressed-cell feedback on the purple recorder', () => {
+it('keeps red mute feedback on neutral surfaces and white pressed-cell feedback on the green recorder', () => {
   const read = (file: string) => readFileSync(new URL(`../src/renderer/src/${file}`, import.meta.url), 'utf8')
   expect(read('styles.css')).toMatch(/\.note-mic-action\[aria-pressed=true\]:not\(:where\(\.workspace-recorder \*\)\) \{ color:var\(--danger\);/)
   expect(read('styles.css')).toContain(':not(:where(.workspace-recorder *)) { background:var(--control-pressed); }')

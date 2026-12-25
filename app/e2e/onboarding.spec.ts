@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,9 +8,9 @@ import { finishFirstRun, permissionRow } from './firstRun'
 const main = join(import.meta.dirname, '../out/main/index.js')
 
 test('first run: progress while the models arrive, then the home screen', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   // slow enough to see the bar (only the speech model is waited for)
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, YOGURT_FAKE_STEP_MS: '500' } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, PANDA_FAKE_STEP_MS: '500' } })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('onboarding')).toBeVisible()
@@ -28,8 +29,8 @@ test('first run: progress while the models arrive, then the home screen', async 
 })
 
 test('with fake downloads setup finishes by itself, and the second launch goes straight to home', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const env = { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData }
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const env = { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData }
   for (let i = 0; i < 2; i++) {
     const app = await electron.launch({ args: [main], env })
     try {
@@ -40,25 +41,25 @@ test('with fake downloads setup finishes by itself, and the second launch goes s
 })
 
 test('first run records as soon as speech and speakers are in; notes say they are getting ready, then write themselves once the notes model lands', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   // the notes model takes its time: everything else is quick; it lands well after the meeting and the question, however slow the machine
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, YOGURT_FAKE_NOTES_MODEL_MS: '40000' } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, PANDA_FAKE_NOTES_MODEL_MS: '40000' } })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible({ timeout: 10_000 })
     expect(readdirSync(join(userData, 'models')).includes('llm') && readdirSync(join(userData, 'models', 'llm')).some((f) => f.endsWith('.gguf'))).toBe(false)
     await page.getByTestId('new-note').or(page.getByTestId('past-empty').getByRole('button')).first().click()
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
-    const id = (await page.evaluate(() => window.yogurt.nav.current())).slice('/note/'.length)
-    await expect.poll(async () => (await page.evaluate((id) => window.yogurt.transcript.get(id), id)).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
+    const id = (await page.evaluate(() => window.panda.nav.current())).slice('/note/'.length)
+    await expect.poll(async () => (await page.evaluate((id) => window.panda.transcript.get(id), id)).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
     await page.getByTestId('note-stop').click()
     await page.getByRole('tab', { name: 'Summary', exact: true }).click()
-    await expect(page.getByTestId('note-enhanced-model-download')).toContainText("Waiting for Yogurt AI to download")
+    await expect(page.getByTestId('note-enhanced-model-download')).toContainText("Waiting for Panda AI to download")
     // a question waits too, and says why (never as if notes were being written)
     await page.getByTestId('chat-open').click()
     await page.getByTestId('chat-input').fill('What was decided?')
     await page.getByTestId('chat-input').press('Enter')
-    await expect(page.getByTestId('chat-turn').last()).toContainText("Your question is waiting for Yogurt's AI to download.")
+    await expect(page.getByTestId('chat-turn').last()).toContainText("Your question is waiting for Panda’s AI to download.")
     await expect(page.getByTestId('chat-turn').last()).not.toContainText('Generating notes')
     // the notes model lands: the notes are written without anyone asking, and the question is answered
     await expect(page.getByTestId('note-enhanced')).toHaveAttribute('data-status', 'done', { timeout: 60_000 })
@@ -69,27 +70,27 @@ test('first run records as soon as speech and speakers are in; notes say they ar
 // ---- the launch screen, the intro, the permissions page, Finish setup and the recording's own message ----
 
 const launchWith = (userData: string, env: Record<string, string> = {}) =>
-  electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, ...env } })
+  electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, ...env } })
 const fake = (app: ElectronApplication, fn: string, arg?: unknown) =>
   app.evaluate((_e, [fn, arg]) => (globalThis as any).__fake__[fn as string](arg), [fn, arg] as const)
 const settingsOf = (dir: string) => JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))
-const firstRun = { YOGURT_FAKE_PERMISSIONS: 'unknown', YOGURT_FAKE_CALENDAR: 'notDetermined' }
+const firstRun = { PANDA_FAKE_PERMISSIONS: 'unknown', PANDA_FAKE_CALENDAR: 'notDetermined' }
 const focus = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('focus')))
 
-test('a slow start shows the launch screen until Yogurt is ready, then goes', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await launchWith(userData, { YOGURT_FAKE_BOOT_MS: '2000' })
+test('a slow start shows the launch screen until Panda is ready, then goes', async () => {
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await launchWith(userData, { PANDA_FAKE_BOOT_MS: '2000' })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('boot-screen')).toBeVisible()
-    await expect(page.getByTestId('boot-screen')).toHaveAttribute('aria-label', 'Yogurt')
+    await expect(page.getByTestId('boot-screen')).toHaveAttribute('aria-label', 'Panda')
     await expect(page.getByTestId('home')).toBeVisible({ timeout: 15_000 })
     await expect(page.getByTestId('boot-screen')).toHaveCount(0)
   } finally { await app.close() }
 })
 
 test('a quick start goes straight to home, with the launch screen gone', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   const app = await launchWith(userData)
   try {
     const page = await app.firstWindow()
@@ -98,8 +99,8 @@ test('a quick start goes straight to home, with the launch screen gone', async (
   } finally { await app.close() }
 })
 
-test('the welcome says what Yogurt is on one screen, and Get started goes on to the permissions', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+test('the welcome says what Panda is on one screen, and Get started goes on to the permissions', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   const app = await launchWith(dir, firstRun)
   try {
     const page = await app.firstWindow()
@@ -133,7 +134,7 @@ test('the welcome says what Yogurt is on one screen, and Get started goes on to 
 })
 
 test('one page asks for every permission: each row says why and whether recording needs it, Allow asks the Mac in any order, and Accessibility goes through System Settings and back', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   const app = await launchWith(dir, firstRun)
   try {
     const page = await app.firstWindow()
@@ -202,7 +203,7 @@ test('one page asks for every permission: each row says why and whether recordin
     await expect(page.getByTestId('settings-guide')).toBeVisible()
     await expect(art).toHaveCount(0)
     await expect(page.getByTestId('settings-window-art')).toContainText('Accessibility')
-    await expect(page.getByRole('region', { name: 'Turn on Yogurt in System Settings', exact: true })).toContainText('In Accessibility, find Yogurt and turn it on.')
+    await expect(page.getByRole('region', { name: 'Turn on Panda in System Settings', exact: true })).toContainText('In Accessibility, find Panda and turn it on.')
     await expect(row('accessibility')).toHaveAttribute('data-state', 'away')
     await expect(row('accessibility').getByTestId('permission-waiting')).toHaveText('Finish in System Settings')
     await expect(allow('accessibility')).toHaveCount(0)
@@ -223,9 +224,9 @@ test('one page asks for every permission: each row says why and whether recordin
   } finally { await app.close() }
 })
 
-test('turned off before: the row says so, opens System Settings with the guide, notices it on return, and can reopen Yogurt', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await launchWith(dir, { YOGURT_FAKE_PERMISSIONS: 'denied', YOGURT_FAKE_CALENDAR: 'granted' })
+test('turned off before: the row says so, opens System Settings with the guide, notices it on return, and can reopen Panda', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await launchWith(dir, { PANDA_FAKE_PERMISSIONS: 'denied', PANDA_FAKE_CALENDAR: 'granted' })
   try {
     const page = await app.firstWindow()
     await page.getByTestId('intro-next').click()
@@ -234,7 +235,7 @@ test('turned off before: the row says so, opens System Settings with the guide, 
     await expect(mic.getByTestId('permission-detail')).toHaveText('Turned off before. Turn it on in System Settings.')
     await mic.getByTestId('permission-allow').click()
     const guide = page.getByTestId('settings-guide')
-    await expect(guide).toContainText('In Microphone, find Yogurt and turn it on.')
+    await expect(guide).toContainText('In Microphone, find Panda and turn it on.')
     await expect(page.getByTestId('settings-window-art')).toContainText('Microphone')
     expect((await fake(app, 'main') as { systemSettings: string[] }).systemSettings).toEqual([expect.stringContaining('Privacy_Microphone')])
     await page.getByText('Still not working?', { exact: true }).click()
@@ -248,7 +249,7 @@ test('turned off before: the row says so, opens System Settings with the guide, 
     await expect(audio).toHaveAttribute('data-state', 'denied')
     // the call audio pane, and its own list
     await audio.getByTestId('permission-allow').click()
-    await expect(guide).toContainText('under System Audio Recording Only, turn on Yogurt.')
+    await expect(guide).toContainText('under System Audio Recording Only, turn on Panda.')
     // it cannot be fixed right now: Continue stays shut, and "Set up later" goes on anyway
     await expect(page.getByTestId('step-continue')).toBeDisabled()
     await page.getByTestId('step-later').click()
@@ -257,7 +258,7 @@ test('turned off before: the row says so, opens System Settings with the guide, 
 })
 
 test('everything put off: home lists what is missing, essentials first, and can be put away until something new goes missing', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   const app = await launchWith(dir, firstRun)
   try {
     const page = await app.firstWindow()
@@ -358,9 +359,9 @@ test('everything put off: home lists what is missing, essentials first, and can 
 })
 
 test('starting a recording without the mic says so under the note, with a button that turns it on; one never asked is asked then', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   // the mic was turned off; call audio was put off in the first run
-  const app = await launchWith(dir, { YOGURT_FAKE_PERMISSIONS: 'granted', YOGURT_FAKE_MIC: 'denied' })
+  const app = await launchWith(dir, { PANDA_FAKE_PERMISSIONS: 'granted', PANDA_FAKE_MIC: 'denied' })
   try {
     const page = await app.firstWindow()
     await page.getByTestId('intro-next').click()
@@ -370,7 +371,7 @@ test('starting a recording without the mic says so under the note, with a button
     await page.getByTestId('new-note').or(page.getByTestId('past-empty').getByRole('button')).first().click()
     const hint = page.getByTestId('rec-hint')
     await expect(hint).toHaveAttribute('data-code', 'no-mic')
-    await expect(hint).toContainText("Yogurt can't hear your mic.")
+    await expect(hint).toContainText("Panda can’t hear your mic.")
     // call audio was never asked: asked as the recording started (the fake Mac says yes), so no message for it
     await expect.poll(async () => (await fake(app, 'permissions') as Record<string, string>).systemAudio).toBe('granted')
     await hint.getByTestId('rec-hint-fix').click()
@@ -384,8 +385,8 @@ test('starting a recording without the mic says so under the note, with a button
 })
 
 test('a "no" at the Mac\'s prompt when recording starts says so too', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await launchWith(dir, { YOGURT_FAKE_PERMISSIONS: 'granted', YOGURT_FAKE_ANSWER: 'deny' })
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await launchWith(dir, { PANDA_FAKE_PERMISSIONS: 'granted', PANDA_FAKE_ANSWER: 'deny' })
   try {
     const page = await app.firstWindow()
     // no permission to ask: the intro, dictation, the last page, then home

@@ -1,12 +1,13 @@
 import { expectFolderCount } from './folderCount'
-import { _electron as electron, expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 async function launch() {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-e2e-')),
+    ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-e2e-')),
   } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
@@ -60,10 +61,10 @@ test('folder checks show mixed membership, toggle the selection, and dragging re
   const { app, page } = await launch()
   try {
     const { target, other, ids } = await page.evaluate(async () => {
-      const target = (await window.yogurt.folders.create('Launch'))!
-      const other = (await window.yogurt.folders.create('Hiring'))!
-      const cards = await window.yogurt.meetings.cards({ limit: 4 })
-      await window.yogurt.folders.add(other.id, cards[0].id)
+      const target = (await window.panda.folders.create('Launch'))!
+      const other = (await window.panda.folders.create('Hiring'))!
+      const cards = await window.panda.meetings.cards({ limit: 4 })
+      await window.panda.folders.add(other.id, cards[0].id)
       return { target, other, ids: cards.map(card => card.id) }
     })
     await expect(page.getByTestId('past-note').first().getByTestId('past-note-folder')).toHaveText('Hiring')
@@ -77,7 +78,7 @@ test('folder checks show mixed membership, toggle the selection, and dragging re
     await expect(launch).toHaveAttribute('aria-checked', 'false')
     await expect(hiring).toHaveAttribute('aria-checked', 'mixed')
     await launch.click()
-    const memberships = () => page.evaluate(async ids => Promise.all(ids.slice(0, 2).map(async id => (await window.yogurt.folders.of(id)).map(folder => folder.id).sort())), ids)
+    const memberships = () => page.evaluate(async ids => Promise.all(ids.slice(0, 2).map(async id => (await window.panda.folders.of(id)).map(folder => folder.id).sort())), ids)
     await expect.poll(memberships).toEqual([[other.id, target.id].sort(), [target.id]])
     await expect(page.getByTestId('past-note').nth(1).getByTestId('past-note-folder')).toHaveText('Launch')
     await expect(launch).toHaveAttribute('aria-checked', 'true')
@@ -123,10 +124,10 @@ for (const theme of ['light', 'dark'] as const) test(`one selected meeting has t
   try {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     const { id, launch, hiring } = await page.evaluate(async () => {
-      const launch = (await window.yogurt.folders.create('Launch'))!.id
-      const hiring = (await window.yogurt.folders.create('Hiring'))!.id
-      const id = (await window.yogurt.meetings.cards({ limit: 1 }))[0].id
-      await window.yogurt.folders.add(hiring, id)
+      const launch = (await window.panda.folders.create('Launch'))!.id
+      const hiring = (await window.panda.folders.create('Hiring'))!.id
+      const id = (await window.panda.meetings.cards({ limit: 1 }))[0].id
+      await window.panda.folders.add(hiring, id)
       return { id, launch, hiring }
     })
     const row = page.getByTestId('past-note').first()
@@ -139,14 +140,14 @@ for (const theme of ['light', 'dark'] as const) test(`one selected meeting has t
     const picker = page.getByTestId('selection-folders')
     const first = picker.getByRole('menuitemcheckbox', { name: 'Launch', exact: true })
     const second = picker.getByRole('menuitemcheckbox', { name: 'Hiring', exact: true })
-    const memberships = () => page.evaluate(async id => (await window.yogurt.folders.of(id)).map(folder => folder.id).sort(), id)
+    const memberships = () => page.evaluate(async id => (await window.panda.folders.of(id)).map(folder => folder.id).sort(), id)
     // what the home list itself reads for this meeting, and whether the window's timers run: a stale row then says which side is behind
-    const listed = () => page.evaluate(async () => ((await window.yogurt.meetings.cards({ limit: 1 }))[0].folders ?? []).map(folder => folder.name))
+    const listed = () => page.evaluate(async () => ((await window.panda.meetings.cards({ limit: 1 }))[0].folders ?? []).map(folder => folder.name))
     const windowState = () => page.evaluate(() => `window ${document.visibilityState}, focused ${document.hasFocus()}`)
     // how many change events the window gets: a run of them that never pauses once kept the list from reloading
     await page.evaluate(() => {
       const seen = ((window as unknown as { changesSeen: number[] }).changesSeen = [] as number[])
-      window.yogurt.folders.onChange(() => seen.push(Date.now())); window.yogurt.meetings.onChange(() => seen.push(Date.now()))
+      window.panda.folders.onChange(() => seen.push(Date.now())); window.panda.meetings.onChange(() => seen.push(Date.now()))
     })
     const changes = () => page.evaluate(() => { const seen = (window as unknown as { changesSeen: number[] }).changesSeen, now = Date.now(); return `${seen.filter(at => now - at < 5000).length} change events in the last 5 s, ${seen.length} since the picker opened` })
     await expect(first).toHaveAttribute('aria-checked', 'false')

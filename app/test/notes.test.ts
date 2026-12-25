@@ -9,7 +9,7 @@ import { gistPrompt } from '../src/main/notes/gist'
 import { FOLLOW_UP_HEAD, transcriptText, type Llm } from '../src/main/notes/enhance'
 import type { NoteView } from '../src/shared/types'
 import { NotesAiError } from '../src/main/notesAi/error'
-import { attendeeMembership, matchingEmailAttendee } from '../src/shared/people'
+import { attendeeMembership, mergeNamedPeople } from '../src/shared/people'
 
 const dirs: string[] = []
 const stores: Store[] = []
@@ -26,9 +26,9 @@ const stopsOf = (s: { store: Store; m: Meeting; stopWith: (m: Meeting) => void }
 const until = (check: () => void) => vi.waitFor(check, { timeout: 5000, interval: 10 })
 
 function setup(o: { source?: string; summaryLanguage?: () => string; me?: string; named?: () => Promise<void>; namesWaitMs?: number; voiced?: (id: string) => Promise<void>; earlier?: Parameters<typeof hookNotes>[0]['earlier']; reply?: string | ((prompt: string) => string); during?: () => void; load?: Promise<void>; title?: string; recording?: () => boolean; smallMac?: boolean; needsLoad?: boolean; backlogMs?: () => number; dictating?: () => boolean } = {}) {
-  const d = mkdtempSync(join(tmpdir(), 'yogurt-notes-'))
+  const d = mkdtempSync(join(tmpdir(), 'panda-notes-'))
   dirs.push(d)
-  const store = openStore(join(d, 'yogurt.db'))
+  const store = openStore(join(d, 'panda.db'))
   stores.push(store)
   const m = store.createMeeting({ source: o.source, title: o.title ?? 'Sync', startedAt: 1, endedAt: 2, eventId: null, app: null, attendees: [], state: 'stopped' })
   store.addSegments([{ meetingId: m.id, track: 'them', startMs: 0, endMs: 1000, text: 'We ship Tuesday.', speaker: 'Priya Nair' }])
@@ -475,7 +475,7 @@ describe('hookNotes', () => {
     expect(s.notes.view(s.m.id).step).toBeUndefined()
   })
 
-  // #436: live transcription paused, so at Stop the saved recording finishes the transcript and then asks for the notes
+  // live transcription paused, so at Stop the saved recording finishes the transcript and then asks for the notes
   it('live transcript finished by the saved recording: Transcribing clears, and the summary is written when it is done', async () => {
     const s = setup()
     s.store.updateMeeting(s.m.id, { transcriptionPending: true, transcriptionState: 'queued' })
@@ -551,15 +551,6 @@ describe('hookNotes', () => {
     expect(s.store.notes(s.m.id)).toMatchObject({ mine: 'latest exact edit', enhanced: 'edited enhanced copy', edited: true })
     expect(s.notes.pendingDraftId()).toBeUndefined()
     expect(s.notes.view(s.m.id).saves?.mine).toEqual({ revision: 2, status: 'saved' })
-  })
-  it('My notes from the iPhone save as the next revision and tell an open editor what they replaced', () => {
-    const s = setup()
-    expect(s.notes.setMine(s.m.id, 'typed on the desktop', 3).status).toBe('saved')
-    expect(s.notes.phoneMine(s.m.id, 'typed on the phone')).toEqual({ revision: 4, status: 'saved' })
-    expect(s.store.notes(s.m.id).mine).toBe('typed on the phone')
-    expect(s.sent.at(-1)).toMatchObject({ mine: 'typed on the phone', mineFrom: 'typed on the desktop', saves: { mine: { revision: 4, status: 'saved' } } })
-    // the editor's next edit comes after it
-    expect(s.notes.setMine(s.m.id, 'both', 5).status).toBe('saved')
   })
   it('retains an oversized note in full without acknowledging a truncated save, then saves a shorter revision', () => {
     const s = setup(), original = s.store.notes(s.m.id).mine
@@ -712,10 +703,10 @@ describe('hookNotes', () => {
   })
   it('another AI that fails says why on the note, until the next try', async () => {
     let failing = true
-    const s = setup({ reply: () => { if (failing) throw new NotesAiError('Yogurt couldn’t reach Ollama. Check that it’s running.'); return '## Plan\n- Ship.' } })
+    const s = setup({ reply: () => { if (failing) throw new NotesAiError('Panda couldn’t reach Ollama. Check that it’s running.'); return '## Plan\n- Ship.' } })
     s.transcribed()
     await s.notes.writeAgain(s.m.id)
-    expect(s.notes.view(s.m.id)).toMatchObject({ status: 'failed', error: 'Yogurt couldn’t reach Ollama. Check that it’s running.' })
+    expect(s.notes.view(s.m.id)).toMatchObject({ status: 'failed', error: 'Panda couldn’t reach Ollama. Check that it’s running.' })
     failing = false
     await s.notes.writeAgain(s.m.id)
     expect(s.notes.view(s.m.id).error).toBeUndefined()
@@ -838,7 +829,7 @@ describe('hookNotes', () => {
     reopened.updateMeeting(id, { attendees: [ann] })
     expect(notes.view(id).peopleChanged).toBe(true)
   })
-  it('notes written before Yogurt kept who was there are not marked out of date for their attendees', async () => {
+  it('notes written before Panda kept who was there are not marked out of date for their attendees', async () => {
     const s = setup()
     s.store.updateMeeting(s.m.id, { attendees: [{ name: 'Ann Lee', email: null }] })
     s.store.setNotes(s.m.id, { enhanced: '## Old' })
@@ -1091,8 +1082,9 @@ it('filling an email-only attendee name neither shows the change notice nor rewr
   const before = s.store.meeting(s.m.id)!.attendees
   s.store.setNotes(s.m.id, { enhanced: 'Saved summary' })
   s.store.setWrittenWith(s.m.id, attendeeMembership(before))
-  const match = matchingEmailAttendee('Jamie Quill', before)!
-  s.store.updateMeeting(s.m.id, { attendees: [{ ...match, name: 'Jamie Quill' }] })
+  const attendees = mergeNamedPeople([...before, { name: 'Jamie Quill', email: null }])
+  expect(attendees).toEqual([{ name: 'Jamie Quill', email }])
+  s.store.updateMeeting(s.m.id, { attendees })
   s.notes.applyPeople(s.m.id)
   await wait(60)
   expect(s.notes.view(s.m.id)).toMatchObject({ peopleChanged: false, enhanced: 'Saved summary' })

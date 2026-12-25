@@ -66,10 +66,10 @@ const realLookup: ProcessLookup = {
   kill: (pid) => { try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ } },
 }
 
-/** the speech programs Yogurt starts: a left-over one of either is cleaned up */
+/** the speech programs Panda starts: a left-over one of either is cleaned up */
 const SERVERS = ['whisper-server', 'parakeet-server']
 /**
- * A whisper-server (or parakeet-server) left over from a Yogurt that was killed would hold memory and a port forever.
+ * A whisper-server (or parakeet-server) left over from a Panda that was killed would hold memory and a port forever.
  * The pid file names it; it is killed only if that pid is still a program called that (pids get reused).
  */
 export function killStale(pidFile: string, deps: ProcessLookup = realLookup) {
@@ -108,7 +108,7 @@ type Opts = {
   /** told once when that happens (the speed check measured with the graphics, so it times again on the next start) */
   onGpuOff?: () => void
   /**
-   * With gpuFallback: does a launch on the graphics card hear words in a known clip? Some cards (#92 an Adreno, #76 a
+   * With gpuFallback: does a launch on the graphics card hear words in a known clip? Some cards (an Adreno, a
    * Radeon RX 9070 XT) load whisper and answer every request with nothing; then it runs on the processor instead.
    */
   checkGpu?: (url: string) => Promise<boolean>
@@ -121,7 +121,7 @@ export const RELAUNCH_BACKOFF_MS = [1000, 5000, 15_000]
 /** this long without trouble since the last relaunch, and the relaunches are all there again */
 export const HEALTHY_RESET_MS = 10 * 60_000
 /**
- * On the processor, a model that takes longer than the audio it reads can't keep up with a meeting (#156: large-v3-turbo
+ * On the processor, a model that takes longer than the audio it reads can't keep up with a meeting (large-v3-turbo
  * took 1.7 times a clip's length on an i5-10400F). The time counts waiting behind the other track's request, which is
  * what keeping up means.
  */
@@ -162,11 +162,11 @@ export function createWhisperServer(o: Opts) {
     console.error(`${name} ${why}; starting it again without the graphics card`)
     o.onGpuOff?.()
   }
-  /** hangs on the graphics card (gpuFallback): the second one turns them off (#76) */
+  /** hangs on the graphics card (gpuFallback): the second one turns them off */
   let gpuHangs = 0
-  /** a hang on the graphics card twice (#76: a GTX 1050 Ti under Vulkan never answered) turns them off for good */
+  /** a hang on the graphics card twice (a GTX 1050 Ti under Vulkan never answered) turns them off for good */
   const GPU_HANGS = 2
-  /** launches Yogurt itself ended (quitting, stopping): dying while loading is then no sign of a graphics driver (#127) */
+  /** launches Panda itself ended (quitting, stopping): dying while loading is then no sign of a graphics driver */
   const ended = new WeakSet<ChildProcess>()
 
   const launch = async (): Promise<string> => {
@@ -178,7 +178,7 @@ export function createWhisperServer(o: Opts) {
     if (whisper) args.push('-bs', '5')
     if (o.vadModel && whisper) args.push('--vad', '-vm', o.vadModel)
     if (cpuOnly) args.push('-ng')
-    // which model goes in the log too: a report of poor transcripts needs to know if a smaller model was picked (#107)
+    // which model goes in the log too: a report of poor transcripts needs to know if a smaller model was picked
     console.info('ASR', `${name} starts with ${basename(o.model)} on ${cpuOnly ? 'the processor' : 'the graphics card if it can'}`)
     const p = o.fork ? o.fork(args) : spawn(o.binary, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
     launches++
@@ -263,7 +263,7 @@ export function createWhisperServer(o: Opts) {
     /** a new meeting: all relaunches again */
     resetBudget() { used = 0 },
     /**
-     * The graphics card gets another chance (#156: once set aside it stayed off until Yogurt restarted, and the saved
+     * The graphics card gets another chance (once set aside it stayed off until Panda restarted, and the saved
      * recording was read on a processor too slow for the model). Asked with no meeting using the server, at the next
      * meeting and before a saved recording; within a meeting, a card that failed twice stays off. true: it will try.
      */
@@ -337,8 +337,8 @@ export type WhisperServer = ReturnType<typeof createWhisperServer>
 
 /**
  * What the transcriber does when a request fails. Anything but a timeout is checked with a ping. A timeout on the
- * graphics card means it hung (#76: the health check still answers then). On the processor, a server that still
- * answers is slow, not stuck (#156): relaunching it would only start the same slow work again and spend the meeting's
+ * graphics card means it hung (the health check still answers then). On the processor, a server that still
+ * answers is slow, not stuck: relaunching it would only start the same slow work again and spend the meeting's
  * relaunches, so the request just fails (the saved recording fills it in) and `slow` is told.
  */
 export const recoverer = (srv: WhisperServer, on: { slow?: () => void; gaveUp?: () => void } = {}) => async (reason: 'gone' | 'timeout', used?: string): Promise<boolean> => {

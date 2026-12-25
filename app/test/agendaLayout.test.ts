@@ -59,7 +59,7 @@ beforeEach(() => {
   downloading = false; offered = true
   vi.stubGlobal('getComputedStyle', (element: unknown) => element === download ? { minWidth: '50px' } : style)
   vi.stubGlobal('document', { getElementById: () => ({}), activeElement: null })
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), yogurt: { capabilities: { calendar: true } },
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), panda: { capabilities: { calendar: true } },
     localStorage: { getItem: (key: string) => stored.get(key), setItem: (key: string, value: string) => stored.set(key, value) } })
   vi.stubGlobal('ResizeObserver', class {
     constructor(private resize: () => void) {}
@@ -156,7 +156,7 @@ it('leaves the recorder room when the existing AI download control appears', () 
 
 it('keeps one open state and sidebar reservation while every page changes inside the workspace', () => {
   workspace.clientWidth = 480; render(); render(); click()
-  for (page of ['Meeting', 'Ask', 'Ask thread', 'Folder', 'Search', 'Shared links', 'Trash']) {
+  for (page of ['Meeting', 'Ask', 'Ask thread', 'Folder', 'Search', 'Trash']) {
     render(); render()
     expect(tree.props['data-agenda-open']).toBe(true)
     expect(find(tree, 'home-agenda-toggle')!.props['aria-expanded']).toBe(true)

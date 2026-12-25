@@ -8,13 +8,65 @@ import { serveMcp } from '../src/main/mcp/socket'
 import { mcpAddress } from '../src/main/mcp/paths'
 import { randomBytes } from 'node:crypto'
 
+type Schema = { type?: string; enum?: string[]; items?: Schema; properties?: Record<string, Schema>; required?: string[] }
+/** a schema in short, without its descriptions: `?` marks an argument that may be left out */
+const shape = (s: Schema): string => s.enum ? s.enum.join('|') : s.type === 'array' ? `[${shape(s.items ?? {})}]` : s.type !== 'object' ? String(s.type)
+  : `{ ${Object.entries(s.properties ?? {}).map(([k, v]) => `${k}${s.required?.includes(k) ? '' : '?'}: ${shape(v)}`).join(', ')} }`.replace('{  }', '{ }')
+const MEETING = 'title: string, started_at: string, ended_at?: string, attendees?: [{ name: string, email?: string }], transcript?: string, transcript_lines?: [{ start_ms?: number, end_ms?: number, speaker?: string, text: string }], summary?: string, my_notes?: string, folder?: string, create_folder?: boolean, write_summary?: boolean, source_id?: string'
+const ARGUMENTS = {
+  list_folders: '{ }',
+  list_meetings: '{ query?: string, folder?: string, person?: string, limit?: number, before?: string }',
+  get_meeting: '{ id: string }',
+  get_transcript: '{ id: string, format?: text|lines }',
+  live_transcript: '{ since_ms?: number }',
+  search: '{ query: string, folder?: string, person?: string, limit?: number }',
+  ask: '{ question: string, folder?: string, meeting_ids?: [string] }',
+  list_people: '{ limit?: number }',
+  upcoming_meetings: '{ }',
+  calendar_day: '{ date: string }',
+  list_trash: '{ }',
+  get_settings: '{ }',
+  export_meeting: '{ id: string, side?: summary|my_notes }',
+  get_audio: '{ id: string }',
+  create_folder: '{ name: string }',
+  rename_folder: '{ folder: string, name: string }',
+  delete_folder: '{ folder: string }',
+  add_to_folder: '{ folder: string, id: string }',
+  remove_from_folder: '{ folder: string, id: string }',
+  accept_folder_suggestion: '{ id: string }',
+  dismiss_folder_suggestion: '{ id: string }',
+  rename_meeting: '{ id: string, title: string }',
+  set_attendees: '{ id: string, attendees: [{ name: string, email?: string }] }',
+  link_calendar_event: '{ id: string, event_id: string, date?: string }',
+  unlink_calendar_event: '{ id: string }',
+  trash_meeting: '{ id: string }',
+  restore_meeting: '{ id: string }',
+  prepare_meeting: '{ event_id: string, date?: string }',
+  set_my_notes: '{ id: string, markdown: string, mode?: replace|append }',
+  set_summary: '{ id: string, markdown: string }',
+  rewrite_summary: '{ id: string, instruction?: string }',
+  start_recording: '{ title?: string, event_id?: string }',
+  pause_recording: '{ id?: string }',
+  resume_recording: '{ id?: string }',
+  stop_recording: '{ id?: string }',
+  set_custom_words: '{ words: [string] }',
+  set_spoken_language: '{ language: en|zh|de|es|ru|ko|fr|ja|pt|tr|pl|ca|nl|ar|sv|it|id|hi|fi|vi|he|uk|el|ms|cs|ro|da|hu|ta|no|th|ur|hr|bg|lt|la|mi|ml|cy|sk|te|fa|lv|bn|sr|az|sl|kn|et|mk|br|eu|is|hy|ne|mn|bs|kk|sq|sw|gl|mr|pa|si|km|sn|yo|so|af|oc|ka|be|tg|sd|gu|am|yi|lo|uz|fo|ht|ps|tk|nn|mt|sa|lb|my|bo|tl|mg|as|tt|haw|ln|ha|ba|jw|su|multi }',
+  set_transcription_timing: '{ timing: live|after-call|manual }',
+  set_summary_timing: '{ timing: after-call|manual }',
+  set_summary_language: '{ language: string }',
+  create_meeting: `{ ${MEETING} }`,
+  import_meetings: `{ meetings: [{ ${MEETING} }] }`,
+}
+
 describe('the MCP server', () => {
   it('says who it is and that it has tools, in the protocol version the app asked for when it knows it', async () => {
     const { mcp } = setup()
     const r = await mcp.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude-ai', version: '1' } } })
-    expect(r).toMatchObject({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'yogurt', version: '0.1.0' } } })
-    const odd = await mcp.handle({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '1999-01-01' } }) as { result: { protocolVersion: string } }
-    expect(odd.result.protocolVersion).toBe('2025-06-18')
+    expect(r).toMatchObject({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'panda', version: '0.1.0' } } })
+    // an AI app set up long ago may speak an older one; one Panda does not know gets the newest
+    const answered = async (protocolVersion: string) => (await mcp.handle({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion } }) as { result: { protocolVersion: string } }).result.protocolVersion
+    for (const known of ['2025-06-18', '2025-03-26', '2024-11-05']) expect(await answered(known)).toBe(known)
+    expect(await answered('1999-01-01')).toBe('2025-06-18')
   })
   it('lists its tools: the reading ones read only, the rest marked as changes, and removing or replacing ones as destructive', async () => {
     const { mcp } = setup()
@@ -31,6 +83,9 @@ describe('the MCP server', () => {
     expect(tools.map((t) => t.name).filter((n) => /empty|purge|delete_meeting|delete_audio|forever/.test(n))).toEqual([])
     expect(MCP_TOOLS).toEqual(tools)
   })
+  it('takes the same arguments as ever: AI apps and what people wrote for them go by these', () => {
+    expect(Object.fromEntries(MCP_TOOLS.map((t) => [t.name, shape(t.inputSchema as Schema)]))).toEqual(ARGUMENTS)
+  })
   it("tells other apps' models about the Mac on a Mac, and about Ogg files on Windows and Linux", async () => {
     const audioText = async (platform?: string) => {
       const { mcp } = setup({ platform })
@@ -40,7 +95,7 @@ describe('the MCP server', () => {
     }
     const mac = "A meeting's recording as files on this Mac: one per side (track me: the person's microphone; them: the other side of the call), AAC in .m4a. Gives paths, which apps on this Mac can open."
     const here = await audioText()
-    expect(here).toEqual([expect.stringMatching(/^Yogurt holds the person's meeting notes, transcripts and recordings on this Mac\. Use list_meetings or search to find a meeting, then get_meeting, get_transcript or get_audio\./), mac])
+    expect(here).toEqual([expect.stringMatching(/^Panda holds the person's meeting notes, transcripts and recordings on this Mac\. Use list_meetings or search to find a meeting, then get_meeting, get_transcript or get_audio\./), mac])
     expect(await audioText('darwin')).toEqual(here)
     for (const p of ['win32', 'linux']) {
       const [instructions, audio] = await audioText(p)
@@ -105,14 +160,14 @@ describe('the MCP server', () => {
     expect(hits[0]).toMatchObject({ meeting_id: older.id, title: 'Budget review' })
     expect(hits[0].snippet).toMatch(/\*\*travel\*\*/i)
   })
-  it('gives each meeting a link that opens it in Yogurt, wherever it names one', async () => {
+  it('gives each meeting a link that opens it in Panda, wherever it names one', async () => {
     const { mcp, older } = setup()
-    const link = `yogurt://meeting/${older.id}`
+    const link = `panda://meeting/${older.id}`
     expect((await json(mcp, 'list_meetings', { query: 'travel' }))[0].link).toBe(link)
     expect((await json(mcp, 'get_meeting', { id: older.id })).link).toBe(link)
     expect((await json(mcp, 'search', { query: 'travel' }))[0].link).toBe(link)
     const said = await mcp.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) as { result: { instructions: string } }
-    expect(said.result.instructions).toContain('yogurt://meeting/')
+    expect(said.result.instructions).toContain('panda://meeting/')
   })
   it("gives the audio files' paths on this Mac", async () => {
     const { mcp, older, dir } = setup()

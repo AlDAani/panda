@@ -20,7 +20,7 @@ export function useSpoken(): readonly [Spoken | undefined, (v: Spoken) => Promis
       if (saving.current) return
       const request = ++revision.current
       try {
-        const prefs = await window.yogurt.settings.get()
+        const prefs = await window.panda.settings.get()
         if (request === revision.current) { setSpoken(prefs.spoken); toasts.close('spoken-read-error') }
       } catch { if (request === revision.current) retryToast('spoken-read-error', t("Couldn't load the spoken language."), 'spoken-read-retry', load) }
     }
@@ -32,7 +32,7 @@ export function useSpoken(): readonly [Spoken | undefined, (v: Spoken) => Promis
     const request = ++revision.current
     saving.current = true
     try {
-      await window.yogurt.settings.setSpoken(v)
+      await window.panda.settings.setSpoken(v)
       if (request === revision.current) { setSpoken(v); toasts.close('spoken-save-error') }
       return true
     } catch {
@@ -43,13 +43,17 @@ export function useSpoken(): readonly [Spoken | undefined, (v: Spoken) => Promis
   return [spoken, pick]
 }
 
-type MeetingLanguage = { id: string; recording: boolean; transcribe: (spoken: Spoken) => Promise<boolean> }
+type MeetingLanguage = { file?: Spoken; reading?: boolean; id: string; recording: boolean; transcribe: (spoken: Spoken) => Promise<boolean> }
 /** The spoken language beside the transcript tools. */
-export const SpokenMenu = (meeting: MeetingLanguage) => <SpokenPicker key={meeting.id} state={useSpoken()} meeting={meeting} />
+const ofFile = async () => true
+export const SpokenMenu = (meeting: MeetingLanguage) => {
+  const usual = useSpoken()
+  return <SpokenPicker key={meeting.id} state={meeting.file ? [meeting.file, ofFile] : usual} disabled={!!meeting.file && meeting.reading} meeting={meeting} />
+}
 
 /**
  * The spoken language as a menu: English only (faster, nothing guessed) or Other language, which turns the menu into
- * the list to pick from, in the style of the one Ask picks meetings from: Auto (Yogurt hears which
+ * the list to pick from, in the style of the one Ask picks meetings from: Auto (Panda hears which
  * language it is) and every language to pin instead, so none is guessed. Choosing counts for the recording going on
  * from its next words, and is remembered for the next ones. settings: the control in Settings, which opens downward.
  */
@@ -96,7 +100,7 @@ export function SpokenPicker({ state: [spoken, pick], settings = false, disabled
     if (spoken === v) return
     const request = ++choice.current
     if (await pick(v) === false || !meeting || settings) return
-    if (await window.yogurt.transcript.canReread(meeting.id).catch(() => false) && request === choice.current) {
+    if (await window.panda.transcript.canReread(meeting.id).catch(() => false) && request === choice.current) {
       button.current?.focus({ preventScroll: true })
       setClosing(false); setConfirm(v)
     }
@@ -145,7 +149,7 @@ export function SpokenPicker({ state: [spoken, pick], settings = false, disabled
     ]} />
   const row = 'workspace-menu-row'
   const tick = (on: boolean) => <Check size={15} aria-hidden="true" className={`ms-auto shrink-0 ${on ? '' : 'invisible'}`} />
-  const about = t('Yogurt listens for the language being spoken. Pick it for meetings that are not in English.')
+  const about = t('Panda listens for the language being spoken. Pick it for meetings that are not in English.')
   const toggle = (e: React.MouseEvent) => { setListing(false); setOpen((o) => o ? false : e.detail > 0 ? 'pointer' : 'keyboard') }
   const anchor = 'end'
   return (
@@ -153,15 +157,15 @@ export function SpokenPicker({ state: [spoken, pick], settings = false, disabled
       {confirm && <Modal testId="spoken-confirm" role="alertdialog"
         title={confirm === 'multi' ? t('Transcribe again with Auto?') : t('Transcribe again in {language}?', { language: spokenLanguageName(confirm, ui) })}
         description={meeting?.recording
-          ? t('Yogurt will transcribe this recording again after you stop. New words use the new language now.')
-          : t('Yogurt can listen to this recording again using the new language setting.')}
+          ? t('Panda will transcribe this recording again after you stop. New words use the new language now.')
+          : t('Panda can listen to this recording again using the new language setting.')}
         onCancel={() => setConfirm(undefined)} busy={busy} closing={closing}>
         <div className="modal-actions">
           <button data-testid="spoken-confirm-yes" data-dialog-focus className="modal-button primary" disabled={busy || closing} onClick={() => void transcribe()}>{t('Transcribe again')}</button>
           <ModalClose data-dialog-cancel data-testid="spoken-confirm-no" className="workspace-button" disabled={busy}>{t('Not now')}</ModalClose>
         </div>
       </Modal>}
-      <ActionTooltip visibleText="[data-testid=spoken-name]"><button ref={button} data-testid="spoken-chip" aria-haspopup="menu" aria-expanded={!!open} aria-label={name}
+      <ActionTooltip visibleText="[data-testid=spoken-name]"><button ref={button} disabled={disabled} data-testid="spoken-chip" aria-haspopup="menu" aria-expanded={!!open} aria-label={name}
         onClick={toggle} className="bar-btn flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs leading-5 text-muted hover:text-ink aria-expanded:text-ink">
         <span data-testid="spoken-name" className="truncate">{name}</span>
         <ChevronDown size={11} aria-hidden="true" className="shrink-0" />

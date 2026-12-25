@@ -1,3 +1,4 @@
+import { respellable } from './languages'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { companyDomain } from '../shared/people'
@@ -26,7 +27,7 @@ export function companyOf(email: string): string | null {
   return parts.map((p) => p[0].toUpperCase() + p.slice(1)).join('-')
 }
 
-/** the person using Yogurt: their name, and their own addresses as the calendar shows them on invites */
+/** the person using Panda: their name, and their own addresses as the calendar shows them on invites */
 let ownerName = () => ''
 const ownEmails = new Set<string>()
 export const setOwnerName = (f: () => string): void => { ownerName = f }
@@ -103,8 +104,8 @@ export function editDistance(a: string, b: string, limit = Infinity): number {
 }
 
 /**
- * Where the word list is: the Mac's own; on Windows and Linux the same list (Webster's 2nd, public domain, fetched by
- * scripts/native.mjs into resources/dict) next to the app, then a Linux computer's own
+ * Where the word list is: the Mac's own; on Windows and Linux the same list (Webster's 2nd, public domain) next to the
+ * app if a build put it there, then a Linux computer's own
  */
 export function dictionaryFiles(platform: string, resourcesPath: string | undefined): string[] {
   if (platform === 'darwin') return ['/usr/share/dict/words']
@@ -169,12 +170,12 @@ function findTerms(w: MeetingWords): Term[] {
   const people = w.names.filter(looksLikeName).flatMap((n) => n.split(/\s+/)).map((x) => term(x, 'name'))
   const seen = new Set<string>()
   return [...whole(w.jargon ?? [], 'jargon'), ...whole(w.companies, 'company'), ...people, ...titleTerms(w.title).map((x) => term(x, 'title'))]
-    .filter((t) => (t.acronym || t.key.length >= MIN_RESPELL - 1) && !seen.has(t.key) && seen.add(t.key))
+    .filter((t) => respellable(t.spelled) && (t.acronym || t.key.length >= MIN_RESPELL - 1) && !seen.has(t.key) && seen.add(t.key))
 }
 
 /**
  * How near a heard span is to a term: 0 the same letters, 1 one letter off, 2 sounds the same and two letters off or
- * cut short by a letter or two ("Frigad" for Frigade); null not near
+ * cut short by a letter or two ("Zentri" for Zentrik); null not near
  */
 function nearness(heard: string, sound: () => string, t: Term): number | null {
   if (heard === t.key) return 0

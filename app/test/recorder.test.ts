@@ -21,7 +21,7 @@ let initial: (value: WidgetView | null) => void
 const stop = vi.fn(), off = vi.fn()
 beforeEach(() => {
   hooks.states = []; hooks.refs = []; hooks.effects = []; vi.clearAllMocks()
-  vi.stubGlobal('window', { yogurt: {
+  vi.stubGlobal('window', { panda: {
     meetings: { stop },
     widget: { state: () => new Promise(resolve => { initial = resolve }), onState: (cb: typeof changed) => { changed = cb; return off } },
   } })

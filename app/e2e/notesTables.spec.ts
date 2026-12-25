@@ -1,18 +1,19 @@
 import { openFromCorner } from './cornerNavigation'
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
+import { electron } from './electron'
 import { spawn } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const main = join(import.meta.dirname, '../out/main/index.js')
-const helper = join(import.meta.dirname, '../resources/bin/yogurt-mcp')
+const helper = join(import.meta.dirname, '../resources/bin/panda-mcp')
 const fake = <T>(app: ElectronApplication, fn: string, arg?: unknown): Promise<T> =>
   app.evaluate((_e, [fn, arg]) => (globalThis as unknown as Record<string, Record<string, (a?: unknown) => unknown>>).__fake__[fn as string](arg), [fn, arg] as const) as Promise<T>
 
-/** an AI app talking MCP to yogurt-mcp, one JSON message a line */
+/** an AI app talking MCP to panda-mcp, one JSON message a line */
 function aiApp(userData: string) {
-  const child = spawn(helper, [], { env: { ...process.env, YOGURT_USER_DATA: userData, YOGURT_MCP_NO_LAUNCH: '1' } })
+  const child = spawn(helper, [], { env: { ...process.env, PANDA_USER_DATA: userData, PANDA_MCP_NO_LAUNCH: '1' } })
   const replies = new Map<number, { result: { content?: Array<{ text: string }>; isError?: boolean } }>()
   let buf = '', next = 1
   child.stdout.setEncoding('utf8')
@@ -33,13 +34,13 @@ function aiApp(userData: string) {
 const TABLE = ['## Numbers', '', '| Region | Q3 | Q4 |', '| --- | --- | --- |', '| EMEA | 1.2 | 1.4 |', '| US | 3 | 3.1 |', '', 'Next: send the deck.'].join('\n')
 
 test('a Markdown table in My notes shows as a table: written over MCP, pasted, and edited back to Markdown', async ({}, info) => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-tables-'))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_BACKGROUND: '1', YOGURT_USER_DATA: userData } })
+  const userData = mkdtempSync(join(tmpdir(), 'panda-tables-'))
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_BACKGROUND: '1', PANDA_USER_DATA: userData } })
   let ai: ReturnType<typeof aiApp> | undefined
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible()
-    // the helper only talks to a running Yogurt: start it once the app is up
+    // the helper only talks to a running Panda: start it once the app is up
     ai = aiApp(userData)
     await (await app.browserWindow(page)).evaluate(w => w.setContentSize(1200, 850))
     await fake(app, 'manyMeetings', { n: 2, clean: true })
@@ -54,7 +55,7 @@ test('a Markdown table in My notes shows as a table: written over MCP, pasted, a
     const wrote = await ai!.tool('set_my_notes', { id: first.id, markdown: TABLE })
     expect(wrote.isError).toBe(false)
     await page.keyboard.press('Escape')
-    await page.evaluate(id => window.yogurt.nav.go(`/note/${id}`), first.id)
+    await page.evaluate(id => window.panda.nav.go(`/note/${id}`), first.id)
     await page.getByTestId('note-notes-tab').click()
     const notes = page.getByTestId('note-mine')
     await expect(notes.locator('table th')).toHaveText(['Region', 'Q3', 'Q4'])
@@ -78,7 +79,7 @@ test('a Markdown table in My notes shows as a table: written over MCP, pasted, a
       .toBe(TABLE.replace('| US | 3 | 3.1 |', '| US | 3 | 3.15 |'))
 
     // 3. pasting Markdown text with a table into another meeting's notes
-    await page.evaluate(id => window.yogurt.nav.go(`/note/${id}`), second.id)
+    await page.evaluate(id => window.panda.nav.go(`/note/${id}`), second.id)
     await page.getByTestId('note-notes-tab').click()
     await notes.click()
     await notes.evaluate((el, text) => {

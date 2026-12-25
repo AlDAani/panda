@@ -1,19 +1,20 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
+import { spawn } from '../childProcess'
 import os from 'node:os'
 import { createInterface } from 'node:readline'
 import { WATCH_EVERY_MS, type Watch, type WatchLine } from './index'
 
-/** Watches running now, so quitting can end them (they end by themselves when Yogurt's end of stdin closes) */
+/** Watches running now, so quitting can end them (they end by themselves when Panda's end of stdin closes) */
 const running = new Set<ChildProcess>()
 export const killAllWatches = () => { for (const c of running) c.kill('SIGKILL'); running.clear() }
 
-/** The helper's arguments: with the processes on the mic known, only their windows are read (#98) */
+/** The helper's arguments: with the processes on the mic known, only their windows are read */
 export const watchArgs = (ids: string[], pids: number[] = []): string[] =>
   ['call-watch', String(WATCH_EVERY_MS), ...pids.flatMap((pid) => ['--pid', String(pid)]), ...ids]
 
-/** yogurt-mac call-watch (or yogurt-system on Linux): one JSON line per reading of the call app, until its stdin is closed */
+/** panda-mac call-watch (or panda-system on Windows and Linux): one JSON line per reading of the call app, until its stdin is closed */
 export const helperWatch = (binary: () => string): Watch => (ids, onLine, pids) => {
-  const child = spawn(binary(), watchArgs(ids, pids), { stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawn(binary(), watchArgs(ids, pids), { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
   running.add(child)
   // recording and transcription come first
   if (child.pid) { try { os.setPriority(child.pid, 10) } catch { /* it may have exited already */ } }

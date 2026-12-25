@@ -35,7 +35,7 @@ const SILENT_FRAMES = 100
 const SILENT = 1e-7
 /**
  * AEC3 finds the room's delay itself, but only out to about half a second. With the mic track a steady way behind
- * theirs (asr/echoDetect.ts offsetMs, #181), their audio is held back by the offset less this much, so what is left for
+ * theirs (asr/echoDetect.ts offsetMs), their audio is held back by the offset less this much, so what is left for
  * AEC3 to find is short and their audio still arrives before its copy on the mic. Changed only by a real move: AEC3
  * starts its search again each time.
  */

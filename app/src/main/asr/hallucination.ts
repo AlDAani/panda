@@ -74,7 +74,7 @@ export const isSilenceGuess = (text: string): boolean => GUESSES.has(tokens(text
 
 /**
  * The credit line at the end of a subtitled video, which whisper writes over quiet audio with a different name each time
- * ("Редактор субтитров А.Семкин Корректор А.Егорова", #138). Never something said in a meeting, so it goes whatever the
+ * ("Редактор субтитров А.Семкин Корректор А.Егорова"). Never something said in a meeting, so it goes whatever the
  * audio was: the line must start with the credit and stay short, so a sentence about subtitles stays.
  */
 const CREDITS = [
@@ -92,7 +92,7 @@ export const isSubtitleCredit = (text: string): boolean => {
 }
 
 /**
- * Whisper sometimes reads names from its prompt back as a speaker label before real speech ("Eric and Sam Lee: so let
+ * Whisper sometimes reads names from its prompt back as a speaker label before real speech ("Owen and Sam Lee: so let
  * me just get"). The label goes when it is the prompt word for word; a colon after words of its own stays.
  */
 export function withoutPromptLabel(text: string, prompt: string): string {
@@ -101,7 +101,7 @@ export function withoutPromptLabel(text: string, prompt: string): string {
   const label = tokens(m[1]), p = tokens(prompt)
   if (!label.length || !p.length) return text
   // in order, or shuffled with its little words dropped ("GmbH, Corinna Weber Jonas Braun:" from "With Corinna Weber and
-  // Jonas Braun of Acme GmbH", #30): every word of the label is the prompt's, none of its own
+  // Jonas Braun of Acme GmbH"): every word of the label is the prompt's, none of its own
   const words = new Set(p)
   const inPrompt = p.some((_, i) => label.every((w, k) => p[i + k] === w)) || label.every((w) => words.has(w))
   return inPrompt ? m[2] : text

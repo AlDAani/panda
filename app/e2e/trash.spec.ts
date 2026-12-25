@@ -1,6 +1,7 @@
 import { expectFolderCount } from './folderCount'
 import { openTrash, pressSettingsShortcut } from './cornerNavigation'
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,8 +10,8 @@ import { backgroundPixel } from './backgroundPixel'
 const main = join(import.meta.dirname, '../out/main/index.js')
 
 async function launch() {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-trash-'))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData } })
+  const userData = mkdtempSync(join(tmpdir(), 'panda-trash-'))
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
   return { app, page, userData }
@@ -222,7 +223,7 @@ test('the Trash: deleted meetings wait there, out of Meetings, folders and searc
     await del(page, 'Design crit')
     await expect(page.getByTestId('past-note')).toHaveCount(2)
     await expectFolderCount(page, 'Team', 0)
-    expect((await page.evaluate(() => window.yogurt.search.query('Weekly'))).map((h) => h.title)).toEqual([])
+    expect((await page.evaluate(() => window.panda.search.query('Weekly'))).map((h) => h.title)).toEqual([])
 
     await openTrash(page)
     await expect(page.getByTestId('trash-page').getByRole('heading', { level: 1 })).toHaveText('Trash')
@@ -257,7 +258,7 @@ test('the Trash: deleted meetings wait there, out of Meetings, folders and searc
     await expectFolderCount(page, 'Team', 1)
     await page.getByTestId('nav-home').click()
     await expect(page.getByTestId('past-note')).toHaveCount(4)
-    expect((await page.evaluate(() => window.yogurt.search.query('Weekly'))).map((h) => h.title)).toEqual(['Weekly sync'])
+    expect((await page.evaluate(() => window.panda.search.query('Weekly'))).map((h) => h.title)).toEqual(['Weekly sync'])
   } finally { await app.close() }
 })
 
@@ -265,8 +266,8 @@ test('Empty Trash asks first, then deletes every meeting in it for good, recordi
   const { app, page, userData } = await launch()
   try {
     await withMeetings(app, page)
-    const ids = await page.evaluate(async () => (await window.yogurt.meetings.cards({ limit: 2 })).map((c) => c.id))
-    for (const id of ids) expect(await page.evaluate((id) => window.yogurt.meetings.trash(id), id)).toBe('trashed')
+    const ids = await page.evaluate(async () => (await window.panda.meetings.cards({ limit: 2 })).map((c) => c.id))
+    for (const id of ids) expect(await page.evaluate((id) => window.panda.meetings.trash(id), id)).toBe('trashed')
     await openTrash(page)
     await expect(page.getByTestId('trash-row')).toHaveCount(2)
     await page.getByTestId('trash-empty').click()
@@ -275,7 +276,7 @@ test('Empty Trash asks first, then deletes every meeting in it for good, recordi
     await expect(page.getByTestId('trash-empty-cancel')).toBeFocused()
     // Settings does not open over the question, nor answer it (the request has reached the window after a round trip to main)
     await pressSettingsShortcut(app, page)
-    await page.evaluate(async () => { await window.yogurt.nav.current(); await new Promise(done => setTimeout(done, 100)) })
+    await page.evaluate(async () => { await window.panda.nav.current(); await new Promise(done => setTimeout(done, 100)) })
     await expect(page.getByTestId('settings-dialog')).toHaveCount(0)
     await expect(confirm).toBeVisible()
     await page.keyboard.press('Escape')
@@ -286,7 +287,7 @@ test('Empty Trash asks first, then deletes every meeting in it for good, recordi
     await expect(confirm).toHaveCount(0)
     await expect(page.getByTestId('trash-none')).toBeVisible()
     for (const id of ids) {
-      expect(await page.evaluate((id) => window.yogurt.meetings.get(id), id)).toBeUndefined()
+      expect(await page.evaluate((id) => window.panda.meetings.get(id), id)).toBeUndefined()
       expect(existsSync(join(userData, 'meetings', id))).toBe(false)
     }
     await page.getByTestId('nav-home').click()

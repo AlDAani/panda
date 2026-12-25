@@ -2,7 +2,7 @@ type Blocker = { start(type: 'prevent-app-suspension'): number; stop(id: number)
 
 /**
  * While a meeting records, the computer doesn't go to sleep on its own: a laptop left on the table in a room meeting
- * would otherwise idle-sleep and cut the recording off (#254). Only system sleep is held off: the screen still turns
+ * would otherwise idle-sleep and cut the recording off. Only system sleep is held off: the screen still turns
  * off, and closing the lid still sleeps the computer, as people expect.
  */
 export function createKeepAwake(blocker: Blocker) {

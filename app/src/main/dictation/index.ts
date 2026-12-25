@@ -1,7 +1,7 @@
-import { newWindow } from '../windows'
+import { hiddenWhenSharing, newWindow } from '../windows'
 import { BrowserWindow, globalShortcut, ipcMain, powerMonitor, screen, systemPreferences } from 'electron'
 import { join } from 'node:path'
-import { DEFAULT_SHORTCUT, dictationAvailable, pillBounds, dictationUnanswered, heldKeys, sameShortcut, soloKeyOf, type DictationSettings, type DictationView } from '../../shared/dictation'
+import { altGr, DEFAULT_SHORTCUT, dictationAvailable, pillBounds, dictationUnanswered, heldKeys, sameShortcut, soloKeyOf, type DictationSettings, type DictationView } from '../../shared/dictation'
 import { floatingType, floatOverFullScreen } from '../float'
 import { keepPanelStill, preventPanelActivation } from '../notificationBridge'
 import { loadSettings, updateSettings } from '../settings'
@@ -182,7 +182,8 @@ export function hookDictation(d: { settingsFile: string; profile: string; englis
     },
     show() {
       pressedAt = Date.now()
-      pill().showInactive()
+      const card = pill()
+      if (!hiddenWhenSharing()) card.showInactive()
       shownAt = Date.now()
       cueing = true
       // each dictation starts back at the bottom centre, as a drag lasts only for the one it moved
@@ -299,7 +300,7 @@ export function hookDictation(d: { settingsFile: string; profile: string; englis
   /** Suspend the current binding while the field learns its replacement. */
   const apply = (retryFn = false) => {
     const c = conf()
-    const conflict = shortcutConflict(c.shortcut)
+    const conflict = shortcutConflict(c.shortcut) || altGr(c.shortcut, process.platform === 'darwin')
     if (registered && (picker || !c.on || registered !== c.shortcut || conflict)) { globalShortcut.unregister(registered); registered = null }
     taken = conflict
     // Fn while the field picks (the page can't see it); Fn or a right-side modifier as the shortcut itself
@@ -364,6 +365,7 @@ export function hookDictation(d: { settingsFile: string; profile: string; englis
       taken = true
       return settings()
     }
+    if (typeof p.shortcut === 'string' && altGr(p.shortcut, process.platform === 'darwin')) return settings()
     const now = loadSettings(d.settingsFile).dictation ?? {}
     if (typeof p.shortcut === 'string' && p.shortcut !== conf().shortcut && session.active()) session.cancel()
     updateSettings(d.settingsFile, { ...(p.on === true ? { dictationPromptHidden: true } : {}), dictation: {

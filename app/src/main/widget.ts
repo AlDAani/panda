@@ -1,4 +1,5 @@
-import { newWindow } from './windows'
+import { discreet, newWindow } from './windows'
+import { tellAfter } from './discreet'
 import { isDeepStrictEqual } from 'node:util'
 import { recordingSpeech, silentSpeech } from '../shared/speechWave'
 import { BrowserWindow, ipcMain, Notification, screen } from 'electron'
@@ -14,10 +15,10 @@ import { isFake } from './paths'
 import { t, onLanguage } from '../shared/i18n'
 import { MAX_WIDGET_SURFACE, notchLayout, type DisplayNotch, widgetLayout, widgetDragLayout, widgetRestLayout, widgetSizedPill, widgetContains, type WidgetSurface, type WidgetLayout } from '../shared/widgetMorph'
 
-const BACKGROUND = process.env.YOGURT_BACKGROUND === '1'
+const BACKGROUND = process.env.PANDA_BACKGROUND === '1'
 const FIRST_W = 79, FIRST_H = 42
 
-/** Remembered while Yogurt runs, including the next meeting and temporary warning cards. */
+/** Remembered while Panda runs, including the next meeting and temporary warning cards. */
 let lastWidth = FIRST_W
 let lastPosition: { x: number; y: number } | null = null
 
@@ -75,12 +76,12 @@ const broadcast = (channel: string, v: unknown) => { for (const w of BrowserWind
  * The recording-only pill grows into its transcript and warning. Finished
  * meetings use a native notification. The notch stays visible while paused and while the recording finishes.
  */
-export function createWidget(d: { open(meetingId: string): void; stop(meetingId: string): void; foreground(): boolean; recordingIndicator?(): RecordingIndicator; notch?(): DisplayNotch | null; os?: string
+export function createWidget(d: { open(meetingId: string): void; foreground(): boolean; recordingIndicator?(): RecordingIndicator; notch?(): DisplayNotch | null; os?: string
   /** the pill or notch came on or went off screen (onScreen): the menu bar leaves its timer to it */
   onScreenChanged?(): void
   /** the computer the windows are made for (a Mac's panel, a tool window elsewhere) */
   windowOs?: string
-  /** the computer Yogurt really runs on (tests pass one) */
+  /** the computer Panda really runs on (tests pass one) */
   platform?: NodeJS.Platform }) {
   const model = new WidgetModel(d.os)
   let speech = silentSpeech
@@ -103,8 +104,8 @@ export function createWidget(d: { open(meetingId: string): void; stop(meetingId:
   let dragPosition: { x: number; y: number } | null = null
   let noteTimer: NodeJS.Timeout | undefined
   let notifyOnChange = false
-  /** the person just ended it (the app was in front, or they pressed the pill), so a success banner would only repeat it */
-  let stoppedHere = false, stopPressed = false
+  /** the person just ended it (the app was in front), so a success banner would only repeat it */
+  let stoppedHere = false
   let notice: { title: string; body: string; meetingId: string } | null = null
   let notification: Notification | undefined
   /** what a test can see: the window itself is hidden in tests */
@@ -161,7 +162,7 @@ export function createWidget(d: { open(meetingId: string): void; stop(meetingId:
     place(next ?? undefined)
   }
 
-  /** what's on: the pill (or notch) would show while Yogurt is in the background */
+  /** what's on: the pill (or notch) would show while Panda is in the background */
   const inBackground = () => {
     const view = model.view(Date.now())
     return !!view && (d.recordingIndicator?.() ?? 'pill') !== 'off' && (!!layout?.notch || (view.kind === 'recording' && !view.paused))
@@ -215,7 +216,7 @@ export function createWidget(d: { open(meetingId: string): void; stop(meetingId:
     if (win && model.view(Date.now())?.kind === 'captured') close()
     speech = silentSpeech
     floors.me.length = floors.them.length = 0
-    notifyOnChange = false; notice = null; stopPressed = false
+    notifyOnChange = false; notice = null; deaf = undefined
     model.start({ id: m.id, title: m.title, transcriptionDeferred: m.transcriptionDeferred, transcriptionManual: m.transcriptionState === 'manual', startedAt: m.resume ? m.resume.startedAt - m.resume.capturedMs : m.startedAt })
     open(); push()
   })
@@ -224,7 +225,7 @@ export function createWidget(d: { open(meetingId: string): void; stop(meetingId:
     // The following change event reports whether the stopped metadata was saved.
     model.stop(Date.now())
     notifyOnChange = true
-    stoppedHere = stopPressed || d.foreground(); stopPressed = false
+    stoppedHere = d.foreground()
     if (layout?.notch) {
       const stoppingWindow = win
       const finish = () => { if (win === stoppingWindow && model.view(Date.now())?.kind === 'captured') close() }
@@ -233,6 +234,7 @@ export function createWidget(d: { open(meetingId: string): void; stop(meetingId:
     push()
   })
   // renamed in the note while it records
+  let deaf: string | undefined
   onMeetingChange((m: Meeting) => {
     if (model.meetingId !== m.id) return
     model.retitle(m.title)
@@ -240,12 +242,13 @@ export function createWidget(d: { open(meetingId: string): void; stop(meetingId:
     const view = model.view(Date.now())
     if (notifyOnChange && view?.kind === 'captured') {
       notifyOnChange = false
-      const completed = { title: view.note?.text ?? (view.crashed ? t('Recording stopped. Your notes are safe.') : t('Meeting captured')), body: m.title, meetingId: m.id }
-      const quiet = stoppedHere && !view.note && !view.crashed
+      const completed = { title: view.note?.text ?? (discreet() && !view.crashed ? deaf : undefined) ?? (view.crashed ? t('Recording stopped. Your notes are safe.') : t('Meeting captured')), body: m.title, meetingId: m.id }
+      const missing = deaf, quiet = stoppedHere && !view.note && !view.crashed
       void recordingFinished(m.id).then(() => {
         // The call-ended prompt already owns its native notification.
-        if (view.callEnded) return
+        if (view.callEnded && !(discreet() && (missing || view.note))) return
         notice = completed
+        if (discreet()) { if (view.note || view.crashed || missing) tellAfter(completed); return }
         if (quiet || BACKGROUND || isFake() || !Notification.isSupported()) return
         notification?.close()
         notification = new Notification({ title: completed.title, body: completed.body, silent: true })
@@ -267,6 +270,7 @@ export function createWidget(d: { open(meetingId: string): void; stop(meetingId:
     } else if (e.t === 'paused' && e.meetingId === model.meetingId) { model.pause(e.paused, e.at); push() }
     else if (e.t === 'warn') {
       model.warn(e.code); push()
+      if (['no-mic', 'no-system-audio', 'mic-lost', 'mic-back'].includes(e.code)) deaf = model.missing(Date.now())
       // a notice about the transcript lets the recorder close again by itself
       const id = model.meetingId
       setTimeout(() => { if (model.meetingId === id) push() }, NOTICE_OPEN_MS + 100)
@@ -289,12 +293,6 @@ export function createWidget(d: { open(meetingId: string): void; stop(meetingId:
     clearTimeout(pointerTimer); pressed = false; report()
     if (win && !win.isDestroyed()) { win.webContents.send('widget:reset'); hitTest(); win.hide() }
     d.open(id)
-  })
-  ipcMain.on('widget:stop', (e) => {
-    const id = model.meetingId
-    if (!id || !owns(e.sender) || model.view(Date.now())?.kind !== 'recording') return
-    stopPressed = true
-    d.stop(id)
   })
   ipcMain.handle('widget:layout', () => win && !win.isDestroyed() ? layout : null)
   ipcMain.on('widget:surface', (e, value: unknown) => {

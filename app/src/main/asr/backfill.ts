@@ -1,10 +1,9 @@
 import { spawn } from 'node:child_process'
 import type { Track } from '../capture'
-import { readWav } from '../fakeCapture'
 
 /**
  * A meeting recorded before the speech model was in keeps its audio; once the model arrives the saved recording is
- * transcribed (#30). The recorder decodes its own file to 16 kHz mono, and the audio goes through the same pipeline as
+ * transcribed. The recorder decodes its own file to 16 kHz mono, and the audio goes through the same pipeline as
  * a live meeting: 100 ms pieces on meeting time (the files are on meeting time), both tracks side by side so the echo
  * check lines them up, never faster than whisper keeps up (the pipeline drops what waits past its limit).
  */
@@ -78,6 +77,3 @@ export async function* helperDecode(binary: string, file: string): AsyncGenerato
     if (code !== 0) throw new Error(`decoding ${file} failed (${code}): ${err.trim()}`)
   } finally { if (!finished) child.kill() }
 }
-
-/** Fake mode records wav: read as it is */
-export async function* wavDecode(file: string): AsyncGenerator<Float32Array> { yield readWav(file) }

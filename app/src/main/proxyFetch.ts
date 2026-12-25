@@ -19,7 +19,7 @@ const PROXY_DOWN = /net::ERR_(PROXY_CONNECTION_FAILED|TUNNEL_CONNECTION_FAILED|S
 
 /**
  * Node's own fetch never looks at the system proxy. Behind Clash, v2rayN or a company proxy in "system proxy" mode the
- * browser worked while the model downloads went straight out and were cut (#199). So each request asks the system
+ * browser worked while the model downloads went straight out and were cut. So each request asks the system
  * first: with a proxy it goes through the system's network, without one it stays on Node's fetch exactly as before.
  * A proxy that isn't there falls back to Node's fetch too, so a stale setting never breaks what worked without it.
  */

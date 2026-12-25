@@ -24,9 +24,9 @@ const unmutedOne = [{ ms: 0, speaking: [], participants: ['Ana Ruiz', 'Me Myself
 
 /** a library on a real database, the catch-up over it, and how often each meeting's lines were read */
 function rig(o: { remember?: boolean; pause?: () => Promise<unknown>; log?: (line: string) => void } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-catchup-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-catchup-'))
   dirs.push(dir)
-  const store = openStore(join(dir, 'yogurt.db'))
+  const store = openStore(join(dir, 'panda.db'))
   stores.push(store)
   const linesOf = store.segments.bind(store)
   const reads = new Map<string, number>()
@@ -46,7 +46,7 @@ function rig(o: { remember?: boolean; pause?: () => Promise<unknown>; log?: (lin
   const twoVoices: TellApart = async (request) => { asked.push(request.file.split('/')[0]); return { turns: request.spans.map((s, i) => ({ ...s, voice: i % 2 })), voices: 2 } }
   const voices = hookVoices({
     store, queue: createQueue({ recording: () => false, smallMac: false }), on: () => set.on, model: () => set.model, myNames: () => set.names,
-    trackFile, helper: () => '/bin/yogurt-audio', tellApart: twoVoices, log: o.log ?? (() => {}),
+    trackFile, helper: () => '/bin/panda-audio', tellApart: twoVoices, log: o.log ?? (() => {}),
     passed: { version: (id) => passed.get(id), add: (id, version) => { passed.set(id, version) } },
     meetings: () => store.finishedIds(1000), changed: () => {},
     ...(o.remember === false ? {} : { touched: touchedMeetings(store.db) }), ...(o.pause ? { pause: o.pause } : {}),
@@ -143,7 +143,6 @@ describe('what was found out about a meeting stops counting when the meeting cha
     ['a line with no name is added', (r) => nothingToDo(r).namedRoom,
       (r, id) => r.store.addSegments([{ meetingId: id, track: 'me', startMs: 9000, endMs: 9900, text: 'One more thing.', speaker: null }])],
     ["a line's name is taken off", (r) => nothingToDo(r).namedRoom, (r, id) => r.store.setSegmentSpeakers([{ id: mic(r, id)[0].id, speaker: 'me' }])],
-    ['a hidden line is shown again', (r) => r.meeting({ mic: ['Speaker 1', 'Speaker 2'], hidden: ['me'] }), (r, id) => r.store.showSegments(id)],
     ["the other side's lines are deleted: it was a room", (r) => r.meeting({ mic: ['me', 'me'], them: [null, null, null] }), (r, id) => r.store.deleteSegments(them(r, id).map((s) => s.id))],
     ["the other side's lines are hidden as echo: it was a room", (r) => r.meeting({ mic: ['me', 'me'], them: [null, null, null] }), (r, id) => r.store.hideSegments(them(r, id).map((s) => s.id))],
     ['its transcript is replaced', (r) => nothingToDo(r).namedRoom, (r, id) => {

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AnnouncementCard, AnnouncementDeck, type Announcement } from '../src/renderer/src/components/Announcements'
 import { advanceAnnouncement } from '../src/renderer/src/announcementMotion'

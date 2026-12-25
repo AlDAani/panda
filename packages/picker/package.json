@@ -1,5 +1,5 @@
 {
-  "name": "@yogurt/picker",
+  "name": "@panda/picker",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
@@ -17,7 +17,6 @@
   },
   "devDependencies": {
     "@types/node": "24.19.2",
-    "tsx": "4.23.15",
     "vite": "8.3.7",
     "typescript": "5.9.3",
     "vitest": "5.0.4"

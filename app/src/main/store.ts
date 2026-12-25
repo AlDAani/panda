@@ -213,12 +213,13 @@ function around(raw: string, pairs: string[]): SnippetPart[] {
 }
 
 /**
- * What the iPhone has to fetch again, by trigger so every write path is seen (the app, backup import, the Trash).
- * One row per thing: a new change drops its older row, so the log never outgrows what it describes and a
- * phone behind by any amount gets each thing once. companion/records.ts reads it.
+ * What changed, by trigger so every write path is seen (the app, backup import, the Trash): autoExport.ts reads here
+ * which files in the person's folder to write again. One row per thing: a new change drops its older row, so the log
+ * never outgrows what it describes and a reader behind by any amount gets each thing once. The names are from the
+ * iPhone companion, which is gone; the tables are in people's databases, so they keep them.
  */
 const COMPANION_SOURCES: Array<{ table: string; entity: string; id: string; update: string }> = [
-  // only what the phone shows: opening a note or a folder suggestion is no change to it
+  // only what a reader of the log shows: opening a note or a folder suggestion is no change to it
   { table: 'meetings', entity: 'meeting', id: 'id', update: 'title, started_at, ended_at, attendees, app, trashed_at, language' },
   { table: 'notes', entity: 'notes', id: 'meeting_id', update: 'mine, enhanced' },
   { table: 'segments', entity: 'segments', id: 'meeting_id', update: 'start_ms, end_ms, text, speaker, hidden' },
@@ -240,7 +241,7 @@ function companionTables(db: DatabaseSync) {
       CREATE UNIQUE INDEX IF NOT EXISTS companion_changes_entity ON companion_changes(entity, entity_id);
       CREATE TABLE IF NOT EXISTS companion_devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, public_key TEXT NOT NULL, paired_at INTEGER NOT NULL, last_seen INTEGER);
       CREATE TABLE IF NOT EXISTS companion_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`)
-    // the epoch names this log: a phone seeing a new one starts again from 0 (its seq numbers mean nothing here)
+    // the epoch names this log: a reader seeing a new one starts again from 0 (its seq numbers mean nothing here)
     db.prepare(`INSERT ${fresh ? 'OR REPLACE' : 'OR IGNORE'} INTO companion_meta (key, value) VALUES ('epoch', ?)`).run(randomUUID())
     const version = db.prepare("SELECT value FROM companion_meta WHERE key = 'triggers'").get()?.value
     if (fresh || Number(version) !== COMPANION_TRIGGERS) {
@@ -254,7 +255,7 @@ function companionTables(db: DatabaseSync) {
           CREATE TRIGGER companion_${s.table}_au AFTER UPDATE OF ${s.update} ON ${s.table} BEGIN ${log(s.entity, `old.${s.id}`)} ${log(s.entity, `new.${s.id}`)} END;`)
       }
       // a folder's record says where it comes in the list, and one made, renamed or deleted moves the others: they all
-      // go out again, so a phone never holds two at one place (a reorder writes every folder's place itself)
+      // go out again, so a reader never holds two at one place (a reorder writes every folder's place itself)
       db.exec(`CREATE TRIGGER companion_folders_order_ai AFTER INSERT ON folders BEGIN ${LOG_ALL_FOLDERS} END;
         CREATE TRIGGER companion_folders_order_ad AFTER DELETE ON folders BEGIN ${LOG_ALL_FOLDERS} END;
         CREATE TRIGGER companion_folders_order_au AFTER UPDATE OF name ON folders BEGIN ${LOG_ALL_FOLDERS} END;`)
@@ -262,7 +263,7 @@ function companionTables(db: DatabaseSync) {
       if (!fresh && !(Number(version) >= 2)) db.exec(LOG_ALL_FOLDERS)
       db.prepare("INSERT OR REPLACE INTO companion_meta (key, value) VALUES ('triggers', ?)").run(String(COMPANION_TRIGGERS))
     }
-    // a database from before the log: everything in it is new to a phone
+    // a database from before the log: everything in it is new to a reader
     if (fresh) for (const s of COMPANION_SOURCES) db.exec(`INSERT OR IGNORE INTO companion_changes (entity, entity_id, at) SELECT DISTINCT '${s.entity}', ${s.id}, 0 FROM ${s.table}`)
     db.exec('COMMIT')
   } catch (e) { db.exec('ROLLBACK'); throw e }
@@ -294,16 +295,21 @@ export function timeQueries(db: DatabaseSync, note: (what: string, ms: number) =
 export class Store {
   /** public only so tests can poke at tables */
   readonly db: DatabaseSync
-  constructor(file: string, o: { readOnly?: boolean } = {}) {
-    this.db = o.readOnly ? new DatabaseSync(file, { readOnly: true }) : new DatabaseSync(file)
+  /** patienceMs: how long to wait, while it is opened, for another program that has it locked. Later nothing waits: the app would stand still */
+  constructor(file: string, o: { readOnly?: boolean; patienceMs?: number } = {}) {
+    this.db = o.readOnly ? new DatabaseSync(file, { readOnly: true }) : new DatabaseSync(file, { timeout: o.patienceMs ?? 0 })
     timeQueries(this.db)
     // a second connection that only reads (search's thread): the app's own connection set the tables up
     if (o.readOnly) return
+    // one that is left open would hold the file against the next try
+    try { this.setUp(); this.db.exec('PRAGMA busy_timeout = 0') } catch (e) { this.db.close(); throw e }
+  }
+  private setUp() {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA foreign_keys = ON;
       CREATE TABLE IF NOT EXISTS own_emails (email TEXT PRIMARY KEY);
-      -- Kept after meeting deletion so its owner can still stop sharing. Credentials are sealed by safeStorage.
+      -- Links to shared meetings, from when there were any. Nothing reads or writes it now.
       CREATE TABLE IF NOT EXISTS meeting_shares (id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL, payload TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS meeting_shares_meeting ON meeting_shares(meeting_id);
       CREATE TABLE IF NOT EXISTS meetings (
@@ -351,7 +357,7 @@ export class Store {
     if (!folderCols.includes('icon')) this.db.exec("ALTER TABLE folders ADD COLUMN icon TEXT NOT NULL DEFAULT 'folder'")
     if (!folderCols.includes('color')) this.db.exec("ALTER TABLE folders ADD COLUMN color TEXT NOT NULL DEFAULT 'default'")
     if (!folderCols.includes('position')) this.db.exec('ALTER TABLE folders ADD COLUMN position INTEGER')
-    // when its name, and its look (icon and colour), were last changed: what settles an edit made on a phone as well.
+    // when its name, and its look (icon and colour), were last changed.
     // A folder from before these were kept has had both since it was made, as far as anyone can tell
     for (const name of ['name_changed_at', 'appearance_changed_at']) {
       if (!folderCols.includes(name)) this.db.exec(`ALTER TABLE folders ADD COLUMN ${name} INTEGER; UPDATE folders SET ${name} = created_at`)
@@ -432,10 +438,10 @@ export class Store {
     if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'speakers'").get()) {
       this.db.exec("UPDATE segments SET speaker = NULL WHERE track = 'them'; DROP TABLE speakers")
     }
-    // Meetings recorded before transcripts were tracked (0.3.15) were never marked as waiting: a finished one with not
-    // one line is marked once, so a recording made before the speech model was in gets transcribed (#30). Once only: a
-    // meeting that really had nothing to transcribe is not tried on every launch. Version 1 (0.3.31) marked stopped
-    // meetings only; one whose empty notes were written is done, so version 2 marks those too.
+    // Meetings recorded before transcripts were tracked were never marked as waiting: a finished one with not
+    // one line is marked once, so a recording made before the speech model was in gets transcribed. Once only: a
+    // meeting that really had nothing to transcribe is not tried on every launch. The first mark (user_version 1) was for
+    // stopped meetings only; one whose empty notes were written is done, so version 2 marks those too.
     if (Number((this.db.prepare('PRAGMA user_version').get() as Row).user_version) < 2) {
       this.db.exec(`UPDATE meetings SET transcription_pending = 1 WHERE state IN ('stopped', 'done') AND trashed_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM segments s WHERE s.meeting_id = meetings.id)`)
@@ -686,7 +692,6 @@ export class Store {
       } catch { return [] }
     })
   }
-  clearRecordingSpeakers(id: string) { this.db.prepare('DELETE FROM recording_speakers WHERE meeting_id=?').run(id) }
   transcriptionDraft(id: string): Omit<Segment,'id'>[] {
     return this.db.prepare('SELECT payload FROM transcription_drafts WHERE meeting_id = ? ORDER BY rowid').all(id).flatMap(row => readDraftLines(row.payload))
   }
@@ -760,20 +765,6 @@ export class Store {
       this.db.exec('COMMIT')
     } catch (e) { this.db.exec('ROLLBACK'); throw e }
   }
-  /** The person wants the hidden lines back: all of a meeting's, or the ones given */
-  showSegments(meetingId: string, ids?: number[]) {
-    const rows = (this.db.prepare('SELECT id, text FROM segments WHERE meeting_id = ? AND hidden = 1').all(meetingId) as Row[]).filter((r) => !ids || ids.includes(Number(r.id)))
-    if (!rows.length) return
-    this.db.exec('BEGIN')
-    try {
-      for (const r of rows) {
-        this.db.prepare('UPDATE segments SET hidden = 0, echo_confident = 0 WHERE id = ?').run(Number(r.id))
-        this.db.prepare('INSERT INTO segments_fts(rowid, text) VALUES (?, ?)').run(Number(r.id), String(r.text))
-      }
-      this.db.exec('COMMIT')
-    } catch (e) { this.db.exec('ROLLBACK'); throw e }
-  }
-
   /** The language of the most recent meeting that has one (Apple's speech starts out listening in it) */
   lastLanguage(): string | null {
     const r = this.db.prepare('SELECT language FROM meetings WHERE language IS NOT NULL ORDER BY started_at DESC LIMIT 1').get() as Row | undefined
@@ -1089,7 +1080,7 @@ export class Store {
     return lines
   }
 
-  /** A meeting's chat: each question and its answer, oldest first; stopped: the person stopped it partway */
+  /** The questions asked about one meeting before there were conversations, oldest first; Library moves them into one (library/store.ts). stopped: the person stopped it partway */
   chatTurns(meetingId: string): Array<{ id: number; question: string; answer: string; stopped: boolean }> {
     return (this.db.prepare('SELECT id, question, answer, stopped FROM chat_turns WHERE meeting_id = ? ORDER BY id').all(meetingId) as Row[])
       .map((r) => ({ id: Number(r.id), question: String(r.question), answer: String(r.answer), stopped: Number(r.stopped) === 1 }))
@@ -1098,21 +1089,10 @@ export class Store {
     return Number(this.db.prepare('INSERT INTO chat_turns (meeting_id, question) VALUES (?, ?)').run(meetingId, question).lastInsertRowid)
   }
   setChatAnswer(id: number, answer: string, stopped = false) { this.db.prepare('UPDATE chat_turns SET answer = ?, stopped = ? WHERE id = ?').run(answer, stopped ? 1 : 0, id) }
-  deleteChatTurn(id: number) { this.db.prepare('DELETE FROM chat_turns WHERE id = ?').run(id) }
-  clearChat(meetingId: string) { this.db.prepare('DELETE FROM chat_turns WHERE meeting_id = ?').run(meetingId) }
 
   /** The chosen order, or alphabetical until the first reorder. */
   folders(): Folder[] {
     return (this.db.prepare(`SELECT ${FOLDER_COLS} FROM folders sp ORDER BY ${FOLDER_ORDER}`).all() as Row[]).map(toFolder)
-  }
-  /** where a folder comes in that order, from 0 (-1: no such folder) */
-  folderPosition(id: string): number {
-    return (this.db.prepare(`SELECT sp.id FROM folders sp ORDER BY ${FOLDER_ORDER}`).all() as Row[]).findIndex((r) => r.id === id)
-  }
-  /** when its name and its look were last changed (when it was made, for a row that never had them written) */
-  folderChangedAt(id: string): { name: number; appearance: number } | undefined {
-    const r = this.db.prepare('SELECT COALESCE(name_changed_at, created_at) AS name, COALESCE(appearance_changed_at, created_at) AS appearance FROM folders WHERE id = ?').get(id) as Row | undefined
-    return r && { name: Number(r.name), appearance: Number(r.appearance) }
   }
   reorderFolders(ids: string[]): boolean {
     const current = this.folders().map(f => f.id)
@@ -1130,21 +1110,20 @@ export class Store {
     const r = this.db.prepare(`SELECT ${FOLDER_COLS} FROM folders sp WHERE sp.id = ?`).get(id) as Row | undefined
     return r ? toFolder(r) : undefined
   }
-  /** made: a folder that was made elsewhere (a phone), with the id it has there and when it was made */
-  createFolder(name: string, appearance: FolderAppearance = DEFAULT_FOLDER_APPEARANCE, made?: { id: string; at: number }): Folder {
-    const s = { id: made?.id ?? randomUUID(), name: folderName(name), createdAt: made?.at ?? Date.now(), count: 0, icon: appearance.icon, color: appearance.color }
+  createFolder(name: string, appearance: FolderAppearance = DEFAULT_FOLDER_APPEARANCE): Folder {
+    const s = { id: randomUUID(), name: folderName(name), createdAt: Date.now(), count: 0, icon: appearance.icon, color: appearance.color }
     this.db.prepare(`INSERT INTO folders (id, name, created_at, icon, color, position, name_changed_at, appearance_changed_at)
       VALUES (?, ?, ?, ?, ?, (SELECT MAX(position) + 1 FROM folders), ?, ?)`).run(s.id, s.name, s.createdAt, s.icon, s.color, s.createdAt, s.createdAt)
     return s
   }
-  /** at: when the person chose it (now, unless it was chosen on a phone earlier); the look it already has is no change */
-  setFolderAppearance(id: string, appearance: FolderAppearance, at: number = Date.now()) {
-    this.db.prepare('UPDATE folders SET icon = ?, color = ?, appearance_changed_at = ? WHERE id = ? AND (icon <> ? OR color <> ?)').run(appearance.icon, appearance.color, at, id, appearance.icon, appearance.color)
+  /** the look it already has is no change */
+  setFolderAppearance(id: string, appearance: FolderAppearance) {
+    this.db.prepare('UPDATE folders SET icon = ?, color = ?, appearance_changed_at = ? WHERE id = ? AND (icon <> ? OR color <> ?)').run(appearance.icon, appearance.color, Date.now(), id, appearance.icon, appearance.color)
   }
-  /** a blank name keeps the one it had; at: as for the look, and the name it already has is no change */
-  renameFolder(id: string, name: string, at: number = Date.now()) {
+  /** a blank name keeps the one it had; the name it already has is no change */
+  renameFolder(id: string, name: string) {
     const n = folderName(name)
-    if (n) this.db.prepare('UPDATE folders SET name = ?, name_changed_at = ? WHERE id = ? AND name <> ?').run(n, at, id, n)
+    if (n) this.db.prepare('UPDATE folders SET name = ?, name_changed_at = ? WHERE id = ? AND name <> ?').run(n, Date.now(), id, n)
   }
   /** The folder goes; its meetings stay where they are (only the links go, by ON DELETE CASCADE) */
   deleteFolder(id: string) { this.db.prepare('DELETE FROM folders WHERE id = ?').run(id) }
@@ -1201,7 +1180,7 @@ export class Store {
 
   /**
    * After a crash or quit mid-recording: those meetings are stopped, not still recording. Each gets an end, which a
-   * stop by hand would have given it (#394: without one its note never offered Resume): when its audio was last
+   * stop by hand would have given it (without one its note never offered Resume): when its audio was last
    * written (lastHeard), else the end of its last line, else now.
    */
   markInterrupted(now = Date.now(), lastHeard: (id: string) => number | null = () => null): number {
@@ -1226,4 +1205,4 @@ export class Store {
 /** how recent a meeting must be for launch to finish its cut-off transcript on its own (markInterrupted) */
 const RESUME_WITHIN_MS = 7 * 86_400_000
 
-export function openStore(file: string): Store { return new Store(file) }
+export function openStore(file: string, patienceMs?: number): Store { return new Store(file, { patienceMs }) }

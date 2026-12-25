@@ -96,7 +96,7 @@ it.each(['darwin', 'win32'])('refuses dictation keys even while idle or dictatio
   begin(); expect([...rig.keys.keys()]).toEqual(['F9'])
 })
 
-it.each(['darwin', 'win32'])('refuses recording and Open Yogurt keys while idle on %s', os => {
+it.each(['darwin', 'win32'])('refuses recording and Open Panda keys while idle on %s', os => {
   platform(os); updateSettings(file, { micShortcut: 'F9', recordingShortcut: 'CommandOrControl+Shift+R', openShortcut: 'CommandOrControl+Alt+Y' })
   service = hookMicShortcut(file)
   const shortcut = os === 'darwin' ? 'Shift+Command+R' : 'Shift+Control+R'
@@ -104,6 +104,15 @@ it.each(['darwin', 'win32'])('refuses recording and Open Yogurt keys while idle 
   expect(call('set', { shortcut: os === 'darwin' ? 'Alt+Command+Y' : 'Alt+Control+Y' })).toEqual({ shortcut: 'F9', taken: true, available: true })
   expect(loadSettings(file).micShortcut).toBe('F9')
   begin(); expect([...rig.keys.keys()]).toEqual(['F9'])
+})
+
+it('Windows: Ctrl+Alt with a character is AltGr, so it is not taken, and a saved one is said not to work', () => {
+  platform('win32'); updateSettings(file, { micShortcut: 'F9' }); service = hookMicShortcut(file)
+  for (const shortcut of ['CommandOrControl+Alt+E', 'CommandOrControl+Alt+Shift+E']) expect(call('set', { shortcut })).toEqual({ shortcut: 'F9', taken: false, available: true })
+  expect(call('set', { shortcut: 'CommandOrControl+Alt+F8' }).shortcut).toBe('CommandOrControl+Alt+F8'); service.stop()
+  updateSettings(file, { micShortcut: 'CommandOrControl+Alt+E' }); service = hookMicShortcut(file); begin()
+  expect(rig.register).not.toHaveBeenCalled(); expect(call('settings').taken).toBe(true)
+  platform('darwin'); end(); begin(); expect([...rig.keys.keys()]).toEqual(['CommandOrControl+Alt+E'])
 })
 
 it('reports a taken key on record start and retries on the next recording', () => {

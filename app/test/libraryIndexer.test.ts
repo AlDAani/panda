@@ -20,9 +20,9 @@ afterEach(() => {
 })
 
 function rig(o: { embedPath?: string; recording?: () => boolean; pause?: () => Promise<unknown>; onEmbed?: (texts: string[]) => void } = {}) {
-  const d = mkdtempSync(join(tmpdir(), 'yogurt-indexer-'))
+  const d = mkdtempSync(join(tmpdir(), 'panda-indexer-'))
   dirs.push(d)
-  const store = openStore(join(d, 'yogurt.db'))
+  const store = openStore(join(d, 'panda.db'))
   stores.push(store)
   // every statement from here on, in full: what a job reads of the library
   const ran = statementsRun(store.db)
@@ -41,6 +41,8 @@ function rig(o: { embedPath?: string; recording?: () => boolean; pause?: () => P
   const sweeps = () => pages.mock.calls.filter(([, after]) => after === undefined).length
   return { store, library, embedder, indexer, queue, embedded, ran, jobs, pages, sweeps, setPath: (p: string) => { path = p } }
 }
+/** the meeting has been cut into chunks, even if nothing was said in it */
+const cut = (r: ReturnType<typeof rig>, id: string) => !!r.store.db.prepare('SELECT 1 FROM library_sources WHERE meeting_id = ?').get(id)
 let startedAt = 1000
 const meeting = (s: Store, title: string, lines: string[], state: 'done' | 'recording' = 'done') => {
   const m = s.createMeeting({ title, startedAt: startedAt += 1000, endedAt: startedAt + 500, eventId: null, app: null, attendees: [{ name: 'Tarun Shah', email: null }], state })
@@ -222,7 +224,7 @@ describe('a meeting that changed costs that meeting, not the library', () => {
     r.ran.length = 0
     await r.indexer.ensure([a.id])
     expect(r.library.chunksOf(a.id).map((x) => x.text)).toEqual(['You: The price is twenty dollars'])
-    expect(r.library.hasChunks(b.id)).toBe(false)
+    expect(cut(r, b.id)).toBe(false)
     expect(acrossMeetings(r.ran)).toEqual([])
     expect(r.sweeps()).toBe(0)
     // asked again with nothing changed, not a line is read
@@ -271,7 +273,7 @@ describe('a pass over the whole library', () => {
     const a = meeting(r.store, 'Pricing', ['The price is twenty dollars']), b = meeting(r.store, 'Hiring', ['We need two engineers'])
     const done = [r.indexer.changed(a.id), r.indexer.changed(b.id), r.indexer.changed(a.id)]
     await new Promise((res) => setTimeout(res, 5))
-    expect([r.library.hasChunks(a.id), r.library.hasChunks(b.id), r.jobs.count]).toEqual([false, false, 1])
+    expect([cut(r, a.id), cut(r, b.id), r.jobs.count]).toEqual([false, false, 1])
     recording = false
     r.queue.recordingChanged()
     await Promise.all(done)
@@ -290,7 +292,7 @@ describe('a pass over the whole library', () => {
     looked.mockImplementation((id) => { most = Math.max(most, ++since); return original ? original(id) : Library.prototype.stale.call(r.library, id) })
     const all = Array.from({ length: 40 }, (_, i) => meeting(r.store, `Meeting ${i}`, [`line ${i}`]))
     await r.indexer.schedule()
-    expect(all.every((m) => r.library.hasChunks(m.id))).toBe(true)
+    expect(all.every((m) => cut(r, m.id))).toBe(true)
     expect(pauses).toBeGreaterThanOrEqual(20)
     expect(most).toBeLessThanOrEqual(2)
     // a search over all of them does the same
@@ -336,12 +338,12 @@ describe('a pass over the whole library', () => {
     const r = rig({ pause: async () => { if (++pauses === 5) ac.abort() } })
     const all = Array.from({ length: 40 }, (_, i) => meeting(r.store, `Meeting ${i}`, [`line ${i}`]))
     await r.indexer.pass(ac.signal)
-    const some = all.filter((m) => r.library.hasChunks(m.id)).length
+    const some = all.filter((m) => cut(r, m.id)).length
     expect(some).toBeGreaterThan(0)
     expect(some).toBeLessThan(40)
     // the next job of any kind finishes the pass
     await r.indexer.changed(all[0].id)
-    expect(all.every((m) => r.library.hasChunks(m.id))).toBe(true)
+    expect(all.every((m) => cut(r, m.id))).toBe(true)
   })
 
   it('meetings that came in from a backup are chunked and embedded by the pass after it', async () => {
@@ -367,8 +369,8 @@ describe('a pass over the whole library', () => {
     r.pages.mockImplementationOnce(() => { throw new Error('the disk said no') })
     await r.indexer.schedule()
     expect(said).toHaveBeenCalled()
-    expect([r.library.hasChunks(a.id), r.library.hasChunks(b.id)]).toEqual([false, false])
+    expect([cut(r, a.id), cut(r, b.id)]).toEqual([false, false])
     await r.indexer.changed(a.id)
-    expect([r.library.hasChunks(a.id), r.library.hasChunks(b.id)]).toEqual([true, true])
+    expect([cut(r, a.id), cut(r, b.id)]).toEqual([true, true])
   })
 })

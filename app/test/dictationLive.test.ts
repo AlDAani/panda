@@ -20,15 +20,15 @@ describe('which words stay as a new reading comes in', () => {
   // a real speech model writes the same audio a little differently from one reading to the next
   it('holds words that only changed their capitals or punctuation', () => {
     expect(heldWords('please send the report', 'Please send the report.')).toBe('Please send the report.'.length)
-    expect(heldWords('Please send, the report.', 'please send the report to frigade')).toBe('please send the report'.length)
+    expect(heldWords('Please send, the report.', 'please send the report to falcony')).toBe('please send the report'.length)
     expect(heldWords('please send the report', 'please um send the report')).toBe('please um send the report'.length)
   })
   it('holds the words a reading from an earlier start says again', () => {
-    expect(heldWords('quarterly report to', 'the quarterly report to frigade')).toBe('the quarterly report to'.length)
+    expect(heldWords('quarterly report to', 'the quarterly report to falcony')).toBe('the quarterly report to'.length)
   })
   // a long take is read from a later start: the words still on screen stay as they are
   it('holds the words a reading from a later start says again', () => {
-    expect(heldWords('please send the quarterly report', 'quarterly report to frigade')).toBe('quarterly report'.length)
+    expect(heldWords('please send the quarterly report', 'quarterly report to falcony')).toBe('quarterly report'.length)
   })
 })
 
@@ -199,9 +199,9 @@ describe('showing what is being said', () => {
     expect(views).toHaveLength(told)
     // new words: they come in, and the earlier ones stay as they are however they are written now
     s.audio(second())
-    reads.at(-1)!('Please send the report to Frigade.')
+    reads.at(-1)!('Please send the report to Falcony.')
     await vi.advanceTimersByTimeAsync(0)
-    expect(views.at(-1)).toEqual({ state: 'listening', words: 'Please send the report to Frigade.', held: 'Please send the report'.length })
+    expect(views.at(-1)).toEqual({ state: 'listening', words: 'Please send the report to Falcony.', held: 'Please send the report'.length })
   })
 
   it('reads only the newest 15 seconds of a long take', async () => {

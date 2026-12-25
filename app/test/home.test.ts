@@ -147,7 +147,7 @@ describe('Workspace Agenda', () => {
     const stored = new Map<string, string>()
     const capabilities = { calendar: true }
     vi.stubGlobal('window', {
-      yogurt: { capabilities }, matchMedia: () => ({ matches: true }),
+      panda: { capabilities }, matchMedia: () => ({ matches: true }),
       localStorage: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => stored.set(k, v) },
     })
     const render = () => renderToStaticMarkup(createElement(WorkspaceAgenda, { open() {}, children: null }))
@@ -174,8 +174,8 @@ it('returns the meetings list to the top when Meetings is chosen again', () => {
   const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
   const workspace = source('../src/renderer/src/components/Workspace.tsx')
   expect(workspace).toContain('onClick={() => reselect(link.route)}')
-  expect(workspace).toMatch(/const reselect = [\s\S]*?window\.dispatchEvent\(new Event\('yogurt:meetings-top'\)\)/)
-  expect(source('../src/renderer/src/screens/Home.tsx')).toContain("window.addEventListener('yogurt:meetings-top', top)")
+  expect(workspace).toMatch(/const reselect = [\s\S]*?window\.dispatchEvent\(new Event\('panda:meetings-top'\)\)/)
+  expect(source('../src/renderer/src/screens/Home.tsx')).toContain("window.addEventListener('panda:meetings-top', top)")
   // Home asks for a date after today, which always resolves to the top of the list.
   expect(resolveMeetingDate(Date.now() + 2 * 86_400_000, [], false)).toEqual({ kind: 'top' })
 })

@@ -11,8 +11,8 @@ import { readCall, summarize, type AxWindow, type CallKind } from './parse'
  * Nothing is guessed, and nothing leaves the computer.
  */
 
-/** what yogurt-mac call-watch prints each time it reads: the call windows, or why it could not */
-/** macWindows: how many normal windows of the app the Mac itself shows, beside the ones accessibility lists (#138) */
+/** what panda-mac call-watch prints each time it reads: the call windows, or why it could not */
+/** macWindows: how many normal windows of the app the Mac itself shows, beside the ones accessibility lists */
 /** hidden: no call window accessibility can see, but the Mac still has the one that was the call (another desktop, a full
  * screen Space): the call is not over */
 export type WatchLine = { t: number; app?: string; windows?: AxWindow[]; error?: string; macWindows?: number; hidden?: boolean }
@@ -39,7 +39,7 @@ const APPS: Record<string, { kind: CallKind; ids: string[] }> = {
 export const watchIds = (app: string | null): string[] => (app ? APPS[app]?.ids ?? [] : Object.values(APPS).flatMap((a) => a.ids))
 const kindOf = (bundleId: string): CallKind | null => Object.values(APPS).find((a) => a.ids.includes(bundleId))?.kind ?? null
 /**
- * The reader for a reading. The program's own kind; else the call's app (#83: the Teams desktop app's window can come
+ * The reader for a reading. The program's own kind; else the call's app (the Teams desktop app's window can come
  * from its web view, a program not on the list, and was dropped). A browser showing Teams is read as Teams, not Meet.
  */
 export function kindFor(appId: string, windows: Array<{ title?: string }>, callApp: string | null): CallKind | null {
@@ -54,7 +54,7 @@ export const WATCH_EVERY_MS = 400
 const APP_LAG_MS = 750
 /** no reading for this long while recording: the reader is stuck (seen once, 11 minutes of Them), so it starts again.
  * A slow window gets longer: three times the reader's own pace, and twice as long after each start, since the reader
- * waits as long as a reading took and a fresh one killed at 5 s never sends one (#83: a Teams reading took 10 s). */
+ * waits as long as a reading took and a fresh one killed at 5 s never sends one (a Teams reading took 10 s). */
 export const QUIET_MS = 5000
 const MAX_QUIET_MS = 60_000
 /** how far back the people seen count for the call's size (see onLine) */
@@ -81,7 +81,7 @@ export function hookCallNames(p: {
   onStart: (fn: (m: RecordingStart) => void) => unknown
   onStop: (fn: (m: Meeting) => void) => unknown
   onCapture: (fn: (c: { on(e: 'pcm', fn: (track: 'me' | 'them', ms: number, samples: Float32Array) => void): unknown }, meetingId: string) => void) => unknown
-  /** the processes of a call app on the mic now (detect.ts micPids): two Zoom meetings are two processes (#98) */
+  /** the processes of a call app on the mic now (detect.ts micPids): two Zoom meetings are two processes */
   micPids?: (app: string) => number[]
   /** a recording started by hand learned its call app from the mic (watch.ts, CALL bind) */
   onBind?: (fn: (m: Meeting) => void) => unknown
@@ -108,14 +108,14 @@ export function hookCallNames(p: {
     s.goneSince = undefined; s.goneAt = undefined
   }
 
-  const onLine = (id: string, s: Session, l: WatchLine) => {
+  const onLine = (s: Session, l: WatchLine) => {
     s.quietMs = Math.min(MAX_QUIET_MS, Math.max(QUIET_MS, 3 * (now() - s.heardAt)))
     s.heardAt = now()
     if (l.error || !l.app || !l.windows) {
       // the call window gone: the reader looked and found none (or the app quit). Anything else (no permission, a slow
       // window) says nothing either way.
       const gone = !!l.error && (l.error.startsWith('no-call-window') || l.error === 'not-running')
-      // A popup in the page (Teams' poor-network suggestion, #138) makes Chromium show only the popup, so no Leave button
+      // A popup in the page (Teams' poor-network suggestion) makes Chromium show only the popup, so no Leave button
       // is found, though the call window is still there. With the app still on the mic that is the call hidden, not over.
       const popup = gone && !!s.app && l.error!.includes('page shows only a popup') && (p.micPids?.(s.app).length ?? 0) > 0
       if (gone && (l.hidden || popup)) {
@@ -129,28 +129,28 @@ export function hookCallNames(p: {
       } else { s.goneSince = undefined; s.goneAt = undefined }
       const why = l.error ?? 'nothing read'
       if (!s.errors.has(why)) { s.errors.add(why); log(`call names: ${why}${why === 'not-trusted' ? ' (no Accessibility permission): the other side stays Them' : ''}`) }
-      // a call app with no call window sends its windows once, so the log shows what it gives when a call is missed (#138)
+      // a call app with no call window sends its windows once, so the log shows what it gives when a call is missed
       if (l.app && l.windows && !s.missPictured) { s.missPictured = true; log(`call names: no call window in ${l.app}${l.macWindows === undefined ? '' : ` (the Mac shows ${l.macWindows} of its windows)`}, its windows in short:\n${summarize(l.windows)}`) }
       s.samples.push({ t: l.t, speaking: [], participants: [], me: null, ok: false })
       return
     }
     const kind = kindFor(l.app, l.windows, s.app)
     if (!kind) {
-      const why = `${l.app} is not a call app Yogurt reads`
+      const why = `${l.app} is not a call app Panda reads`
       if (!s.errors.has(why)) { s.errors.add(why); log(`call names: ${why}`) }
       return
     }
     const { byMute, ...r } = readCall(kind, l.windows, { myNames: p.myNames() })
     // The first reading of each meeting goes to the log in short, so a real call shows what its app gives. Teams opens
-    // the mic on its join screen, minutes before the call (#138), so the first reading with people in it goes there too.
-    // Meet's lobby shows people too (#112), so the first reading with someone marked talking goes there as well, long
+    // the mic on its join screen, minutes before the call, so the first reading with people in it goes there too.
+    // Meet's lobby shows people too, so the first reading with someone marked talking goes there as well, long
     // enough to reach the tiles past the browser's own buttons: it shows where the marks sit.
     // Zoom marks a speaker once three are in the call, so the first such reading with nobody marked goes there too: a
-    // Zoom update that moved the mark (#230) then shows where it went.
+    // Zoom update that moved the mark then shows where it went.
     const people = r.participants.length > 0
     const talking = r.speaking.length > 0
     const unmarked = r.participants.length >= 3 && !talking
-    // A call window read with people and then with nobody (#392: Meet in Safari, the lobby read and then nobody for most of
+    // A call window read with people and then with nobody (Meet in Safari, the lobby read and then nobody for most of
     // the call) goes there once more, at length, so the log shows the call's page and not only its lobby.
     const lost = !people && !!s.picturedPeople && !s.picturedLost
     if (!s.pictured || (people && !s.picturedPeople) || (talking && !s.picturedTalking) || (unmarked && !s.picturedUnmarked) || lost) {
@@ -160,7 +160,7 @@ export function hookCallNames(p: {
       if (lost) s.picturedLost = true
       log(`call names: reading ${l.app} (${kind}), its window in short:\n${summarize(l.windows, lost ? 400 : talking || unmarked ? 200 : 60)}`)
     }
-    // A stage can show fewer people than are in the call (a screen share, another layout: #83 went "0 of 13", "0 of 2").
+    // A stage can show fewer people than are in the call (a screen share, another layout: one went "0 of 13", "0 of 2").
     // The most seen in the last minute stands for the call, so me and one other is no call of two, and who is muted
     // names nobody while someone may be hidden.
     const most = Math.max(r.participants.length, ...s.samples.filter((x) => x.ok !== false && l.t - x.t <= RECENT_MS).map((x) => x.participants.length))
@@ -180,11 +180,11 @@ export function hookCallNames(p: {
   }
 
   /** Starts the session's reader. With its app's process on the mic known, only that one is read: another meeting open
-   * in the same app (a second Zoom process) never gives this one its names or people (#98). */
-  const begin = (id: string, s: Session) => {
+   * in the same app (a second Zoom process) never gives this one its names or people. */
+  const begin = (s: Session) => {
     const pids = s.pids ?? (s.app ? p.micPids?.(s.app) : undefined)
     s.pids = pids?.length ? pids : undefined
-    try { s.watch = p.watch(s.ids, (l) => onLine(id, s, l), s.pids) } catch (e) { console.error('call names: the watch did not start', e) }
+    try { s.watch = p.watch(s.ids, (l) => onLine(s, l), s.pids) } catch (e) { console.error('call names: the watch did not start', e) }
   }
 
   /** readers looking for a call that came back after its recording stopped (lookForCall) */
@@ -196,7 +196,7 @@ export function hookCallNames(p: {
     const s: Session = { app: m.app, ids, heardAt: now(), quietMs: QUIET_MS, restarts: 0, everyApp: !m.app, samples: [], said: new Map(), priorLines: new Set(p.store.segments(m.id, { hidden: true }).map((line) => line.id)), startedAt: m.resume ? m.resume.startedAt - m.resume.startMs : m.startedAt, pictured: false, errors: new Set(), last: '', logged: 0 }
     sessions.set(m.id, s)
     if (!ids.length) { log(`call names: ${m.app} can't be read, the other side is Them`); return }
-    begin(m.id, s)
+    begin(s)
   })
 
   // A recording started by hand reads every call app, the frontmost with a call first; another app's window (a Teams
@@ -213,9 +213,9 @@ export function hookCallNames(p: {
     s.windowSeen = undefined; s.goneSince = undefined; s.goneAt = undefined
     log(`call names: the call is in ${m.app}, reading only it`)
     if (!ids.length) return
-    // the log says again what the call's own app shows, even when it reads as what the last app did (#83)
+    // the log says again what the call's own app shows, even when it reads as what the last app did
     s.pictured = false; s.picturedPeople = false; s.picturedTalking = false; s.last = ''
-    begin(m.id, s)
+    begin(s)
   })
 
   // meeting time 0 on the wall clock: the earliest any audio could have been heard (each frame arrives a little after it was said)
@@ -235,7 +235,7 @@ export function hookCallNames(p: {
     const final = (async () => {
       await p.transcribed(m.id)
       const tl = timeline(s)
-      // kept with the meeting: a deferred transcript names lines from them, and the voices pass names voices (#230)
+      // kept with the meeting: a deferred transcript names lines from them, and the voices pass names voices
       p.store.saveRecordingSpeakers(m.id, tl)
       const cur = p.store.meeting(m.id)
       const o = { myNames: [...p.myNames(), cur?.ownEmail ?? ''] }
@@ -269,15 +269,15 @@ export function hookCallNames(p: {
 
   /** a reader that stopped sending readings is stopped and started again (the cause is logged where it's known) */
   function checkQuiet() {
-    for (const [id, s] of sessions) {
+    for (const s of sessions.values()) {
       // the app came on the mic after the reader started: from now on only that process, and what was read before
-      // may be another meeting's (#98)
+      // may be another meeting's
       if (s.watch && s.app && !s.pids && p.micPids?.(s.app).length) {
         log(`call names: ${s.app} is on the mic now, reading only its process`)
         s.watch.stop(); s.watch = undefined
         s.samples = []; s.heardAt = now(); s.pictured = false; s.picturedPeople = false; s.picturedTalking = false
         s.windowSeen = undefined; s.goneSince = undefined; s.goneAt = undefined
-        begin(id, s)
+        begin(s)
         continue
       }
       if (!s.watch || !s.ids.length || now() - s.heardAt <= s.quietMs || s.restarts >= MAX_RESTARTS) continue
@@ -286,7 +286,7 @@ export function hookCallNames(p: {
       s.quietMs = Math.min(MAX_QUIET_MS, s.quietMs * 2)
       s.watch.stop(); s.watch = undefined
       s.heardAt = now()
-      begin(id, s)
+      begin(s)
     }
   }
   ;(p.every ?? ((fn, ms) => setInterval(fn, ms).unref()))(checkQuiet, 2000)
@@ -324,7 +324,7 @@ export function hookCallNames(p: {
     },
     /**
      * After a recording stopped because its call window looked gone while the app still held the mic: the window read
-     * again with people in it within `ms` means the call went on (#138), so `back` runs, once.
+     * again with people in it within `ms` means the call went on, so `back` runs, once.
      */
     lookForCall(app: string, back: () => void, ms = LOOK_BACK_MS) {
       const ids = watchIds(app)

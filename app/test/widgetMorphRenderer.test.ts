@@ -25,7 +25,7 @@ function mount(open = false, warning = false, area = { x: 0, y: 0, width: 1200, 
     getAnimations: () => running ? [{ playState: 'running' }] : [],
   }
   const widget = { surface: vi.fn(), size: vi.fn(), pressed: vi.fn() }
-  vi.stubGlobal('window', { yogurt: { widget } })
+  vi.stubGlobal('window', { panda: { widget } })
   vi.stubGlobal('getComputedStyle', () => ({ borderTopLeftRadius: '12.5px', borderBottomLeftRadius: '12px', maxWidth: '30px' }))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.stubGlobal('MutationObserver', class { observe() {} disconnect() {} })
@@ -100,7 +100,7 @@ it.each([false, true])('publishes notch height changes without fitting the compa
   let height = layout.pill.height, resized = () => {}
   const card = { getBoundingClientRect: () => ({ ...layout.pill, height }) }
   const surface = vi.fn()
-  vi.stubGlobal('window', { yogurt: { widget: { surface } } })
+  vi.stubGlobal('window', { panda: { widget: { surface } } })
   vi.stubGlobal('getComputedStyle', () => ({ borderBottomLeftRadius: '12px' }))
   vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { resized = callback } observe() {} disconnect() {} })
   useWidgetMorph({ current: card as unknown as HTMLDivElement }, layout, false, '1:37', false)

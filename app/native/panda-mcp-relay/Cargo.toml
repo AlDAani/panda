@@ -1,0 +1,19 @@
+# panda-mcp for Windows: the same message relay as native/panda-mcp (Swift, Mac).
+# Only the standard library (Windows calls declared by hand), so there are no crates to pin.
+[package]
+name = "panda-mcp"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+publish = false
+license = "MIT"
+
+[[bin]]
+name = "panda-mcp"
+path = "src/main.rs"
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
+strip = true

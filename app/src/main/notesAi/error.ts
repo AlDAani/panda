@@ -12,7 +12,7 @@ export class NotesAiError extends Error {
 /** each way it can fail, said the same way wherever it happens; name: Claude Code, Ollama, a server's address… */
 export const notesAiFailed = {
   gone: (name: string) => new NotesAiError(t('{name} isn’t on this computer anymore.', { name }), true),
-  unreachable: (name: string) => new NotesAiError(t('Yogurt couldn’t reach {name}. Check that it’s running.', { name }), true),
+  unreachable: (name: string) => new NotesAiError(t('Panda couldn’t reach {name}. Check that it’s running.', { name }), true),
   signedOut: (name: string, kind: 'claude' | 'codex') => new NotesAiError(t('{name} isn’t signed in. Sign in to {name}, then try again.', { name }), true, kind),
   key: (name: string) => new NotesAiError(t('{name} didn’t accept the key.', { name })),
   model: (name: string, model: string) => new NotesAiError(t('{name} doesn’t have the model “{model}”.', { name, model })),

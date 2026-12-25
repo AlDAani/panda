@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { WidgetView } from '../../../shared/types'
 import { formatElapsed } from '../../../shared/wave'
-import { t } from '../../../shared/i18n'
 
 /** Main supplies recorded duration; the header only counts forward while that snapshot is running. */
 export function useRecordingTime(view: WidgetView | null) {
@@ -16,9 +15,4 @@ export function useRecordingTime(view: WidgetView | null) {
     return () => clearInterval(timer)
   }, [view])
   return time
-}
-
-export function RecordingTime({ view, testId = 'note-elapsed', className = 'note-elapsed' }: { view: WidgetView | null; testId?: string; className?: string }) {
-  const time = useRecordingTime(view)
-  return <time role="timer" data-testid={testId} className={className} aria-label={t('Recorded time')}>{time}</time>
 }

@@ -7,7 +7,7 @@ import { DESKTOP_ID, desktopEntry, ensureDesktopEntry, execArg } from '../src/ma
 const dirs: string[] = []
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })))
 function place(extra: Partial<Parameters<typeof ensureDesktopEntry>[0]> = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'yogurt-desktop-')); dirs.push(root)
+  const root = mkdtempSync(join(tmpdir(), 'panda-desktop-')); dirs.push(root)
   const icon = join(root, 'logo.png'); writeFileSync(icon, 'png')
   return { dataHome: join(root, 'home'), dataDirs: [join(root, 'usr')], icon, execPath: '/dev/electron', ...extra }
 }
@@ -18,30 +18,30 @@ describe('Linux: an installed desktop file gives GNOME the dock icon', () => {
     const p = place()
     expect(ensureDesktopEntry(p)).toBe('written')
     const text = readFileSync(own(p), 'utf8')
-    expect(text).toContain('StartupWMClass=yogurt')
+    expect(text).toContain('StartupWMClass=panda')
     expect(text).toContain('NoDisplay=true')
-    // yogurt:// links are not this copy's to open
+    // panda:// links are not this copy's to open
     expect(text).not.toContain('MimeType')
-    expect(text).toContain(`Icon=${join(p.dataHome, 'icons/hicolor/256x256/apps/yogurt.png')}`)
-    expect(readFileSync(join(p.dataHome, 'icons/hicolor/256x256/apps/yogurt.png'), 'utf8')).toBe('png')
+    expect(text).toContain(`Icon=${join(p.dataHome, 'icons/hicolor/256x256/apps/panda.png')}`)
+    expect(readFileSync(join(p.dataHome, 'icons/hicolor/256x256/apps/panda.png'), 'utf8')).toBe('png')
   })
 
   it('from an AppImage: in the menu, launching the AppImage, quoted when its path has spaces', () => {
-    const p = place({ appImage: '/home/me/My Apps/Yogurt.AppImage' })
+    const p = place({ appImage: '/home/me/My Apps/Panda.AppImage' })
     ensureDesktopEntry(p)
     const text = readFileSync(own(p), 'utf8')
-    expect(text).toContain('Exec="/home/me/My Apps/Yogurt.AppImage" %U')
+    expect(text).toContain('Exec="/home/me/My Apps/Panda.AppImage" %U')
     expect(text).not.toContain('NoDisplay')
-    // yogurt:// links open it (%U hands the link over)
-    expect(text).toContain('MimeType=x-scheme-handler/yogurt;\n')
+    // panda:// links open it (%U hands the link over)
+    expect(text).toContain('MimeType=x-scheme-handler/panda;\n')
   })
 
   it('leaves it alone once current, and rewrites it when the AppImage moved', () => {
-    const p = place({ appImage: '/a/Yogurt.AppImage' })
+    const p = place({ appImage: '/a/Panda.AppImage' })
     ensureDesktopEntry(p)
     expect(ensureDesktopEntry(p)).toBe('current')
-    expect(ensureDesktopEntry({ ...p, appImage: '/b/Yogurt.AppImage' })).toBe('written')
-    expect(readFileSync(own(p), 'utf8')).toContain('Exec=/b/Yogurt.AppImage %U')
+    expect(ensureDesktopEntry({ ...p, appImage: '/b/Panda.AppImage' })).toBe('written')
+    expect(readFileSync(own(p), 'utf8')).toContain('Exec=/b/Panda.AppImage %U')
   })
 
   it('never writes over a package\'s own desktop file, in the system folders or the home folder', () => {
@@ -59,9 +59,9 @@ describe('Linux: an installed desktop file gives GNOME the dock icon', () => {
   })
 
   it('escapes the Exec path the way the desktop entry spec asks', () => {
-    expect(execArg('/opt/Yogurt.AppImage')).toBe('/opt/Yogurt.AppImage')
+    expect(execArg('/opt/Panda.AppImage')).toBe('/opt/Panda.AppImage')
     // a literal % is doubled, quoted or not, so it is never read as a field code
-    expect(execArg('/opt/100%/Yogurt')).toBe('/opt/100%%/Yogurt')
+    expect(execArg('/opt/100%/Panda')).toBe('/opt/100%%/Panda')
     expect(execArg('/my apps/50%')).toBe('"/my apps/50%%"')
     // inside the quotes " ` $ \ get a backslash, then every backslash is doubled for the string escape
     expect(execArg('/a "b"/Y')).toBe('"/a \\\\"b\\\\"/Y"')
@@ -72,7 +72,7 @@ describe('Linux: an installed desktop file gives GNOME the dock icon', () => {
   })
 
   it('writes nothing when the path has a line break, which would split the Exec line', () => {
-    for (const appImage of ['/a\nExec=evil/Yogurt.AppImage', '/a\r/Yogurt.AppImage']) {
+    for (const appImage of ['/a\nExec=evil/Panda.AppImage', '/a\r/Panda.AppImage']) {
       const p = place({ appImage })
       expect(ensureDesktopEntry(p)).toBe('skipped')
       expect(existsSync(own(p))).toBe(false)

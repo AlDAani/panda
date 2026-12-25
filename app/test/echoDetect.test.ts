@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EchoDetector } from '../src/main/asr/echoDetect'
-import { echoIds } from '../src/main/asr/echo'
+import { echoIds } from './helpers/echoLines'
 
 const RATE = 16000
 /** speech-like bursts: 300 ms on, 200 ms off, with a tone inside, `sec` long */
@@ -287,7 +287,7 @@ describe("round 3: the reviewer's turn-taking probe (shortened)", () => {
   }, 30_000)
 })
 
-describe('#181: the mic track sits a steady way behind theirs (up to 2 s), not just the room\'s 0 to 300 ms', () => {
+describe('the mic track sits a steady way behind theirs (up to 2 s), not just the room\'s 0 to 300 ms', () => {
   /** speech-like bursts with random lengths and pauses; Math.imul keeps the generator exact, so two seeds are two talkers */
   function talk(sec: number, seed: number, amp = 0.2) {
     let x = seed; const rnd = () => { x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff; return x / 0x7fffffff }

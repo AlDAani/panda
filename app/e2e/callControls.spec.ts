@@ -1,12 +1,13 @@
 import { openFromCorner } from './cornerNavigation'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const main = join(import.meta.dirname, '../out/main/index.js')
 async function launch() {
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-call-controls-')) } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-call-controls-')) } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
   return { app, page }
@@ -120,7 +121,7 @@ test('Custom words has the same visible unfocused field boundary in light and da
   try {
     await openFromCorner(page, 'settings-open')
     for (const theme of ['light', 'dark'] as const) {
-      await page.evaluate(theme => window.yogurt.settings.setTheme(theme), theme)
+      await page.evaluate(theme => window.panda.settings.setTheme(theme), theme)
       // Only the open page is there: read the name field on General, then compare on Dictionary.
       await page.getByTestId('settings-nav-general').click()
       const nameStyle = await page.getByTestId('settings-name').evaluate(el => ({ border: getComputedStyle(el).borderTopColor, bg: getComputedStyle(el).backgroundColor }))

@@ -3,7 +3,7 @@ import { floatingType, floatOverFullScreen } from '../src/main/float'
 
 describe('floating windows (widget, card)', () => {
   const record = (calls: unknown[][]) => ({ setAlwaysOnTop: (...a: unknown[]) => calls.push(['top', ...a]), setVisibleOnAllWorkspaces: (...a: unknown[]) => calls.push(['all', ...a]) })
-  it('show over full-screen apps, keep Yogurt in the Dock and stay out of Mission Control', () => {
+  it('show over full-screen apps, keep Panda in the Dock and stay out of Mission Control', () => {
     const calls: unknown[][] = []
     floatOverFullScreen({ ...record(calls), setHiddenInMissionControl: (...a: unknown[]) => calls.push(['mission control', ...a]) })
     expect(calls).toEqual([
@@ -33,8 +33,8 @@ describe('floating window type', () => {
     }
     expect(floatingType('win32', 'panel', false)).toBe('toolbar')
   })
-  it('Linux makes a window that never takes focus a notification, which window managers never focus (#193)', () => {
-    // a toolbar that refuses focus still gets it on some (Mango on Wayland): the keyboard is then stuck on Yogurt
+  it('Linux makes a window that never takes focus a notification, which window managers never focus', () => {
+    // a toolbar that refuses focus still gets it on some (Mango on Wayland): the keyboard is then stuck on Panda
     expect(floatingType('linux', 'panel', false)).toBe('notification')
     expect(floatingType('linux', undefined, false)).toBe('notification')
     expect(floatingType('darwin', 'panel', false)).toBe('panel')

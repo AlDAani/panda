@@ -87,7 +87,7 @@ export function AnnouncementDeck({ cards, covered }: { cards: Announcement[]; co
   }
   if (!deck.length) return null
   const depth = Math.min(1, deck.length - 1)
-  return <section ref={root} className="announcement-slot" aria-label={t('Announcements')} data-covered={covered} inert={covered} style={{ '--announcement-depth': depth } as CSSProperties}>
+  return <section ref={root} className="announcement-slot" data-tip aria-label={t('Announcements')} data-covered={covered} inert={covered} style={{ '--announcement-depth': depth } as CSSProperties}>
     <div className="announcement-frame">
     {Array.from({ length: depth }, (_, i) => <div key={i} className="announcement-edge" data-layer={i + 1} aria-hidden="true" style={{ '--layer': i + 1, '--edge-opacity': .72 } as CSSProperties} />)}
     <div className="announcement-front" inert={!!departing}><AnnouncementCard item={deck[0]} dismiss={dismiss} /></div></div>
@@ -102,20 +102,20 @@ export function Announcements({ covered = false }: { covered?: boolean }) {
     let sequence = 0
     const refresh = () => {
       const token = ++sequence
-      void Promise.all([window.yogurt.granola.offer().catch(() => false), window.yogurt.dictation.offer().catch(() => null)])
+      void Promise.all([window.panda.granola.offer().catch(() => false), window.panda.dictation.offer().catch(() => null)])
         .then(([granola, dictation]) => { if (token === sequence) setVisible({ granola, dictation }) })
     }
-    const off = window.yogurt.granola.onChange(refresh), meetings = window.yogurt.meetings.onChange(refresh), dictation = window.yogurt.dictation.onSettings(refresh)
+    const off = window.panda.granola.onChange(refresh), meetings = window.panda.meetings.onChange(refresh), dictation = window.panda.dictation.onSettings(refresh)
     refresh()
     return () => { sequence++; off(); meetings(); dictation() }
   }, [covered])
   const clear = async (id: 'granola' | 'dictation') => {
-    await window.yogurt[id].dismiss()
+    await window.panda[id].dismiss()
     cleared.current.add(id)
     setVisible(current => current && { ...current, [id]: id === 'granola' ? false : null })
   }
   const open = async (id: 'granola' | 'dictation', route: string) => {
-    try { await clear(id); window.yogurt.nav.go(route) }
+    try { await clear(id); window.panda.nav.go(route) }
     catch { toasts.add({ type: 'error', title: t("Couldn't save your changes") }) }
   }
   if (visible === null) return null
@@ -123,7 +123,7 @@ export function Announcements({ covered = false }: { covered?: boolean }) {
   if (visible.dictation && !cleared.current.has('dictation')) cards.push({ id: 'dictation', title: t('Dictate anywhere'), body: t('Talk instead of type in any app.'), action: t('Try dictation'),
     art: <DictationAnnouncementArt shortcut={visible.dictation.shortcut} />, open: () => open('dictation', '/settings/dictation'), dismiss: () => clear('dictation'),
   })
-  if (visible.granola && !cleared.current.has('granola')) cards.push({ id: 'granola', title: t('Use Granola?'), body: t('Connect Granola to bring your meetings into Yogurt.'), action: t('Import now'), art: <ImportAnnouncementArt />,
+  if (visible.granola && !cleared.current.has('granola')) cards.push({ id: 'granola', title: t('Use Granola?'), body: t('Connect Granola to bring your meetings into Panda.'), action: t('Import now'), art: <ImportAnnouncementArt />,
     open: () => open('granola', '/settings/import'), dismiss: () => clear('granola'),
   })
   return <AnnouncementDeck cards={cards} covered={covered} />

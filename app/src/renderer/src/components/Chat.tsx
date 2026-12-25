@@ -25,11 +25,16 @@ export function Ask({ id, recording, anchor, onSource }: { id: string; recording
   const animations = useRef<Animation[]>([])
   const animateOpen = useRef(false)
   const closing = useRef(false)
+  const underDialog = () => [...document.querySelectorAll('.app-modal')].some(modal => !panel.current?.contains(modal))
   useEffect(() => { setOpen(false); setConversationId(undefined); setError(false); closing.current = false }, [id])
   useLayoutEffect(() => { if (!open) setToastDialog(null) }, [open, id])
   useEffect(() => {
     const media = window.matchMedia('(max-width: 999px)')
-    const change = () => setNarrow(media.matches)
+    const change = () => {
+      // made modal under a dialog that is open already, Ask would cover it
+      if (media.matches && panel.current && underDialog()) close(false)
+      setNarrow(media.matches)
+    }
     media.addEventListener('change', change)
     return () => media.removeEventListener('change', change)
   }, [])
@@ -37,7 +42,7 @@ export function Ask({ id, recording, anchor, onSource }: { id: string; recording
     if (!open || conversationId) return
     let active = true
     setError(false)
-    void window.yogurt.conversations.current([{ kind: 'meeting', id }]).then(cid => { if (active) setConversationId(cid) }).catch(() => { if (active) setError(true) })
+    void window.panda.conversations.current([{ kind: 'meeting', id }]).then(cid => { if (active) setConversationId(cid) }).catch(() => { if (active) setError(true) })
     return () => { active = false }
   }, [open, id, conversationId, attempt])
   // Ask grows out of its button and folds back into it. The surface clips its own full-size conversation as its border moves.
@@ -130,20 +135,31 @@ export function Ask({ id, recording, anchor, onSource }: { id: string; recording
       setToastDialog(null); dialog.close()
     }
   }, [open, narrow, anchor])
+  const done = () => {
+    if (!closing.current) return
+    closing.current = false
+    setToastDialog(null)
+    panel.current?.close(); setOpen(false)
+    // it went because of another dialog, and there the keyboard stays
+    if (!underDialog()) trigger.current?.focus({ preventScroll: true })
+  }
   const close = (animate = true) => {
-    if (closing.current) return
+    // one that is on its way out already and has no more time for it ends here
+    if (closing.current) { if (!animate) { morph(false, false); done() } return }
     closing.current = true
     const exit = morph(false, animate)
-    const done = () => {
-      if (!closing.current) return
-      closing.current = false
-      setToastDialog(null)
-      panel.current?.close(); setOpen(false)
-      trigger.current?.focus({ preventScroll: true })
-    }
     if (exit) void exit.finished.then(done, () => {})
     else done()
   }
+
+  // In a narrow window Ask is a modal of its own above everything else, and what is asked for from a menu (Settings, updates)
+  // would open unseen under it, or inside it and go when it goes: with a wider window, a recording that begins, the end of its fade.
+  useEffect(() => {
+    if (!open || !narrow) return
+    const giveWay = () => close(false)
+    window.addEventListener('panda:dialog-open', giveWay)
+    return () => window.removeEventListener('panda:dialog-open', giveWay)
+  }, [open, narrow])
 
   const conversation = open && <dialog id="meeting-chat" ref={panel} data-testid="chat-panel" className="chat-panel no-drag"
     aria-labelledby="meeting-chat-title" aria-modal={narrow || undefined}
@@ -156,8 +172,8 @@ export function Ask({ id, recording, anchor, onSource }: { id: string; recording
             <button className="workspace-button" onClick={() => setAttempt(n => n + 1)}>{t('Try again')}</button>
           </InlineError>}
           <AskConversation key={`${id}/${conversationVersion}`} id={conversationId ?? ''} pendingDraftKey={`meeting/${id}`} loadError={error} panel openMeetingId={id} recording={recording} onSelect={next => { setConversationId(next); setConversationVersion(version => version + 1) }} onClose={() => close()}
-            onExpand={conversationId ? () => { rememberScrollPositions(); close(false); window.yogurt.nav.go(`/chat/${conversationId}`) } : undefined}
-            onDeleted={() => { close(false); setConversationId(undefined); window.yogurt.nav.go('/chat') }}
+            onExpand={conversationId ? () => { rememberScrollPositions(); close(false); window.panda.nav.go(`/chat/${conversationId}`) } : undefined}
+            onDeleted={() => { close(false); setConversationId(undefined); window.panda.nav.go('/chat') }}
             onSource={(source, match) => { close(false); onSource(source, match) }} />
         </div>
       </div>
@@ -165,13 +181,13 @@ export function Ask({ id, recording, anchor, onSource }: { id: string; recording
   </dialog>
   return <>
     <button id="meeting-ask" ref={trigger} data-testid="chat-open" className="workspace-button chat-trigger" type="button" aria-expanded={open} aria-controls="meeting-chat"
-      title={onMac() ? t('Ask Yogurt (⌘J)') : `${t('Ask Yogurt')} (${keys('⌘J')})`} onClick={() => {
+      title={onMac() ? t('Ask Panda (⌘J)') : `${t('Ask Panda')} (${keys('⌘J')})`} onClick={() => {
         if (open && !closing.current) { close(); return }
         // Programmatic and pointer opens share the same anchored motion.
         if (closing.current) { closing.current = false; morph(true) }
         animateOpen.current = true; setError(false); setOpen(true)
         panel.current?.querySelector('textarea')?.focus({ preventScroll: true })
-      }}><AskBubble className="flex-none" size={16} aria-hidden="true" /><span>{t('Ask Yogurt')}</span><kbd aria-hidden="true">{keys('⌘J')}</kbd></button>
+      }}><AskBubble className="flex-none" size={16} aria-hidden="true" /><span>{t('Ask Panda')}</span><kbd aria-hidden="true">{keys('⌘J')}</kbd></button>
     {anchor && createPortal(conversation, anchor)}
   </>
 }

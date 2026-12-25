@@ -35,7 +35,7 @@ export interface CatalogModel {
   lastResort?: boolean
   /** a squeezed build of this other model: offered only where that one doesn't run well */
   squeezedOf?: string
-  /** off a Mac, only where the graphics card holds most of it: on the processor it reads a meeting far too slowly (#32) */
+  /** off a Mac, only where the graphics card holds most of it: on the processor it reads a meeting far too slowly */
   gpuOnly?: boolean
   /** one-line trade-off shown in the model list, e.g. "Very fast, less capable" */
   description?: string
@@ -101,7 +101,7 @@ export interface CatalogFile {
   bytes: number
 }
 
-/** The whisper-server program Yogurt builds itself */
+/** The whisper-server program Panda builds itself */
 export interface CatalogBinary {
   id: string
   tag: string

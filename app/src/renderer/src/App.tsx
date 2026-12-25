@@ -15,9 +15,9 @@ import { Search } from './components/Search'
 import { MeetingSearch } from './screens/MeetingSearch'
 import { Workspace } from './components/Workspace'
 import { command, onMac, pressed } from './keys'
-import { TrashLinkConfirm, TrashToast } from './components/TrashToast'
+import { TrashToast } from './components/TrashToast'
+import { UpdateDialog } from './components/UpdateDialog'
 import { Trash } from './screens/Trash'
-import { SharedLinks } from './screens/SharedLinks'
 import { ChatPage } from './screens/ChatPage'
 import { BootScreen, MacLaunch } from './components/BootScreen'
 import { bootHoldMs, pagesOf } from '../../shared/onboarding'
@@ -26,18 +26,26 @@ import { AskRecordingWait, watchRecordingWait } from './askAvailability'
 import { useFolderRead } from './folders'
 import { useSearchRecents } from './useSearchRecents'
 import { isSettingsRoute } from '../../shared/routes'
+import { useMovedNotice } from './useMovedNotice'
 import type { LibrarySource, MeetingSearch as SearchRequest, MeetingView, OnboardingPlan, SetupState } from '../../shared/types'
 
 export function App() {
   const [setupFailed, setSetupFailed] = useState(false)
   const [setupAttempt, setSetupAttempt] = useState(0)
   const [recordingWait, setRecordingWait] = useState<boolean>()
-  useEffect(() => watchRecordingWait(window.yogurt.conversations, setRecordingWait), [])
+  useEffect(() => watchRecordingWait(window.panda.conversations, setRecordingWait), [])
   const [setup, setSetup] = useState<SetupState>()
   // where the app was told to go, e.g. /note/<id>
   const [route, setRouteNow] = useState('')
   const [settingsFocus, setSettingsFocus] = useState<string>()
+  /** how often a place in Settings was asked for: asked for again, the line it is about is shown again */
+  const [settingsAsked, setSettingsAsked] = useState(0)
   const settings = settingsFocus !== undefined
+  /** what the search in Settings starts with, when ⌘K or the page of all meetings handed it over */
+  const [settingsFind, setSettingsFind] = useState<{ text: string }>()
+  /** Asked for while the last dialog is still fading, Settings get a new one: the old one's end would take the new request along */
+  const [settingsDialog, setSettingsDialog] = useState(0)
+  const settingsGoing = useRef(false)
   const [calendarRevision, setCalendarRevision] = useState(0)
   const [agendaJump, setAgendaJump] = useState<{ at: number }>()
   const [resumeRequested, setResumeRequested] = useState(false)
@@ -48,7 +56,8 @@ export function App() {
   const echoes = useRef<string[]>([])
   const routeRef = useRef('')
   const setRoute = (r: string, agendaDate?: number) => {
-    if (isSettingsRoute(r)) { dismissDialogs(); setSettingsFocus(r.slice('/settings/'.length)); return }
+    if (settingsGoing.current) { settingsGoing.current = false; setSettingsDialog(n => n + 1) }
+    if (isSettingsRoute(r)) { dismissDialogs(); window.dispatchEvent(new Event('panda:dialog-open')); setSettingsFocus(r.slice('/settings/'.length)); setSettingsAsked(n => n + 1); setSettingsFind(undefined); return }
     setSettingsFocus(undefined)
     // A fresh request lets the same date reset a day changed with the arrows.
     setAgendaJump(agendaDate === undefined ? undefined : { at: agendaDate })
@@ -61,11 +70,12 @@ export function App() {
     routeRef.current = r
     setRouteNow(r)
   }
-  const rememberRoute = (r: string) => { echoes.current.push(r); window.yogurt.nav.go(r) }
+  const rememberRoute = (r: string) => { echoes.current.push(r); window.panda.nav.go(r) }
   const go = (r: string, agendaDate?: number) => {
     setRoute(r, agendaDate)
     if (!isSettingsRoute(r)) rememberRoute(r)
   }
+  const searchSettings = (text: string) => { go('/settings'); setSettingsFind({ text }) }
   const back = () => {
     const prev = history.current.pop()
     if (prev === undefined) return
@@ -87,7 +97,7 @@ export function App() {
   useEffect(() => {
     // a go-to that arrives while the first ask is on its way wins over the older answer
     let told = false
-    const off = window.yogurt.nav.onGo((r, resume) => {
+    const off = window.panda.nav.onGo((r, resume) => {
       told = true
       // Main echoes our moves for persistence; delayed echoes must not create new history entries.
       if (echoes.current[0] === r) { echoes.current.shift(); return }
@@ -97,7 +107,7 @@ export function App() {
       if (isSettingsRoute(r)) rememberRoute(routeRef.current)
       else setResumeRequested(!!resume)
     })
-    void window.yogurt.nav.current().then((r) => {
+    void window.panda.nav.current().then((r) => {
       if (told) return
       if (isSettingsRoute(r)) { setRoute(r); rememberRoute(routeRef.current) }
       else { routeRef.current = r; setRouteNow(r) }
@@ -106,17 +116,17 @@ export function App() {
   }, [])
   useEffect(() => {
     let active = true
-    const stop = window.yogurt.setup.onState(s => { setSetupFailed(false); setSetup(s) })
-    void window.yogurt.setup.state().then(s => { if (active) { setSetupFailed(false); setSetup(cur => cur ?? s) } }, () => { if (active) setSetupFailed(true) })
+    const stop = window.panda.setup.onState(s => { setSetupFailed(false); setSetup(s) })
+    void window.panda.setup.state().then(s => { if (active) { setSetupFailed(false); setSetup(cur => cur ?? s) } }, () => { if (active) setSetupFailed(true) })
     return () => { active = false; stop() }
   }, [setupAttempt])
 
   // first run: the intro and the questions still to ask; nothing on later launches
   const [plan, setPlan] = useState<OnboardingPlan>()
-  useEffect(() => { void window.yogurt.onboarding.plan().then(setPlan, () => setPlan({ intro: false, steps: [] })) }, [])
+  useEffect(() => { void window.panda.onboarding.plan().then(setPlan, () => setPlan({ intro: false, steps: [] })) }, [])
   const firstRunDone = !!plan && pagesOf(plan).length === 0
   const ready = setup?.phase === 'ready' && firstRunDone
-  // the launch screen: up while Yogurt starts, and once it has shown, long enough to be seen
+  // the launch screen: up while Panda starts, and once it has shown, long enough to be seen
   // a later launch also waits for the models on disk to be checked
   const booted = !!setup && !!plan && !(setup.phase === 'checking' && firstRunDone)
   const [holding, setHolding] = useState(true)
@@ -148,10 +158,10 @@ export function App() {
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [])
-  useEffect(() => { window.yogurt.sidebar.setOpen(ready && !holding && !settings ? !sidebarCollapsed : null) }, [ready, holding, settings, sidebarCollapsed])
+  useEffect(() => { window.panda.sidebar.setOpen(ready && !holding && !settings ? !sidebarCollapsed : null) }, [ready, holding, settings, sidebarCollapsed])
   useEffect(() => {
     if (!ready || holding) return
-    return window.yogurt.sidebar.onToggle(() => {
+    return window.panda.sidebar.onToggle(() => {
       if (!document.querySelector('dialog:modal, [aria-modal="true"]')) toggleSidebar()
     })
   }, [ready, holding])
@@ -161,7 +171,10 @@ export function App() {
   const searchScroll = useRef(0)
   const [searching, setSearching] = useState<{ from: string }>()
   const openSearch = () => setSearching({ from: routeRef.current })
-  const dismissDialogs = useCallback(() => { setSearching(undefined); setShortcuts(false) }, [])
+  /** The question about updates that is being answered, by its number; 0: none */
+  const [updating, setUpdating] = useState(0)
+  const updatesAsked = useRef(0)
+  const dismissDialogs = useCallback(() => { setSearching(undefined); setShortcuts(false); setUpdating(0) }, [])
   const [settingsRevision, setSettingsRevision] = useState(0)
   const { folders, failed: foldersFailed, retry: retryFolders } = useFolderRead()
   const [suggestedFolders, setSuggestedFolders] = useState<Record<string, string>>({})
@@ -222,6 +235,16 @@ export function App() {
       window.removeEventListener('mouseup', onMouse, true)
     }
   }, [ready, holding])
+  // each question gets a dialog of its own, above whatever is open: the last one may be under Settings by now, or on its way out
+  const openUpdates = useCallback(() => { dismissDialogs(); window.dispatchEvent(new Event('panda:dialog-open')); setUpdating(++updatesAsked.current); void window.panda.updates.check() }, [dismissDialogs])
+  useEffect(() => {
+    // asked for outside the window: the app menu, the icon's menu, a notification. Whoever takes the question answers it
+    const take = () => { void window.panda.updates.takeAsk().then(asked => { if (asked) openUpdates() }) }
+    const off = window.panda.updates.onAsk(take)
+    take()
+    return off
+  }, [openUpdates])
+  useMovedNotice(ready && !holding)
   const open = (id: string) => { setSearching(undefined); go(`/note/${id}`) }
   /** A citation opens its matching notes paragraph or transcript segment. */
   const [jump, setJump] = useState<{ id: string; ms: number | null; match?: string; seq: number }>()
@@ -247,9 +270,9 @@ export function App() {
     onResumeRequested={resumeRequested ? () => { setResumeRequested(false); rememberRoute(route) } : undefined}
     folderSuggestion={suggestedFolder ? { folder: suggestedFolder, dismiss: () => dismissFolderSuggestion(noteId) } : undefined} /></div>
     : chatId !== undefined ? <ChatPage id={chatId} go={go} openSource={openSource} />
-    : route === '/search' ? <MeetingSearch state={meetingSearch} change={setMeetingSearch} position={searchScroll} folders={folders} open={open} />
-    : route === '/shared-links' ? <SharedLinks /> : trash ? <Trash open={open} /> : folderScreen || <Home open={open} openSearch={openSearch} onCalendarGone={() => setCalendarRevision(n => n + 1)} openFolder={(id) => go(`/folder/${id}`)} agendaJump={agendaJump} searching={!!searching} />
-  const mac = window.yogurt.platform === 'darwin'
+    : route === '/search' ? <MeetingSearch state={meetingSearch} change={setMeetingSearch} position={searchScroll} folders={folders} open={open} searchSettings={searchSettings} />
+    : trash ? <Trash open={open} /> : folderScreen || <Home open={open} openSearch={openSearch} onCalendarGone={() => setCalendarRevision(n => n + 1)} openFolder={(id) => go(`/folder/${id}`)} agendaJump={agendaJump} searching={!!searching} />
+  const mac = window.panda.platform === 'darwin'
   const startupError = !setup && setupFailed
   const launching = mac && !startupError && (!booted || holding)
   const boot = mac ? null : <BootScreen />
@@ -257,18 +280,19 @@ export function App() {
   const inWorkspace = !starting && ready
   const page = starting
     ? <><TitleBar />{startupError ? <ReadError testId="setup-read-error" retry={() => setSetupAttempt(n => n + 1)} /> : boot}</>
-    : ready ? <Workspace agendaJump={agendaJump} makeRoomForAgenda={makeRoomForAgenda} calendarRevision={calendarRevision} route={route} meeting={meeting} folders={folders} go={go} back={history.current.length ? back : undefined} forward={future.current.length ? forward : undefined} search={openSearch} shortcuts={openShortcuts} dismissDialogs={dismissDialogs}
+    : ready ? <Workspace agendaJump={agendaJump} makeRoomForAgenda={makeRoomForAgenda} calendarRevision={calendarRevision} route={route} meeting={meeting} folders={folders} go={go} back={history.current.length ? back : undefined} forward={future.current.length ? forward : undefined} search={openSearch} shortcuts={openShortcuts} checkUpdates={openUpdates} dismissDialogs={dismissDialogs}
         collapsed={sidebarCollapsed} sidebarMotion={sidebarMotion} toggleSidebar={toggleSidebar}>{screen}</Workspace>
     : <><TitleBar />{setup.phase === 'checking' && firstRunDone ? boot : <Onboarding state={setup} plan={plan} onDone={() => setPlan({ intro: false, steps: [] })} />}</>
   return <AskRecordingWait value={recordingWait}>
     {mac && <MacLaunch active={launching} />}
     <div data-testid="app-shell" inert={launching || undefined} className={starting ? 'app-shell flex h-full flex-col bg-bg' : `app-shell h-full text-ink ${ready ? 'bg-transparent' : 'bg-bg'}`}>
       {page}
-      {inWorkspace && settingsFocus !== undefined && <SettingsModal focus={settingsFocus} revision={settingsRevision} go={go} onClose={() => setSettingsFocus(undefined)} />}
-      {inWorkspace && searching && <Search onSearchAll={searchAll} recent={searchRecents} inSettings={settings} folder={folder} folders={folders} onOpen={open} onNavigate={go} onShortcuts={openShortcuts} onSettingsChange={() => setSettingsRevision((v) => v + 1)} onClose={() => setSearching(undefined)} sidebarCollapsed={sidebarCollapsed} onToggleSidebar={settings ? undefined : toggleSidebar} />}
+      {inWorkspace && settingsFocus !== undefined && <SettingsModal key={settingsDialog} focus={settingsFocus} asked={settingsAsked} find={settingsFind} revision={settingsRevision} go={go} checkUpdates={openUpdates}
+        onClosing={() => { settingsGoing.current = true }} onClose={() => { settingsGoing.current = false; setSettingsFocus(undefined) }} />}
+      {inWorkspace && searching && <Search onSearchAll={searchAll} onSearchSettings={searchSettings} recent={searchRecents} inSettings={settings} folder={folder} folders={folders} onOpen={open} onNavigate={go} onShortcuts={openShortcuts} onCheckUpdates={openUpdates} onSettingsChange={() => setSettingsRevision((v) => v + 1)} onClose={() => setSearching(undefined)} sidebarCollapsed={sidebarCollapsed} onToggleSidebar={settings ? undefined : toggleSidebar} />}
       {inWorkspace && shortcuts && <Shortcuts onClose={() => setShortcuts(false)} />}
+      {!starting && updating > 0 && <UpdateDialog key={updating} onClose={() => setUpdating(now => (now === updating ? 0 : now))} />}
       {inWorkspace && <TrashToast go={go} route={route} />}
-      {inWorkspace && <TrashLinkConfirm />}
     </div>
   </AskRecordingWait>
 }

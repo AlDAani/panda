@@ -10,12 +10,12 @@ import { LOCALES, setLanguage, t } from '../src/shared/i18n'
 
 afterEach(() => { vi.unstubAllGlobals(); setLanguage('en') })
 
-it('asks to turn on Yogurt first, offers dragging only if missing and keeps Close outside the drag target', () => {
-  vi.stubGlobal('window', { yogurt: { os: 'darwin' } })
+it('asks to turn on Panda first, offers dragging only if missing and keeps Close outside the drag target', () => {
+  vi.stubGlobal('window', { panda: { os: 'darwin' } })
   const html = renderToStaticMarkup(createElement(AccessibilityPanel))
   const drag = html.match(/<div[^>]*draggable="true"[^>]*>(.*?)<\/div><button[^>]*aria-label="Close".*<\/button><\/div>$/)?.[1]
   expect(drag).toContain('<img ')
-  expect(drag?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()).toBe('Turn on Yogurt If it’s missing, drag the icon into the list.')
+  expect(drag?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()).toBe('Turn on Panda If it’s missing, drag the icon into the list.')
 })
 
 it('holds a single meter frame in Settings and uses the live meter on the recorder', () => {
@@ -139,13 +139,13 @@ it('dictates each translated example in turn and types exactly what the pill hea
 })
 
 it('shows live words in the pill, rests the dots in pauses and finishes before typing', () => {
-  const text = "I'll send it today."
+  const text = "I’ll send it today."
   const demo = dictationDemo().filter(step => step.text === text)
   expect(demo[0]).toMatchObject({ phase: 'rest', view: { state: 'starting' } })
   const pills = demo.filter(step => step.phase === 'held').map(({ view }) =>
     renderToStaticMarkup(createElement(DictationPill, { view, illustration: true })))
   expect(pills.map(html => html.replace(/<[^>]*>/g, '').replaceAll('&#x27;', "'"))).toEqual([
-    '', "I'll", "I'll send it", "I'll send it", text, text,
+    '', "I’ll", "I’ll send it", "I’ll send it", text, text,
   ])
   expect(pills[0]).not.toContain('live-dots')
   for (const html of pills.slice(1)) {

@@ -22,8 +22,8 @@ export function PermissionRow({ kind, status, onAsk }: { kind: PermissionKind; s
             {status === 'granted' ? t('On') : status === 'denied' ? t('Off') : status === 'unknown' ? t('Not set up')
               : status === 'asked' ? t('Check in Settings') : t('Managed by your organization')}
         </SettingsStatus>}
-      {status !== 'restricted' && (ask || settingsPage(globalThis.window?.yogurt?.os ?? 'darwin', kind)) ? (
-        <button data-testid={ask ? 'permission-ask' : 'permission-open'} onClick={ask ? onAsk : () => void window.yogurt.permissions.open(kind)}
+      {status !== 'restricted' && (ask || settingsPage(globalThis.window?.panda?.os ?? 'darwin', kind)) ? (
+        <button data-testid={ask ? 'permission-ask' : 'permission-open'} onClick={ask ? onAsk : () => void window.panda.permissions.open(kind)}
           className={`workspace-button settings-action${granted ? '' : ' primary'}`}>
           <span>{!status || granted ? t('Manage') : turnOn ? t('Turn on') : osWords({ mac: t('Open System Settings'), other: t('Open Settings') })}</span>
           {!ask && <ExternalLink size={13} aria-hidden="true" className="shrink-0 rtl:-scale-x-100" />}

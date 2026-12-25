@@ -41,7 +41,7 @@ function leave() {
 }
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.stubGlobal('window', { yogurt: { meetings: { cards, rail, onChange: () => vi.fn() }, folders: { onChange: () => vi.fn() } } })
+  vi.stubGlobal('window', { panda: { meetings: { cards, rail, onChange: () => vi.fn() }, folders: { onChange: () => vi.fn() } } })
 })
 afterEach(() => { leave(); vi.unstubAllGlobals() })
 

@@ -1,12 +1,13 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 async function launchEdited() {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-rewrite-confirm-'))
+  const userData = mkdtempSync(join(tmpdir(), 'panda-rewrite-confirm-'))
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, YOGURT_FAKE_LLM_MS: '2',
+    ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, PANDA_FAKE_LLM_MS: '2',
   } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()

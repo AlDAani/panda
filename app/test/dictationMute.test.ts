@@ -19,7 +19,7 @@ it("logs the helper's muting line and its problems, and stops it", async () => {
   const child = helper()
   const info = vi.spyOn(console, 'info').mockImplementation(() => {}), warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const stop = muteOtherAudio()
-  expect(spawn).toHaveBeenCalledWith('fixture-audio', ['mute-others'], { stdio: ['pipe', 'pipe', 'pipe'] })
+  expect(spawn).toHaveBeenCalledWith('fixture-audio', ['mute-others'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
   await vi.advanceTimersByTimeAsync(180)
   child.stdout.write('muting\n')
   child.stderr.write('mute-others: aggregate device failed: -1\n')

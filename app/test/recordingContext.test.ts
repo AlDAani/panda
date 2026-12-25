@@ -37,7 +37,7 @@ function text(node: ReactNode): string {
 
 it.each([false, true])('uses the viewed meeting recording state for an empty transcript (recording=%s)', async recording => {
   const off = () => () => {}
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }), yogurt: {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }), panda: {
     transcript: { get: async () => [], onSegment: off, onSpeakers: off, onPartial: off },
     audio: { tracks: async () => [], onDeleted: off }, meetings: { onChange: off },
   } })

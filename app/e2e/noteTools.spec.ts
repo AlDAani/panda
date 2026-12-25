@@ -1,11 +1,12 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 test('meeting tools expose all copy choices, an anchored search, and a multiline chat composer', async () => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_BACKGROUND: '1', YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-note-tools-')),
+    ...process.env, PANDA_BACKGROUND: '1', PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-note-tools-')),
   } })
   try {
     const page = await app.firstWindow()
@@ -16,8 +17,8 @@ test('meeting tools expose all copy choices, an anchored search, and a multiline
     const share = page.getByTestId('share-button')
     await expect(page.locator('#workspace-note-actions').getByTestId('share-button')).toHaveText('Share')
     await share.press('ArrowDown')
-    await expect(page.getByTestId('share-menu').getByRole('menuitem')).toHaveText(['Create link…', /^Copy summary/, /^Copy my notes/, /^Copy transcript/, 'Download a copy…'])
-    await expect(page.getByTestId('share-create-link')).toBeFocused()
+    await expect(page.getByTestId('share-menu').getByRole('menuitem')).toHaveText([/^Copy summary/, /^Copy my notes/, /^Copy transcript/, 'Download summary and transcript…', 'Download transcript…'])
+    await expect(page.getByTestId('share-copy-summary')).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('share-menu')).toHaveCount(0)
     await page.getByTestId('note-transcript-toggle').click()
@@ -120,7 +121,7 @@ test('meeting tools expose all copy choices, an anchored search, and a multiline
       await expect(page.getByTestId('note-folders')).toBeFocused()
       await share.press('ArrowDown')
       await expect(page.getByTestId('share-menu')).toBeVisible()
-      await expect(page.getByTestId('share-create-link')).toBeFocused()
+      await expect(page.getByTestId('share-copy-summary')).toBeFocused()
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('share-menu')).toHaveCount(0)
       await expect(share).toBeFocused()

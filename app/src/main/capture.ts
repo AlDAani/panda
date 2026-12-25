@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process'
+import { execFile, spawn } from './childProcess'
 import { EventEmitter } from 'node:events'
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -12,20 +12,21 @@ import { micIsOff, type MicState } from '../shared/types'
 import { helperFile } from '../shared/platform'
 
 /**
- * Recording a meeting: yogurt-audio writes me.m4a and them.m4a (Windows and Linux: me.ogg and them.ogg, Ogg Opus) into the meeting's folder and streams
+ * Recording a meeting: panda-audio writes me.m4a and them.m4a (Windows and Linux: me.ogg and them.ogg, Ogg Opus) into the meeting's folder and streams
  * 16 kHz mono audio for transcription, sound levels and warnings on stdout.
  * Each message is a JSON line; a pcm line is followed by n float32 samples (little-endian).
  */
 export type Track = 'me' | 'them'
 /**
  * no-mic: microphone access is off; no-system-audio: the computer's sound can't be recorded; device-changed: a device switch, recording goes on;
- * mic-gone: the mic the person chose went away (or can't be recorded from), and Auto took over
+ * mic-gone: the mic the person chose went away (or can't be recorded from), and Auto took over;
+ * mic-lost (Windows): no mic has recorded for some seconds, though Panda may use it; mic-back takes this or no-mic back
  */
-export type WarnCode = 'no-system-audio' | 'device-changed' | 'no-mic' | 'mic-gone'
+export type WarnCode = 'no-system-audio' | 'device-changed' | 'no-mic' | 'mic-gone' | 'mic-lost' | 'mic-back'
 /** Transcription trouble, shown like the recorder's hints: some audio could not be transcribed / no speech model yet / the queue overflowed */
 export type TranscribeWarn = 'transcribe-failed' | 'no-speech-model' | 'falling-behind' | 'live-paused'
-const WARN_CODES: readonly string[] = ['no-system-audio', 'device-changed', 'no-mic', 'mic-gone'] satisfies WarnCode[]
-/** The mic recording now, after each start or switch: uid null is Auto (the Mac's default input), name the device's */
+const WARN_CODES: readonly string[] = ['no-system-audio', 'device-changed', 'no-mic', 'mic-gone', 'mic-lost', 'mic-back'] satisfies WarnCode[]
+/** The mic recording now, after each start or switch: uid null is Auto (the Mac's default input), name the device's; Windows: no name while none records */
 export type MicInUse = { uid: string | null; name: string | null }
 export type Level = { me: number; them: number }
 /** Apple's on-device speech (macOS 26): words as they are said (final false, they still change) and once settled, on meeting time */
@@ -210,11 +211,11 @@ export const captureArgs = (dir: string, o?: CaptureOpts): string[] =>
 export function startCapture(meetingDir: string, o?: CaptureOpts): Capture {
   mkdirSync(meetingDir, { recursive: true })
   if (isFake()) return new Capture(fakeCaptureProc(meetingDir, o?.startMs ?? 0, { speech: !!o?.speech, part: o?.part, mic: o?.mic, micMuted: o?.micMuted }), { startMs: o?.startMs })
-  // straight from Yogurt, never through a shell: Windows leaves the helper's parent's process tree (Yogurt) out of the call audio
+  // straight from Panda, never through a shell: Windows leaves the helper's parent's process tree (Panda) out of the call audio
   const child = spawn(audioHelperPath(), captureArgs(meetingDir, o), { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
-  child.stderr.on('data', (d: Buffer) => console.error('yogurt-audio:', d.toString().trim()))
+  child.stderr.on('data', (d: Buffer) => console.error('panda-audio:', d.toString().trim()))
   // a missing or broken helper is a crash, not an exception in the main process
-  child.on('error', (e) => { console.error('yogurt-audio failed to start', e); child.emit('exit', null, null) })
+  child.on('error', (e) => { console.error('panda-audio failed to start', e); child.emit('exit', null, null) })
   return new Capture(child, { startMs: o?.startMs })
 }
 
@@ -223,9 +224,9 @@ export function joinParts(meetingDir: string): Promise<void> {
   if (isFake()) { joinFakeParts(meetingDir); return Promise.resolve() }
   return new Promise((resolve, reject) => {
     const child = spawn(audioHelperPath(), ['join', '--dir', meetingDir], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
-    child.stderr.on('data', (d: Buffer) => console.error('yogurt-audio join:', d.toString().trim()))
+    child.stderr.on('data', (d: Buffer) => console.error('panda-audio join:', d.toString().trim()))
     child.on('error', reject)
-    child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`yogurt-audio join exited with ${code}`))))
+    child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`panda-audio join exited with ${code}`))))
   })
 }
 
@@ -319,8 +320,6 @@ function finish(): Promise<void> {
 
 /** Stops and joins still running, so quitting can wait for them */
 const inFlight = new Set<Promise<void>>()
-/** A recording is on, or its files are still being finished */
-export const recordingBusy = (): boolean => !!active || inFlight.size > 0
 /** Finishes any recording on and waits for every join in flight; after capMs it gives up so quitting is never stuck */
 export async function settleRecording(capMs = 30_000): Promise<void> {
   void finish()

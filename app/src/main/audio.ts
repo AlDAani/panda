@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { CLEAN_MIC } from './asr/cleanMic'
 
-/** yogurt-audio://<meetingId>/<track>: a meeting's recording, for the transcript's player */
-export const AUDIO_SCHEME = 'yogurt-audio'
+/** panda-audio://<meetingId>/<track>: a meeting's recording, for the transcript's player */
+export const AUDIO_SCHEME = 'panda-audio'
 const TRACKS = ['me', 'them'] as const
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -39,7 +39,7 @@ export function trackFile(dir: string, track: string, exts: readonly AudioExt[])
   return null
 }
 
-/** When a meeting's audio was last written, or null with none: where a recording cut off by a crash or quit ended (#394) */
+/** When a meeting's audio was last written, or null with none: where a recording cut off by a crash or quit ended */
 export function lastRecordedAt(dir: string): number | null {
   try {
     const times = readdirSync(dir).flatMap((file) => {

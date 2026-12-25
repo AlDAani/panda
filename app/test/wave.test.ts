@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { recordingSpeech, micFloor, silentSpeech, speechAt, speechBars, speechRestAt, speechSample } from '../src/shared/speechWave'
+import { recordingSpeech, micFloor, silentSpeech, speechAt, speechBars, speechSample } from '../src/shared/speechWave'
 
 const input = (db: number) => ({ me: Math.max(0, (db + 60) / 60), them: 0 })
 const on = speechSample(silentSpeech, input(-25), 0)
@@ -35,14 +35,12 @@ describe('recording speech wave', () => {
     const resumed = speechSample(off, input(-25), 560)
     expect(speechAt(resumed, 560)).toEqual(speechAt(off, 560))
     expect(speechAt(resumed, 710).drive).toBe(1)
-    expect(speechRestAt(off)).toBe(820)
     expect(speechAt(off, 820).drive).toBe(0)
   })
 
   it('holds phase throughout silence and resumes from the same position even across a missing stream', () => {
     const resting = speechAt(on, 820)
     expect(resting).toEqual({ drive: 0, phase: 820 })
-    expect(speechRestAt(on)).toBe(820)
     expect(speechAt(on, 12000)).toEqual(resting)
     const again = speechSample(on, input(-24), 12000)
     expect(speechAt(again, 12000)).toEqual(resting)

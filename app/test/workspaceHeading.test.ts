@@ -11,9 +11,9 @@ afterEach(() => { storage.clear(); vi.unstubAllGlobals() })
 const folders = [{ id: 's1', name: 'Acme & co', createdAt: 1, count: 2, icon: 'folder' as const, color: 'default' as const }]
 function workspace(route: string, meeting?: { id: string; title: string }, calendar = false) {
   const localStorage = { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) }
-  vi.stubGlobal('window', { localStorage, yogurt: { capabilities: { calendar } }, matchMedia: () => ({ matches: false }), innerWidth: 1200, addEventListener() {}, removeEventListener() {} })
+  vi.stubGlobal('window', { localStorage, panda: { capabilities: { calendar } }, matchMedia: () => ({ matches: false }), innerWidth: 1200, addEventListener() {}, removeEventListener() {} })
   vi.stubGlobal('document', { getElementById: () => null })
-  return renderToStaticMarkup(createElement(Workspace, { route, meeting, folders, go() {}, search() {}, shortcuts() {}, dismissDialogs() {}, collapsed: false, sidebarMotion: false, toggleSidebar() {}, children: null }))
+  return renderToStaticMarkup(createElement(Workspace, { route, meeting, folders, go() {}, search() {}, shortcuts() {}, checkUpdates() {}, dismissDialogs() {}, collapsed: false, sidebarMotion: false, toggleSidebar() {}, children: null }))
 }
 const heading = (route: string, meeting?: { id: string; title: string }) => workspace(route, meeting).match(/<header\b[\s\S]*?<\/header>/)?.[0] ?? ''
 
@@ -21,7 +21,7 @@ it('keeps page names out of every top bar, with a named region and both history 
   for (const [route, label] of [
     ['', 'Meetings'], ['/meetings', 'Meetings'], ['/note/a', 'Launch &amp; review'],
     ['/chat', 'Ask'], ['/chat/abc-1', 'Ask'], ['/folder/s1', 'Acme &amp; co'],
-    ['/folder/gone', 'Folder'], ['/search', 'Search meetings'], ['/shared-links', 'Shared links'], ['/trash', 'Trash'],
+    ['/folder/gone', 'Folder'], ['/search', 'Search meetings'], ['/trash', 'Trash'],
   ]) {
     const html = workspace(route, { id: 'a', title: 'Launch & review' })
     expect(html).not.toContain('workspace-heading')
@@ -36,7 +36,7 @@ it('keeps a saved chat marked as the current Ask page in navigation', () => {
 })
 
 it('keeps the flexible breadcrumb draggable and only its buttons non-draggable', () => {
-  for (const route of ['', '/note/a', '/shared-links']) {
+  for (const route of ['', '/note/a']) {
     const html = heading(route)
     expect(html).toContain('class="workspace-breadcrumb drag"')
     const breadcrumb = html.match(/<div class="workspace-breadcrumb[^\"]*">([\s\S]*?)<\/div>/)![1]
@@ -69,7 +69,7 @@ it('leaves the meeting title on the page while retaining both history controls',
 })
 
 it('keeps the calendar controller around every workspace page, independent of the route', () => {
-  for (const route of ['', '/meetings', '/note/a', '/chat', '/chat/a', '/folder/s1', '/search', '/shared-links', '/trash']) {
+  for (const route of ['', '/meetings', '/note/a', '/chat', '/chat/a', '/folder/s1', '/search', '/trash']) {
     expect(workspace(route)).toContain('class="workspace-agenda"')
     expect(workspace(route)).toContain('class="workspace-page"')
   }
@@ -84,7 +84,7 @@ function expectAgenda(route: string, open: boolean) {
 }
 
 it('offers the calendar on supported pages and starts notes with Agenda closed', () => {
-  for (const route of ['', '/meetings', '/note/a', '/chat', '/chat/a', '/folder/s1', '/search', '/shared-links', '/trash']) {
+  for (const route of ['', '/meetings', '/note/a', '/chat', '/chat/a', '/folder/s1', '/search', '/trash']) {
     expectAgenda(route, route !== '/note/a')
     expect(workspace(route, undefined, false)).not.toContain('id="home-agenda"')
   }

@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { validateCatalog, type Catalog } from '@yogurt/picker'
+import { validateCatalog, type Catalog } from '@panda/picker'
 import bundled from '../../catalog/catalog.json'
 import licenses from '../../catalog/licenses.json'
 import { SetupController, type SetupDeps } from '../src/main/setup'
@@ -26,7 +26,7 @@ function recorder(o: { hold?: (name: string) => boolean } = {}) {
 }
 
 function setup(over: Partial<SetupDeps> = {}, rec = recorder()) {
-  const root = over.modelsDir ?? mkdtempSync(join(tmpdir(), 'yogurt-setup-co-'))
+  const root = over.modelsDir ?? mkdtempSync(join(tmpdir(), 'panda-setup-co-'))
   const c = new SetupController({
     getHardware: async () => ({ os: 'darwin', arch: 'arm64', cpuModel: 'Apple M1 Max', totalRamGB: 32, freeDiskGB: 500, gpu: { kind: 'unified', name: 'Apple M1 Max', vramGB: 24 } }),
     getCatalog: async () => catalog, modelsDir: root, download: rec.deps, sha256Override: 'FAKE', retryDelaysMs: [0, 0],

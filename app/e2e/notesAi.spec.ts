@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -12,7 +13,7 @@ const main = join(import.meta.dirname, '../out/main/index.js')
 const SUMMARY = '## Launch\\n- Written by the stand-in AI.'
 
 function fakeClaude() {
-  const bin = mkdtempSync(join(tmpdir(), 'yogurt-e2e-bin-'))
+  const bin = mkdtempSync(join(tmpdir(), 'panda-e2e-bin-'))
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 cat > /dev/null
 if [ -f "$(dirname "$0")/signed-out" ]; then
@@ -41,18 +42,18 @@ async function fakeOllama(): Promise<{ server: Server; url: string }> {
 
 const fake = <T>(app: ElectronApplication, fn: string, arg?: unknown): Promise<T> =>
   app.evaluate((_e, [fn, arg]) => (globalThis as unknown as Record<string, Record<string, (a?: unknown) => unknown>>).__fake__[fn as string](arg), [fn, arg] as const) as Promise<T>
-const notesModels = (page: Page) => page.evaluate(async () => (await window.yogurt.models.list()).models.filter((m) => m.purpose === 'Writes summaries and answers questions.').length)
+const notesModels = (page: Page) => page.evaluate(async () => (await window.panda.models.list()).models.filter((m) => m.purpose === 'Writes summaries and answers questions.').length)
 const pick = async (page: Page, testId: string, name: string) => {
   await page.getByTestId(testId).click()
   await page.getByRole('option', { name, exact: true }).click()
 }
 
-const notesBackups = (page: Page) => page.evaluate(async () => (await window.yogurt.models.list()).models.filter((m) => m.backup).length)
+const notesBackups = (page: Page) => page.evaluate(async () => (await window.panda.models.list()).models.filter((m) => m.backup).length)
 
 test('another AI for notes: only what is here is offered, tested before it is used, local models kept or deleted as asked, and the local model comes back', async () => {
   const bin = fakeClaude(), ollama = await fakeOllama()
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_BACKGROUND: '1', YOGURT_USER_DATA: userData, PATH: `${bin}:/usr/bin:/bin`, YOGURT_FAKE_OLLAMA: ollama.url } })
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_BACKGROUND: '1', PANDA_USER_DATA: userData, PATH: `${bin}:/usr/bin:/bin`, PANDA_FAKE_OLLAMA: ollama.url } })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible()
@@ -72,7 +73,7 @@ test('another AI for notes: only what is here is offered, tested before it is us
     // Claude Code not signed in: one banner says so, with the way to sign in and Try again in it; the old choice kept and nothing removed
     writeFileSync(join(bin, 'signed-out'), '')
     await pick(page, 'notes-ai-choice', 'Claude')
-    await expect(ai.getByTestId('notes-ai-about')).toHaveText('Uses the Claude Code app on this Mac with your Claude account. Yogurt never sees your sign-in.')
+    await expect(ai.getByTestId('notes-ai-about')).toHaveText('Uses the Claude Code app on this Mac with your Claude account. Panda never sees your sign-in.')
     await expect(ai.getByTestId('notes-ai-privacy')).toHaveText('Meeting transcripts, summaries and questions go through Claude to Anthropic.')
     await expect(ai.getByTestId('notes-ai-use')).toHaveText('Switch to Claude')
     await ai.getByTestId('notes-ai-use').click()
@@ -82,7 +83,7 @@ test('another AI for notes: only what is here is offered, tested before it is us
     await banner.getByTestId('notes-ai-sign-in').click()
     await expect(banner.getByTestId('notes-ai-sign-in')).toHaveText('Open Claude Code')
     await expect(banner.getByTestId('notes-ai-retry')).toBeVisible()
-    expect(await page.evaluate(() => window.yogurt.notesAi.state().then((s) => s.current.kind))).toBe('local')
+    expect(await page.evaluate(() => window.panda.notesAi.state().then((s) => s.current.kind))).toBe('local')
     expect(await notesModels(page)).toBeGreaterThan(0)
 
     // signed in: Try again checks it, it's in use, and the local models stay as a backup when kept
@@ -92,7 +93,7 @@ test('another AI for notes: only what is here is offered, tested before it is us
     // asked once, in its own banner below the AI model (not in its row): keep the local models as a backup, or free the space
     const backup = page.getByTestId('notes-ai-backup')
     await expect(ai.locator('.settings-group').getByTestId('notes-ai-backup')).toHaveCount(0)
-    await expect(backup.getByTestId('notes-ai-backup-text')).toContainText('Yogurt uses them when Claude can’t be reached.')
+    await expect(backup.getByTestId('notes-ai-backup-text')).toContainText('Panda uses them when Claude can’t be reached.')
     await backup.getByTestId('notes-ai-keep').click()
     await expect(backup).toHaveCount(0)
     await expect(ai.getByTestId('notes-ai-use')).toHaveCount(0)
@@ -102,13 +103,13 @@ test('another AI for notes: only what is here is offered, tested before it is us
     // Claude can't be reached: the backup writes the note, and says so
     const id = await fake<string>(app, 'bigMeeting', 4)
     writeFileSync(join(bin, 'signed-out'), '')
-    await page.evaluate((id) => window.yogurt.notes.writeAgain(id), id)
-    await expect.poll(() => page.evaluate((id) => window.yogurt.notes.get(id).then((n) => n.fallback ?? ''), id), { timeout: 20_000 }).toBe('Written on this Mac because Claude couldn’t be reached.')
+    await page.evaluate((id) => window.panda.notes.writeAgain(id), id)
+    await expect.poll(() => page.evaluate((id) => window.panda.notes.get(id).then((n) => n.fallback ?? ''), id), { timeout: 20_000 }).toBe('Written on this Mac because Claude couldn’t be reached.')
     // reached again: a summary from it, with no such line
     rmSync(join(bin, 'signed-out'))
-    await page.evaluate((id) => window.yogurt.notes.writeAgain(id), id)
-    await expect.poll(() => page.evaluate((id) => window.yogurt.notes.get(id).then((n) => n.enhanced ?? ''), id), { timeout: 20_000 }).toContain('Written by the stand-in AI.')
-    expect(await page.evaluate((id) => window.yogurt.notes.get(id).then((n) => n.fallback), id)).toBeUndefined()
+    await page.evaluate((id) => window.panda.notes.writeAgain(id), id)
+    await expect.poll(() => page.evaluate((id) => window.panda.notes.get(id).then((n) => n.enhanced ?? ''), id), { timeout: 20_000 }).toContain('Written by the stand-in AI.')
+    expect(await page.evaluate((id) => window.panda.notes.get(id).then((n) => n.fallback), id)).toBeUndefined()
 
     // Ollama, with its own models (none that only embed); it stays here, so no privacy line. Deleting the local models
     await pick(page, 'notes-ai-choice', 'Ollama')
@@ -126,7 +127,7 @@ test('another AI for notes: only what is here is offered, tested before it is us
     ollama.server.closeAllConnections(); await new Promise<void>((r) => ollama.server.close(() => r()))
     await page.getByTestId('settings-nav-storage').click()
     await page.getByTestId('settings-nav-models').click()
-    await expect(page.getByTestId('notes-ai-problem')).toHaveText('Yogurt couldn’t reach Ollama. Check that it’s running.')
+    await expect(page.getByTestId('notes-ai-problem')).toHaveText('Panda couldn’t reach Ollama. Check that it’s running.')
 
     // back to the local model: before anything downloads, it says what will, and how much
     await pick(page, 'notes-ai-choice', 'Local model on this Mac')
@@ -138,7 +139,7 @@ test('another AI for notes: only what is here is offered, tested before it is us
     await missing.getByTestId('model-download').first().click()
     await expect(missing).toHaveCount(0, { timeout: 30_000 })
     await expect.poll(() => notesModels(page), { timeout: 30_000 }).toBeGreaterThan(0)
-    expect(await page.evaluate(() => window.yogurt.notesAi.state().then((s) => s.current.kind))).toBe('ollama')
+    expect(await page.evaluate(() => window.panda.notesAi.state().then((s) => s.current.kind))).toBe('ollama')
     // now switching back needs no download
     await pick(page, 'notes-ai-choice', 'Ollama')
     await pick(page, 'notes-ai-choice', 'Local model on this Mac')

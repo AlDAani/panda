@@ -94,7 +94,7 @@ export function LevelBars({ height, className = '', testId, paused = false, stil
       deadline = setTimeout(sync, Math.max(0, Math.ceil(anchor.at + SPEECH_PACKET_TIMEOUT - clock())))
     }
     // Illustrations play the same speech wave without listening for live microphone levels.
-    const off = source === 'illustration' ? undefined : window.yogurt[source].onLevel(({ speech }) => {
+    const off = source === 'illustration' ? undefined : window.panda[source].onLevel(({ speech }) => {
       const previous = recent.current
       recent.current = speech
       if (paused || document.visibilityState !== 'visible') return

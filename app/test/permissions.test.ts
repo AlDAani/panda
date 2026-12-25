@@ -143,6 +143,14 @@ describe('media pause', () => {
     await media.pause(); await media.resume()
     expect(calls).toEqual([['media-pause'], ['media-resume', 'com.spotify.client']])
   })
+  it('on Windows goes by the players the helper paused, whatever their ids are; a helper without it pauses nothing', async () => {
+    const calls: string[][] = [], spotify = 'SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify'
+    const media = createMedia({ os: 'win32', helper: async (a) => { calls.push(a); return a[0] === 'media-pause' ? { paused: [spotify, 7] } : {} } })
+    await media.pause(); await media.resume()
+    expect(calls).toEqual([['media-pause'], ['media-resume', spotify]])
+    const old = createMedia({ os: 'win32', helper: async (a) => { calls.push(a); throw new Error('no such command') } })
+    calls.length = 0; await old.pause(); await old.resume(); expect(calls).toEqual([['media-pause']])
+  })
   it('touches nothing on stop when nothing was playing', async () => {
     const { media, calls } = rig({ paused: [] })
     await media.pause(); await media.resume()

@@ -1,5 +1,5 @@
 /**
- * A made-up work calendar feed with years of history, in the shape Google's secret iCal address gives (#146): one-off
+ * A made-up work calendar feed with years of history, in the shape Google's secret iCal address gives: one-off
  * meetings, recurring ones (many long ended, some still on, a few daily since the start) with skipped weeks and moved
  * copies, and long invite text. Nothing in it is real; the same seed always gives the same feed.
  */

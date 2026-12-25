@@ -13,10 +13,10 @@ export function AccessibilityPanel() {
   return (
     <div data-testid="accessibility-panel" className="flex h-full items-center gap-2.5 bg-float px-3">
       <div draggable className="call-prompt-heading h-full cursor-grab select-none active:cursor-grabbing"
-        onDragStart={e => { e.preventDefault(); window.yogurt.permissions.dragApplication() }}>
-        <AppIcon onboarding className="call-prompt-icon pointer-events-none" />
+        onDragStart={e => { e.preventDefault(); window.panda.permissions.dragApplication() }}>
+        <AppIcon className="call-prompt-icon pointer-events-none" />
         <div className="min-w-0 flex-1">
-          <p className="call-prompt-label">{t('Turn on Yogurt')}</p>
+          <p className="call-prompt-label">{t('Turn on Panda')}</p>
           <p className="text-pretty text-xs leading-[18px] text-muted">{t('If it’s missing, drag the icon into the list.')}</p>
         </div>
       </div>

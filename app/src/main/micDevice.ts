@@ -1,6 +1,6 @@
 import type { MicDevice, MicsView } from '../shared/types'
 
-/** yogurt-mac mic-devices says {"devices":[{"uid","name","default"}]}: every microphone, and the one the Mac uses now */
+/** panda-mac mic-devices says {"devices":[{"uid","name","default"}]}: every microphone, and the one the Mac uses now */
 export function parseMicDevices(raw: unknown): MicDevice[] {
   const list = raw && typeof raw === 'object' ? (raw as { devices?: unknown }).devices : null
   if (!Array.isArray(list)) return []
@@ -20,11 +20,11 @@ export const micToUse = (saved: string | null | undefined, devices: MicDevice[])
 
 /**
  * What the picker shows. While recording, what the recorder said it uses (live); before, the remembered mic.
- * using: the name on the pill, the default's for Auto.
+ * using: the name on the pill, the default's for Auto. A recorder that gets no mic just now names none: then the one it waits for.
  */
 export function micsView(devices: MicDevice[], saved: string | null | undefined, live: { uid: string | null; name: string | null } | null): MicsView {
   const defaultName = devices.find((d) => d.isDefault)?.name ?? null
   const choice = micToUse(live ? live.uid : saved, devices)
-  const using = live ? live.name ?? defaultName : choice ? devices.find((d) => d.id === choice)!.name : defaultName
+  const using = live?.name ?? (choice ? devices.find((d) => d.id === choice)!.name : defaultName)
   return { devices, choice, using, defaultName }
 }

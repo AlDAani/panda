@@ -15,7 +15,7 @@ import type { Moment } from './echo'
  * is remembered, so the sweep after the meeting gets the same answers for lines judged live.
  *
  * The two tracks can also sit apart on meeting time, the mic a steady way behind theirs for a whole meeting (830 ms in
- * #181, on built-in speakers). Windows that follow at none of the room's lags are looked at again out to 2 s. Over that
+ * one, on built-in speakers). Windows that follow at none of the room's lags are looked at again out to 2 s. Over that
  * many lags chance gives plenty of windows a lag, each a different one, so an offset is believed only when a good share
  * of the windows agree on one lag, strongly; from then on the meeting is judged at it (`offsetMs`).
  */

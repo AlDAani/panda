@@ -38,7 +38,7 @@ export const machines = {
   rtx3060_32: hw({ os: 'win32', arch: 'x64', cpuModel: 'AMD Ryzen 5 5600X', totalRamGB: 32, gpu: { kind: 'discrete', name: 'NVIDIA GeForce RTX 3060', vramGB: 12 } }),
   rtx4090_64: hw({ os: 'linux', arch: 'x64', cpuModel: 'AMD Ryzen 9 7950X', totalRamGB: 64, gpu: { kind: 'discrete', name: 'NVIDIA GeForce RTX 4090', vramGB: 24 } }),
   rtx5090_64: hw({ os: 'win32', arch: 'x64', cpuModel: 'AMD Ryzen 9 9950X', totalRamGB: 64, gpu: { kind: 'discrete', name: 'NVIDIA GeForce RTX 5090', vramGB: 32 } }),
-  // 31 GiB of memory reports about 33.3 GB: the 26B just fits there (#32)
+  // 31 GiB of memory reports about 33.3 GB: the 26B just fits there
   cpu33: hw({ os: 'linux', arch: 'x64', cpuModel: 'AMD Ryzen 7 5800XT', totalRamGB: 33.3, gpu: { kind: 'none', name: '', vramGB: 0 } }),
   gtx1650_33: hw({ os: 'linux', arch: 'x64', cpuModel: 'AMD Ryzen 7 5700X', totalRamGB: 33.3, gpu: { kind: 'discrete', name: 'NVIDIA GeForce GTX 1650', vramGB: 4 } }),
   win1650_33: hw({ os: 'win32', arch: 'x64', cpuModel: 'AMD Ryzen 7 5700X', totalRamGB: 33.3, gpu: { kind: 'discrete', name: 'NVIDIA GeForce GTX 1650', vramGB: 4 } }),

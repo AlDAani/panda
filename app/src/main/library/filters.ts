@@ -20,8 +20,11 @@ const monday = (t: number) => addDays(midnight(t), -((new Date(t).getDay() + 6) 
 const monthStart = (y: number, m: number) => new Date(y, m, 1).getTime()
 const monthOf = (w: string) => { const i = MONTHS.indexOf(w); return i >= 0 ? i : SHORT.indexOf(w) }
 
+import { russianDates } from './russianDates'
+
 type Rule = { re: RegExp; range: (m: RegExpMatchArray, now: number) => [number, number] | undefined }
 const RULES: Rule[] = [
+  ...russianDates,
   { re: /\b(?:in |over |during )?the (?:past|last) (\d{1,3}) days\b/i, range: (m, now) => [now - Number(m[1]) * DAY, now] },
   { re: /\btoday\b|\bthis (?:morning|afternoon|evening)\b/i, range: (_m, now) => [midnight(now), addDays(now, 1)] },
   { re: /\byesterday\b/i, range: (_m, now) => [addDays(now, -1), midnight(now)] },

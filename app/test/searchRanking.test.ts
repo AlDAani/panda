@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { byMeetings, scoreCommand, searchPalette } from '../src/renderer/src/searchRanking'
+import { afterEach, describe, expect, it } from 'vitest'
+import { findable, sections, settingsKnow, visibilityLabels } from '../src/renderer/src/settingsSections'
+import { updateRow } from '../src/renderer/src/components/cornerMenuModel'
+import { asksTheApp, besideToday, byMeetings, scoreCommand, searchPalette, withWaysOn } from '../src/renderer/src/searchRanking'
 import { openStore, type Person } from '../src/main/store'
 import { searchPeopleIndex } from '../src/main/people'
 import { matchSearchPeople } from '../src/shared/searchPeople'
 import { setLanguage } from '../src/shared/i18n'
+import { say } from '../src/shared/say'
+import { parseSearchQuery } from '../src/shared/searchQuery'
 
 const commands = [
   { label: 'Settings', group: 'Go to', synonyms: ['preferences', 'prefs'] },
@@ -26,6 +30,23 @@ describe('command scoring', () => {
     expect(scoreCommand(commands[0], 'prefs')).toBe(2)
     expect(scoreCommand(commands[0], 'preferences')).toBe(2)
     expect(scoreCommand(commands[0], 'budget review')).toBe(0)
+  })
+
+  it('another name of the place goes before a label that only begins like it, and after one that is typed whole', () => {
+    const place = { label: 'Visibility', group: 'Settings', ...findable.visibility, yields: true }, sidebar = { id: 'sidebar', label: 'Hide sidebar', group: 'Go to', synonyms: ['View'] }, russian = { id: 'sidebar', label: 'Скрыть боковую панель', group: 'Go to', synonyms: ['Вид'] }
+    const first = (query: string, other: typeof sidebar) => { const row = searchPalette([other, place], [], query).rows[0]; return row?.kind === 'command' ? row.command.label : undefined }
+    for (const query of ['hid', 'hide', 'Hide', "don't hide", 'don’t hide', 'dont hide', 'full st']) expect(first(query, sidebar), query).toBe('Visibility')
+    for (const query of ['скр', 'скрыть']) expect(first(query, russian), query).toBe('Visibility')
+    for (const [query, other] of [['hide s', sidebar], ['hide sidebar', sidebar], ['скрыть боковую', russian]] as const) expect(first(query, other), query).toBe(other.label)
+    // a letter or two are not a name yet
+    expect(scoreCommand(place, 'hi')).toBeLessThan(3.9)
+    // and it never stands before what is the person's own
+    const ranks = (query: string, folder: string, meetings: { title: string }[] = [], people: never[] = []) => searchPalette([place, sidebar, { id: 'folder-1', label: folder, group: 'Folders' }], meetings, query, query, people).rows.map(row => row.kind === 'command' ? row.command.label : row.kind)
+    for (const [query, folder] of [['пол', 'Полина'], ['soft', 'Software'], ['inv', 'Invoices'], ['ste', 'Stephen'], ['don', 'Donors'], ['full', 'Full team'], ['hide', 'Hideout']]) expect(ranks(query, folder).slice(0, 2), query).toEqual([folder, 'Visibility'])
+    expect(ranks('soft', 'Other', [{ title: 'Software review' }]).slice(0, 2)).toEqual(['meeting', 'Visibility'])
+    expect(ranks('hide', 'Hideout')).toEqual(['Hideout', 'Visibility', 'Hide sidebar'])
+    const person = { person: { name: 'Полина', email: null }, count: 1 } as never
+    expect(ranks('пол', 'Other', [], [person])[0]).toBe('person')
   })
 
   it('normalizes case and whitespace and requires every query word to match', () => {
@@ -110,11 +131,11 @@ describe('short queries and visible relevance', () => {
     ['hide', [0, 0, 4, 0, 0, 0, 0, 0, 0, 0], ['Hide sidebar']],
     ['theme', [0, 0, 0, 0, 0, 0, 3, 3, 2, 0], ['Light theme', 'Dark theme']],
     ['planning', [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], ['Vector planning']],
-    ['what did we decide?', [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], ['Ask Yogurt']],
+    ['what did we decide?', [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], ['Ask Panda']],
   ] as const)('scores, shows and selects obvious matches for %s', (query, scores, expected) => {
     expect(source.map(command => scoreCommand(command, query))).toEqual(scores)
     const palette = searchPalette(source, ['v', 'planning'].includes(query) ? [meeting] : [], query)
-    const labels = palette.rows.map(row => row.kind === 'command' ? row.command.label : row.kind === 'meeting' ? row.meeting.title : 'Ask Yogurt')
+    const labels = palette.rows.map(row => row.kind === 'command' ? row.command.label : row.kind === 'meeting' ? row.meeting.title : 'Ask Panda')
     expect(labels).toEqual(expected)
     expect(palette.active).toBe(0)
     expect(labels[palette.active]).toBe(expected[0])
@@ -215,7 +236,7 @@ describe('Ask in the command palette', () => {
     expect(palette.rows[palette.active].kind).toBe('meeting')
   })
   it('leaves unmatched searches empty and keeps weak matches selectable', () => {
-    expect(searchPalette(commands, [], 'unfindable')).toEqual({ rows: [], active: 0 })
+    expect(searchPalette(commands, [], 'unfindable')).toEqual({ rows: [], active: 0, unsure: false })
     expect(searchPalette(commands, [{ confident: false }], 'budget').active).toBe(0)
     expect(searchPalette(commands, [], 'prefs').active).toBe(0)
   })
@@ -309,4 +330,130 @@ it('offers typed people and folders with the most meetings first, the latest met
     store.addToFolder(busy.id, a.id); store.addToFolder(busy.id, b.id); store.addToFolder(latest.id, c.id); store.addToFolder(quiet.id, a.id)
     expect(store.folders().sort(byMeetings).map(f => f.name)).toEqual(['Lane busy', 'Lane latest', 'Lane quiet'])
   } finally { store.close() }
+})
+
+describe('Panda’s own places among the meetings', () => {
+  afterEach(() => setLanguage('en'))
+  type Own = { id: string; label: string; group: string; synonyms?: string[]; query?: string; yields?: boolean }
+  /** as Search.tsx has them */
+  const own = (waits = false): Own[] => [
+    { id: 'shortcuts', label: say('Keyboard shortcuts', 'Сочетания клавиш'), group: 'Go to', ...findable.shortcuts, yields: true },
+    { id: 'about', label: 'Panda 1.1.0', group: 'Settings', ...findable.about, yields: true },
+    { id: 'check-updates', label: updateRow(waits ? { able: true, next: '9.0.0', state: 'ready' } as never : undefined).label, group: 'Settings', ...findable.updates(waits), yields: true },
+    { id: 'auto-updates', label: say('Check for updates automatically', 'Проверять обновления автоматически'), group: 'Settings', ...findable.autoUpdates, yields: true },
+    { id: 'login', label: say('Open Panda at login', 'Открывать Panda при входе'), group: 'Settings' },
+    { id: 'sidebar', label: say('Hide sidebar', 'Скрыть боковую панель'), group: 'Go to' },
+    { id: 'general', label: say('General', 'Основные'), group: 'Settings', synonyms: sections.general.synonyms() },
+    { id: 'visibility', label: say('Visibility', 'Видимость'), group: 'Settings', ...findable.visibility, yields: true },
+    { id: 'connections', label: sections.connections.label(), group: 'Settings', synonyms: sections.connections.synonyms() },
+  ]
+  /** what the whole list begins with, the two ways on included: Enter takes it */
+  const enter = (query: string, meetings: { title?: string }[] = []) => {
+    const palette = searchPalette(own(), meetings, query)
+    const [first] = withWaysOn<{ kind: string; command?: Own }>(palette as never, query, { kind: 'all' }, () => (settingsKnow(query) ? { kind: 'settings' } : undefined))
+    return first.command?.id ?? first.kind
+  }
+  const found = (query: string, meetings: { title?: string }[] = [], waits = false) => searchPalette(own(waits), meetings, query).rows.map(row => (row.kind === 'command' ? row.command.id : row.kind === 'meeting' ? row.meeting.title ?? 'meeting' : row.kind))
+  const both = (body: () => void) => { for (const language of ['en', 'ru']) { setLanguage(language); body() } }
+
+  it('leaves the words of people’s work to the meetings', () => both(() => {
+    for (const query of ('screen others other release new current number people share sharing private status find add stop download install close window show keep remove restore patch latest secret bar notes info menu area change hiring middle found round tracy '
+      + 'звонок созвон люди коллеги другие найти добавить релиз изменения встреча новое номер проверка закрывается экран показ режим другой документ открыть закрыть значит').split(' ')) expect(found(query), query).toEqual([])
+    for (const query of ['screen share', 'release notes', 'new people', 'показ экрана', 'список изменений']) expect(found(query), query).toEqual([])
+  }))
+  it('is found by its own names', () => both(() => {
+    for (const query of ['hide', 'dock', 'dock icon', 'menu bar', 'taskbar', 'tray', 'invisible', 'icon', 'screenshot', 'скрыть', 'док', 'из дока', 'строка меню', 'невидимость', 'значок', 'значки', 'иконку', 'вернуть иконку', 'скрыть иконку', 'hide from the dock',
+      'disable stealth', 'stop hiding', 'turn off hiding', 'show icon always', 'отключить невидимость', 'выключить невидимость', 'убери иконку', 'куда делся значок', 'recording sounds', 'sounds', 'beep', 'turn off sounds', 'indicator', 'next meeting', 'звуки', 'выключить звуки', 'индикатор записи', 'следующая встреча']) expect(found(query)[0], query).toBe('visibility')
+    for (const query of ['update', 'updates', 'new version', 'latest version', 'old version', 'апгрейд', 'новая версия', 'check for updates', 'update app', 'check now', 'обновление', 'обновить приложение', 'старая версия', 'проверить сейчас', 'проверить обновления']) expect(found(query)[0], query).toBe('check-updates')
+    for (const query of ['turn off updates', 'disable updates', 'stop updates', 'automatic updates', 'отключить обновления', 'убери обновления', 'отключить автоматические обновления']) expect(found(query)[0], query).toBe('auto-updates')
+    for (const query of ['version', 'app version', 'версия', 'версия приложения', 'номер версии', 'build number', 'about', 'о программе', 'про панду']) expect(found(query)[0], query).toBe('about')
+    for (const query of ['hotkey', 'open panda', 'shortcut to open', 'keyboard shortcut', 'горячие клавиши', 'хоткей', 'открыть панду', 'открыть panda']) expect(found(query)[0], query).toBe('shortcuts')
+  }))
+  it('with a slip of the finger too', () => both(() => {
+    for (const query of ['hiden', 'invisable', 'невидимасть', 'значек']) expect(found(query)[0], query).toBe('visibility')
+    expect(found('udpate')[0]).toBe('check-updates')
+    for (const query of ['vesion', 'versoin', 'вирсия']) expect(found(query)[0], query).toBe('about')
+  }))
+  it('the same word finds the same place in every form of it, and in both languages', () => both(() => {
+    // "Call audio" of another page is «Звук звонка»
+    for (const query of ['sound', 'sounds', 'звук', 'звуки', 'звука', 'screenshot', 'screenshots', 'снимок', 'снимки', 'на снимках', 'не показывать окна на снимках', 'keep windows out of screenshots']) expect(enter(query), query).toBe('visibility')
+  }))
+  it('each line of Visibility finds the page, as it stands there', () => both(() => { for (const label of Object.values(visibilityLabels)) expect(found(label())[0], label()).toBe('visibility') }))
+  it('stands below what is the person’s own', () => {
+    // found by a word it is about: below every meeting that has the word, in its text only too
+    for (const query of ['dock', 'version', 'sounds', 'next meeting', 'icon design']) expect(found(query, [{ title: undefined }])[0], query).toBe('meeting')
+    expect(found('dock', [{ title: undefined }])).toEqual(['meeting', 'visibility'])
+    // found by its name: below a title that has it, and above a text
+    expect(found('check', [{ title: 'Launch check-in' }])).toEqual(['Launch check-in', 'check-updates', 'auto-updates'])
+    expect(found('update', [{ title: 'Weekly update' }])[0]).toBe('Weekly update')
+    expect(found('hide', [{ title: undefined }])).toEqual(['visibility', 'sidebar', 'meeting'])
+    expect(found('Visibility', [{ title: 'Visibility study' }])[0]).toBe('visibility')
+    // the beginning of a mode's name that is a word like any other
+    for (const query of ['soft', 'full', 'steal']) expect(found(query, [{ title: undefined }]), query).toEqual(['meeting', 'visibility'])
+  })
+  it('says nothing when most of the words are about something else', () => { expect(found('icon design for acme')).toEqual([]); expect(found('update the acme contract draft')).toEqual([]) })
+  it('names the restart while an update waits for it', () => {
+    for (const query of ['restart', 'restart to update', 'restart and update', 'перезапустить', 'обновить и перезапустить', 'check for updates']) expect(found(query, [], true)[0], query).toBe('check-updates')
+    expect(found('restart')).toEqual([])
+    setLanguage('ru'); for (const query of ['перезапустить', 'restart']) expect(found(query, [], true)[0], query).toBe('check-updates')
+  })
+  it('a question about the app itself goes to its place, and one about a meeting to Ask', () => both(() => {
+    for (const [query, id] of [['where is the icon', 'visibility'], ['why did the icon disappear?', 'visibility'], ['what version', 'about'], ['what version do i have', 'about'], ['what’s my version?', 'about'], ['какая у меня версия?', 'about'], ['how to open panda', 'shortcuts'], ['как открыть панду?', 'shortcuts'], ['can I hide the icon?', 'visibility'], ['куда делся значок?', 'visibility'], ['how to update', 'check-updates'], ['где иконка?', 'visibility'], ['почему пропал значок?', 'visibility']]) expect(found(query).slice(0, 1), query).toEqual([id])
+    expect(found('where is the icon', [{ title: 'Icon review' }])).toEqual(['visibility', 'ask', 'Icon review'])
+    for (const query of ['what did we decide about the icon?', 'what was the update?', 'any updates?', 'when is the next meeting?', 'how did the update go?', 'which version did Acme ask for?', 'что решили про версию для Acme?', 'когда следующая встреча?', 'who said that?',
+      // all of their words are Panda's too, and yet they are about work
+      'When is the new version?', 'Should we upgrade now?', 'Did we change the icon?', 'Когда новая версия?', 'Когда мы обновимся?', 'which version did we install?', 'when do we upgrade?', 'did we upgrade?', 'Did we remove the dock?', 'Did we hide it?', 'Is it hidden?',
+      'did the build number change?', 'мы обновили версию?', 'Что с иконкой?', 'where do we show the icon?', 'where is the next meeting?', 'где следующая встреча?', 'why did they hide the icon?']) { expect(found(query)[0], query).toBe('ask'); expect(enter(query, [{ title: undefined }]), query).toBe('ask') }
+  }))
+  it('a phrase that has one of its words among others leads to the meetings, and Panda’s place stands below', () => both(() => {
+    for (const query of ['project update', 'status update', 'budget update', 'hiring update', 'contract version', 'latest version of the deck', 'обновление договора', 'новая версия договора', 'обновления по проекту', 'hidden costs', 'hidden fees', 'icon design', 'screenshot of the dashboard',
+      'stealth startup', 'key indicator', 'скрытые расходы', 'индикатор продаж', 'скриншот отчета', 'док с требованиями', 'следующая встреча с анной', 'звук в зале', 'снимок команды']) {
+      expect(enter(query), query).toBe('all'); expect(found(query).length, query).toBeGreaterThan(0)
+    }
+    for (const query of ['turn off updates', 'new version', 'where did the icon go', 'show icon always', 'hide panda', 'старая версия', 'куда делся значок', 'вернуть иконку', 'выключить звуки']) expect(['all', 'settings', 'ask'], query).not.toContain(enter(query))
+  }))
+  it('with nothing found, the search in Settings is offered for what it knows, first when Panda is named', () => {
+    const list = (query: string, meetings: { title?: string }[] = []) => withWaysOn<{ kind: string }>(searchPalette(own(), meetings, query), query, { kind: 'all' }, () => (settingsKnow(query) ? { kind: 'settings' } : undefined)).map(row => row.kind)
+    both(() => {
+      for (const query of ['панда пропала', 'исчезла панда', 'где панда', 'i cant see panda']) expect(list(query), query).toEqual(['settings', 'all'])
+      expect(list('where is panda')).toEqual(['settings', 'ask', 'all'])
+      for (const query of ['window disappears', 'окно исчезает', 'окно само закрывается', 'privacy', 'incognito', 'не показывать', 'dark mode']) expect(list(query), query).toEqual(['all', 'settings'])
+      // said to the model about Panda, and no question of where or how
+      expect(list('did panda disappear?')).toEqual(['ask', 'all', 'settings'])
+      for (const query of ['quarterly zebra', 'acme']) expect(list(query), query).toEqual(['all'])
+    })
+    expect(list('панда пропала', [{ title: undefined }])).toEqual(['meeting', 'all'])
+  })
+  it('asksTheApp goes by the question and not by its words', () => both(() => {
+    for (const query of ['how to hide', 'Why has the icon vanished?', 'почему окно исчезает?', 'Какая это версия?', 'what is the current version']) expect(asksTheApp(query), query).toBe(true)
+    for (const query of ['why do we hide it?', 'what is the new version?', 'why is the budget late?', 'как мы это скроем?', 'who hides?']) expect(asksTheApp(query), query).toBe(false)
+  }))
+
+  describe('beside a day', () => {
+    const now = new Date(2026, 10, 12, 14)
+    /** as Search.tsx asks for it */
+    const dated = (query: string, meetings: { title?: string }[] = []) => {
+      const parsed = parseSearchQuery(query, { now, locale: 'en-US', language: say('en', 'ru') })
+      const today = besideToday({ ...parsed, people: [] }, now)
+      const day = parsed.jumpAt === undefined ? [] : [{ id: 'day', label: 'Go to a day', group: 'Go to', query }]
+      return searchPalette([...day, ...own()], meetings, query, query, [], !!parsed.date, [], today).rows.map(row => (row.kind === 'command' ? row.command.id : row.kind))
+    }
+    it('only today, and with nobody named beside it', () => {
+      const day = { text: 'updates', date: { start: new Date(2026, 10, 12).getTime() }, jumpAt: 1 }
+      expect(besideToday({ ...day, people: [] }, now)).toBe('updates'); expect(besideToday({ ...day, people: ['Anna'] }, now)).toBeUndefined()
+      expect(besideToday({ ...day, people: [] }, new Date(2026, 10, 13))).toBeUndefined(); expect(besideToday({ ...day, jumpAt: undefined, people: [] }, now)).toBeUndefined()
+    })
+    it('"now" is no day', () => {
+      for (const [language, query, id] of [['en', 'check now'], ['en', 'check for updates now'], ['en', 'update now'], ['en', 'version now', 'about'], ['ru', 'проверить сейчас'], ['ru', 'проверить обновления сейчас'], ['ru', 'обновить сейчас'], ['ru', 'обнови сейчас'], ['ru', 'какая сейчас версия', 'about']]) {
+        setLanguage(language); expect(dated(query)[0], query).toBe(id ?? 'check-updates'); expect(dated(query), query).not.toContain('day')
+      }
+    })
+    it('today the app can be asked for something, and other days are about meetings', () => {
+      expect(dated('check updates today').slice(0, 1)).toEqual(['check-updates']); expect(dated('check updates today')).toContain('day')
+      expect(dated('today')).toEqual(['day']); expect(dated('yesterday')).toEqual(['day']); expect(dated('updates yesterday')).toEqual(['day']); expect(dated('budget today')).toEqual(['day'])
+      // a meeting of today that has the words
+      expect(dated('version today', [{}])).toEqual(['day', 'meeting', 'about', 'check-updates', 'auto-updates'])
+      setLanguage('ru'); expect(dated('проверь обновления сегодня')[0]).toBe('check-updates'); expect(dated('сегодня')).toEqual(['day'])
+    })
+  })
 })

@@ -2,7 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Settings } from '../src/renderer/src/screens/Settings'
-import { AppIconPicker } from '../src/renderer/src/components/AppIconPicker'
+import { AudioUpload } from '../src/renderer/src/components/AudioUpload'
+import { permissionCopy } from '../src/renderer/src/permissionCopy'
+import { AutoRecordSetting } from '../src/renderer/src/components/AutoRecordSetting'
 import { setLanguage } from '../src/shared/i18n'
 import { SettingsToggle } from '../src/renderer/src/components/SettingsToggle'
 import { SettingsSelect } from '../src/renderer/src/components/SettingsKit'
@@ -12,7 +14,7 @@ import { MicShortcutSetting } from '../src/renderer/src/components/MicShortcutSe
 import { DictationSettings } from '../src/renderer/src/components/DictationSettings'
 import { SettingsInfo } from '../src/renderer/src/components/SettingsKit'
 import { TurnOn } from '../src/renderer/src/components/TurnOn'
-import { DEFAULT_SHORTCUT, DICTATION_SHORTCUTS, type Dictation } from '../src/shared/dictation'
+import { DEFAULT_SHORTCUT, DICTATION_SHORTCUTS } from '../src/shared/dictation'
 
 // Exercise the real component handlers with persistent hook state, without a browser.
 const hooks = vi.hoisted(() => ({ cells: [] as unknown[], index: 0, effects: undefined as (() => void | (() => void))[] | undefined }))
@@ -67,35 +69,35 @@ afterEach(() => { setLanguage('en'); hooks.effects = undefined; vi.unstubAllGlob
 
 it('clicking one setting leaves sibling toggles enabled and preserves their saved state', async () => {
   const saved = deferred(), write = vi.fn(() => saved.promise)
-  vi.stubGlobal('window', { yogurt: { os: 'darwin', capabilities: {}, settings: { setOpenAtLogin: write } } })
-  const settings = host(() => Settings({ focus: 'general/app-behavior' }), [{}, 'notDetermined', { openAtLogin: false, showInMenuBar: true, recordingIndicator: 'pill' }])
+  vi.stubGlobal('window', { panda: { os: 'darwin', capabilities: {}, settings: { setOpenAtLogin: write } } })
+  const settings = host(() => Settings({ checkUpdates() {}, focus: 'general/app-behavior' }), [{}, 'notDetermined', { openAtLogin: false, theme: 'dark' }])
   const find = (id: string) => elements(settings()).find(e => e.props['data-testid'] === id)!
   const login = host(() => SettingsToggle(find('login-toggle').props as any))
-  const indicator = () => find('recording-indicator')
+  const theme = () => find('settings-theme')
   const pending = login().props.onClick()
   expect(login().props['aria-checked']).toBe(true)
   expect(login().props.disabled).toBe(true)
   expect(login().props['aria-busy']).toBe(true)
-  expect(indicator().props.disabled).toBe(false)
-  expect(indicator().props.value).toBe('pill')
+  expect(theme().props.disabled).toBe(false)
+  expect(theme().props.value).toBe('dark')
   await login().props.onClick()
   expect(write).toHaveBeenCalledTimes(1)
   saved.reject(new Error('save failed'))
   await pending
   expect(login().props['aria-checked']).toBe(false)
   expect(login().props.disabled).toBe(false)
-  expect(indicator().props.value).toBe('pill')
+  expect(theme().props.value).toBe('dark')
   expect(retryToast).toHaveBeenCalledTimes(1)
 })
 
 it.each([false, true])('AI app toggles save independently without overwriting siblings (failure: %s)', async fail => {
   const read = deferred(), changes = deferred()
   const initial = { enabled: true, changes: false, clients: [], command: 'sample-command' }
-  vi.stubGlobal('window', { yogurt: { os: 'darwin', capabilities: {}, mcp: {
+  vi.stubGlobal('window', { panda: { os: 'darwin', capabilities: {}, mcp: {
     set: vi.fn(async () => { await read.promise; return { ...initial, enabled: false } }),
     setChanges: vi.fn(async () => { await changes.promise; return { ...initial, changes: true } }),
   } } })
-  const settings = host(() => Settings({ focus: 'connections/ai-apps' }), [{}, 'notDetermined', {}])
+  const settings = host(() => Settings({ checkUpdates() {}, focus: 'connections/ai-apps' }), [{}, 'notDetermined', {}])
   const component = elements(settings()).find(e => typeof e.type === 'function' && e.type.name === 'AiApps')!
   const appState = [initial]
   const apps = host(() => (component.type as Function)(component.props), appState)
@@ -119,7 +121,7 @@ it.each([false, true])('AI app toggles save independently without overwriting si
 it('the Dictation sound switch uses its visible label and saves only the sound preference', async () => {
   const initial = { on: true, playSounds: true, available: true, shortcut: 'F8', canPaste: true }
   const set = vi.fn(async (patch: { playSounds: boolean }) => ({ ...initial, ...patch }))
-  vi.stubGlobal('window', { yogurt: { platform: 'darwin', dictation: { set } } })
+  vi.stubGlobal('window', { panda: { os: 'darwin', platform: 'darwin', dictation: { set } } })
   const settings = dictationSettingsHost([initial, []], 'options')
   const find = () => elements(settings()).find(e => e.props['data-testid'] === 'dictation-sounds')!
   const toggle = host(() => SettingsToggle(find().props as any))
@@ -134,7 +136,7 @@ it('the Dictation sound switch uses its visible label and saves only the sound p
 })
 
 it('explains the missing permission in the automatic paste row', () => {
-  vi.stubGlobal('window', { yogurt: { platform: 'darwin' } })
+  vi.stubGlobal('window', { panda: { os: 'darwin', platform: 'darwin' } })
   const settings = dictationSettingsHost([{ on: true, available: true, canPaste: false, playSounds: true, shortcut: 'F8' }, []], 'options')
   const description = elements(settings()).find(e => e.props.id === 'dictation-paste-description')
   expect(description?.props.children).toBe('Allow Accessibility to paste into other apps.')
@@ -144,7 +146,7 @@ it('explains the missing permission in the automatic paste row', () => {
 function shortcutHost(kind: 'dictation' | 'mic' | 'recording' | 'open' = 'dictation', platform = 'darwin', shortcut = DEFAULT_SHORTCUT, onboarding = false) {
   const api = { dictation: { pick: vi.fn(), onFnPicked: vi.fn((_listener: (valid: boolean) => void) => vi.fn()), fnSystemAction: vi.fn(async (): Promise<boolean | null> => false), openKeyboardSettings: vi.fn(async () => {}) }, micShortcut: { pick: vi.fn() }, recordingShortcut: { pick: vi.fn() }, openShortcut: { pick: vi.fn() } }
   const openPermission = vi.fn(async (_kind: string) => {})
-  vi.stubGlobal('window', { yogurt: { platform, ...api, permissions: { open: openPermission } }, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+  vi.stubGlobal('window', { panda: { os: platform, platform, ...api, permissions: { open: openPermission } }, addEventListener: vi.fn(), removeEventListener: vi.fn() })
   let saved = { on: true, canPaste: true, shortcut, taken: false }
   const onChange = vi.fn(async (shortcut: string): Promise<typeof saved> => (saved = { ...saved, shortcut, taken: false }))
   const render = host(() => ShortcutSetting({ kind, s: saved, onChange, onboarding }))
@@ -243,7 +245,7 @@ it.each(['dictation', 'mic', 'recording', 'open'] as const)('keeps %s conflict f
 it('keeps the short mute description and puts the full guidance in Learn more', () => {
   const ui = shortcutHost('mic')
   expect(ui.find('shortcut-hint').props.children).toBe('Works while recording, from any app.')
-  expect(ui.nodes().find(e => e.type === SettingsInfo)?.props.children).toBe('Works while recording, from any app. Choose keys your call app doesn’t use for mute; Yogurt receives them instead.')
+  expect(ui.nodes().find(e => e.type === SettingsInfo)?.props.children).toBe('Works while recording, from any app. Choose keys your call app doesn’t use for mute; Panda receives them instead.')
 })
 
 it.each(['darwin', 'win32'])('keeps the recommended dictation choices on %s under the chevron', async platform => {
@@ -371,7 +373,7 @@ it('keeps save failure feedback when choosing a recommended shortcut', async () 
   const ui = shortcutHost('dictation')
   ui.onChange.mockRejectedValueOnce(new Error('disk unavailable'))
   await ui.select('Fn')
-  expect(toasts.add).toHaveBeenCalledWith({ type: 'error', title: "Couldn't save your changes" })
+  expect(toasts.add).toHaveBeenCalledWith({ type: 'error', title: "Couldn’t save your changes" })
   expect(ui.find('shortcut').props.children.props.value).toBe('⌘⇧ Space')
 })
 
@@ -456,11 +458,22 @@ it('keeps a failed save editable and ignores duplicate Enter while it is pending
   await ui.save(); await ui.save()
   expect(ui.onChange).toHaveBeenCalledOnce()
   reject(new Error('disk unavailable')); await Promise.resolve()
-  expect(ui.cue()).toBe("Couldn't save your changes")
+  expect(ui.cue()).toBe("Couldn’t save your changes")
   expect(ui.isRecording()).toBe(true)
   await ui.save()
   expect(ui.onChange).toHaveBeenCalledTimes(2)
   expect(ui.isRecording()).toBe(false)
+})
+
+it.each(['dictation', 'mic', 'recording', 'open'] as const)('off a Mac Ctrl+Alt with a character is refused for %s: it is AltGr, and types', async kind => {
+  for (const platform of ['win32', 'darwin']) for (const code of ['KeyE', 'Digit2', 'BracketLeft']) {
+    const ui = shortcutHost(kind, platform, '')
+    ui.open(); ui.press({ key: 'x', code, ctrlKey: true, altKey: true })
+    expect(ui.cue() === 'That key can’t be used. Try another shortcut.').toBe(platform === 'win32')
+    await ui.save(); expect(ui.onChange).toHaveBeenCalledTimes(platform === 'win32' ? 0 : 1)
+  }
+  const ui = shortcutHost(kind, 'win32', '')
+  ui.open(); ui.press({ key: 'F9', code: 'F9', ctrlKey: true, altKey: true }); await ui.save(); expect(ui.onChange).toHaveBeenCalledOnce()
 })
 
 it('does not let an old save close a newly opened recorder', async () => {
@@ -474,7 +487,7 @@ it('does not let an old save close a newly opened recorder', async () => {
 })
 
 it('keeps Dictation history available when its shortcut is disabled', () => {
-  vi.stubGlobal('window', { yogurt: { platform: 'darwin' } })
+  vi.stubGlobal('window', { panda: { os: 'darwin', platform: 'darwin' } })
   const nodes = elements(dictationSettingsHost([{ on: false, available: true, shortcut: DEFAULT_SHORTCUT }, []])())
   expect(nodes.find(e => e.props['data-testid'] === 'dictation-shortcut')?.props.disabled).toBe(true)
   expect(nodes.some(e => e.props.detail === 'dictation-history')).toBe(false)
@@ -484,7 +497,7 @@ it('keeps Dictation history available when its shortcut is disabled', () => {
 })
 
 it('explains unavailable shortcuts on Linux without a recorder', () => {
-  vi.stubGlobal('window', { yogurt: { platform: 'linux' } })
+  vi.stubGlobal('window', { panda: { os: 'linux', platform: 'linux' } })
   const nodes = elements(dictationSettingsHost([{ available: false }, []])())
   expect(nodes.some(e => e.props['data-testid'] === 'dictation-unavailable')).toBe(true)
   expect(nodes.some(e => e.props['data-testid'] === 'dictation-shortcut')).toBe(false)
@@ -504,7 +517,7 @@ it('keeps the Fn instructions out of unrelated shortcut pickers, including while
 })
 
 it('uses the approved dictation label and keeps the missing-shortcut suffix until a shortcut is set', () => {
-  vi.stubGlobal('window', { yogurt: { platform: 'darwin' } })
+  vi.stubGlobal('window', { panda: { os: 'darwin', platform: 'darwin' } })
   for (const shortcut of ['', 'F8']) {
     const settings = dictationSettingsHost([{ on: true, available: true, canPaste: true, shortcut }, []])
     const nodes = elements(settings())
@@ -519,7 +532,7 @@ it('uses the approved dictation label and keeps the missing-shortcut suffix unti
 it('the Recent Copy button requests the complete saved dictation by ID even with capture off', async () => {
   const item = { id: 'long-fixture', text: 'A fictional paragraph.\n'.repeat(260), ms: 120000, at: 1 }
   const copy = vi.fn().mockResolvedValue(true)
-  vi.stubGlobal('window', { yogurt: { platform: 'darwin', dictation: { copy } } })
+  vi.stubGlobal('window', { panda: { os: 'darwin', platform: 'darwin', dictation: { copy } } })
   const settings = dictationSettingsHost([{ on: false, available: true, canPaste: false, shortcut: '' }, [item]], 'main')
   expect(item.text.length).toBeGreaterThan(5_000)
   const button = () => elements(settings()).find(e => e.props['aria-label'] === 'Copy')!
@@ -538,7 +551,7 @@ it('the Recent Copy button requests the complete saved dictation by ID even with
 it.each(['darwin', 'win32'])('saves the two paste toggles independently on %s', async platform => {
   let saved = { on: true, shortcut: DEFAULT_SHORTCUT, pasteAutomatically: true, restoreClipboard: false, available: true, canPaste: true }
   const set = vi.fn(async patch => (saved = { ...saved, ...patch }))
-  vi.stubGlobal('window', { yogurt: { platform, dictation: { set } } })
+  vi.stubGlobal('window', { panda: { os: platform, platform, dictation: { set } } })
   const render = dictationSettingsHost([saved, []], 'options')
   const nodes = () => elements(render())
   const ui = { nodes, set, find: (id: string) => nodes().find(e => e.props['data-testid'] === id)! }
@@ -563,7 +576,7 @@ it.each([
   [false, true, true], [true, false, true], [true, true, false],
 ] as const)('disables restore with dictation=%s, auto paste=%s, permission=%s', (on, pasteAutomatically, canPaste) => {
   const initial = { on, pasteAutomatically, canPaste, restoreClipboard: true, available: true, shortcut: 'F8' }
-  vi.stubGlobal('window', { yogurt: { platform: 'darwin' } })
+  vi.stubGlobal('window', { panda: { os: 'darwin', platform: 'darwin' } })
   const render = dictationSettingsHost([initial, []], 'options')
   const nodes = elements(render())
   expect(nodes.find(e => e.props['data-testid'] === 'dictation-restore-clipboard')?.props).toMatchObject({ disabled: true, 'aria-checked': true })
@@ -575,7 +588,7 @@ it('requests Accessibility only through the existing explicit Allow action, then
   const initial = { on: true, pasteAutomatically: true, restoreClipboard: false, canPaste: false, available: true, shortcut: 'F8', pasteDeferred: true }
   const pasteExplanation = vi.fn(async () => initial), allowPaste = vi.fn(async () => true)
   const settings = vi.fn(async () => ({ ...initial, canPaste: true }))
-  vi.stubGlobal('window', { yogurt: { platform: 'darwin', dictation: { pasteExplanation, allowPaste, settings } } })
+  vi.stubGlobal('window', { panda: { os: 'darwin', platform: 'darwin', dictation: { pasteExplanation, allowPaste, settings } } })
   const render = dictationSettingsHost([initial, []], 'options')
   const find = (id: string) => elements(render()).find(e => e.props['data-testid'] === id)
   expect(allowPaste).not.toHaveBeenCalled()
@@ -593,71 +606,56 @@ it('omits the recording shortcut on Linux', () => {
 })
 
 it.each(['dictation', 'mic', 'recording', 'open'] as const)('uses the same taken-key message for %s', kind => {
-  vi.stubGlobal('window', { yogurt: { platform: 'win32' } })
+  vi.stubGlobal('window', { panda: { os: 'win32', platform: 'win32' } })
   const nodes = elements(host(() => ShortcutSetting({ kind, s: { on: true, shortcut: 'F9', taken: true }, onChange: vi.fn() }))())
   expect(nodes.find(e => e.props['data-testid'] === `${kind}-shortcut-error`)?.props).toMatchObject({ 'aria-hidden': false, children: 'This shortcut is already in use. Pick a different one.' })
 })
 
-it.each(['darwin', 'win32', 'linux'])('offers hiding Yogurt from screen sharing in General, off by default, except on Linux (%s)', async platform => {
-  const write = vi.fn(async () => {})
-  vi.stubGlobal('window', { yogurt: { os: platform, platform, capabilities: {}, settings: { setHideWhenSharing: write } } })
-  const settings = host(() => Settings({ focus: 'general/app-behavior' }), [{}, 'notDetermined', { showInMenuBar: true, recordingIndicator: 'pill', hideWhenSharing: false }])
-  const find = () => elements(settings()).find(e => e.props['data-testid'] === 'hide-when-sharing-toggle')
-  if (platform === 'linux') { expect(find()).toBeUndefined(); return }
-  const toggle = host(() => SettingsToggle(find()!.props as any))
-  expect(toggle().props['aria-checked']).toBe(false)
-  expect(elements(settings()).find(e => e.props.htmlFor === find()!.props.id)?.props.children).toBe('Hide from screen shares')
-  // it says what counts as a call, that screenshots outside calls show Yogurt, and that the icon steps aside, in this computer's words
-  expect(elements(settings()).find(e => e.props.id === toggle().props['aria-describedby'])?.props.children)
-    .toBe(`Works while a call app is using your mic or Yogurt is recording. The ${platform === 'darwin' ? 'menu bar' : 'notification area'} icon hides then too. Screenshots and screen recordings outside calls still show Yogurt.`)
-  await toggle().props.onClick()
-  expect(write).toHaveBeenCalledExactlyOnceWith(true)
-  expect(toggle().props['aria-checked']).toBe(true)
+it('records calls without asking only once switched on, can be switched off again, and not while no call is noticed', async () => {
+  const visibility = vi.fn(async (change: object) => ({ mode: 'off', capture: false, autoRecord: false, keys: true, ...change }))
+  vi.stubGlobal('window', { panda: { visibility, os: 'darwin', platform: 'darwin' } })
+  const save = (write: () => Promise<void>) => write()
+  const page = (off: boolean, autoRecord: boolean) => {
+    const setting = host(() => AutoRecordSetting({ off, save }), [{ mode: 'off', capture: false, autoRecord, keys: true }])
+    return { toggle: () => { const row = elements(setting()).find(e => e.props.id === 'panda-auto-record')!; return (row.type as (p: object) => ReactElement<any>)(row.props) },
+      about: () => elements(setting()).find(e => e.props.id === 'panda-auto-record-description')!.props.children }
+  }
+  const { toggle, about } = page(false, false)
+  for (const on of [true, false]) {
+    expect(toggle().props).toMatchObject({ role: 'switch', 'aria-checked': !on, disabled: false, 'aria-describedby': 'panda-auto-record-description' })
+    await toggle().props.onClick()
+    expect(visibility).toHaveBeenLastCalledWith({ autoRecord: on })
+    expect(toggle().props['aria-checked']).toBe(on)
+  }
+  expect(about()).toMatch(/^The recording starts with the call\./)
+  const asleep = page(true, true)
+  expect(asleep.toggle().props).toMatchObject({ 'aria-checked': true, disabled: true })
+  expect(asleep.about()).toBe('Turn on Meeting reminders in Notifications to use this.')
 })
 
 it('offers muting other apps on a Mac only, on only with call audio, which only its own button asks for', async () => {
   const initial = { on: true, playSounds: true, available: true, shortcut: 'F8', canPaste: true, muteOthers: true }
   const set = vi.fn(async (patch: object) => ({ ...initial, ...patch }))
-  vi.stubGlobal('window', { yogurt: { platform: 'win32', dictation: { set } } })
+  vi.stubGlobal('window', { panda: { os: 'win32', platform: 'win32', dictation: { set } } })
   expect(elements(dictationSettingsHost([initial, []], 'options')()).some(e => e.props['data-testid'] === 'dictation-mute')).toBe(false)
-  vi.stubGlobal('window', { yogurt: { platform: 'darwin', dictation: { set } } })
+  vi.stubGlobal('window', { panda: { os: 'darwin', platform: 'darwin', dictation: { set } } })
   const settings = dictationSettingsHost([initial, [], undefined, undefined, 'denied'], 'options')
   const find = (id: string) => elements(settings()).find(e => e.props['data-testid'] === id || e.props.id === id)
-  // without call audio it stays off and says why; Yogurt's words come first, the Mac's prompt only from the button
+  // without call audio it stays off and says why; Panda's words come first, the Mac's prompt only from the button
   expect(find('dictation-mute')!.props).toMatchObject({ disabled: true, 'aria-checked': false })
   expect(find('dictation-mute-label')!.props.children).toBe('Mute other audio while dictating')
-  expect(find('dictation-mute-description')!.props.children).toBe('Yogurt needs call audio access to mute other apps. Nothing is recorded.')
+  expect(find('dictation-mute-description')!.props.children).toBe('Panda needs call audio access to mute other apps. Nothing is recorded.')
   const allow = elements(settings()).find(e => e.type === TurnOn)!
   expect(allow.props).toMatchObject({ kind: 'systemAudio', status: 'denied', label: 'Turn on call audio' })
   allow.props.onOn()
   await vi.waitFor(() => expect(find('dictation-mute')!.props).toMatchObject({ disabled: false, 'aria-checked': true }))
   expect(set).toHaveBeenCalledExactlyOnceWith({ muteOthers: true })
   expect(elements(settings()).some(e => e.type === TurnOn)).toBe(false)
-  expect(find('dictation-mute-description')!.props.children).toBe("Other apps stay silent until you stop, so a call can't distract you or get into your words.")
+  expect(find('dictation-mute-description')!.props.children).toBe("Other apps stay silent until you stop, so a call can’t distract you or get into your words.")
   const toggle = host(() => SettingsToggle(find('dictation-mute')!.props as any))
   await toggle().props.onClick()
   expect(set).toHaveBeenLastCalledWith({ muteOthers: false })
   expect(toggle().props['aria-checked']).toBe(false)
-})
-
-it('offers Neither on a Mac and says how to get back to Yogurt and quit only when it is chosen', async () => {
-  const write = vi.fn(async () => {}), get = vi.fn(async () => ({ showInMenuBar: false, recordingIndicator: 'pill', appVisibility: 'none' }))
-  vi.stubGlobal('window', { yogurt: { os: 'darwin', platform: 'darwin', capabilities: {}, settings: { setAppVisibility: write, get } } })
-  const cells: unknown[] = [{}, 'notDetermined', { showInMenuBar: true, recordingIndicator: 'pill', appVisibility: 'both' }]
-  const settings = host(() => Settings({ focus: 'general/app-behavior' }), cells)
-  const select = () => elements(settings()).find(e => e.props['data-testid'] === 'settings-visibility')!
-  const description = () => elements(settings()).find(e => e.props.id === 'settings-visibility-description')
-  expect(select().props.items.map((o: { value: string; label: string }) => [o.value, o.label])).toEqual([
-    ['both', 'Menu bar and Dock'], ['menu-bar', 'Menu bar only'], ['dock', 'Dock only'], ['none', 'Neither']])
-  expect(description()).toBeUndefined()
-  expect(select().props['aria-describedby']).toBeUndefined()
-  select().props.onValueChange('none')
-  await vi.waitFor(() => expect(get).toHaveBeenCalled())
-  await new Promise(resolve => setTimeout(resolve))
-  expect(write).toHaveBeenCalledExactlyOnceWith('none')
-  expect(select().props.value).toBe('none')
-  expect(select().props['aria-describedby']).toBe(description()!.props.id)
-  expect(description()!.props.children).toBe('To bring Yogurt back, open it from Spotlight or Applications, or use the Open Yogurt shortcut in Keyboard shortcuts. To quit, press ⌘Q in its window.')
 })
 
 it('shows a custom shortcut after the recommendations and normalizes equivalent defaults', async () => {
@@ -736,91 +734,55 @@ it('opens shared info on click without toggling closed, and dismisses on leave o
   expect(elements(draw()).find(e => e.props.id === 'info-description')?.props.children).toBe('Details')
 })
 
-it.each(['both', 'menu-bar', 'dock', 'none'])('shows the next meeting setting only when %s includes the menu bar', visibility => {
-  vi.stubGlobal('window', { yogurt: { os: 'darwin', capabilities: {} } })
-  const draw = host(() => Settings({ focus: 'general' }), [{}, 'notDetermined', { appVisibility: visibility, showInMenuBar: true }])
-  const nodes = elements(draw())
-  const nextMeeting = nodes.find(e => typeof e.type === 'function' && e.type.name === 'NextMeetingSetting')!
-  expect(nextMeeting.props.visible).toBe(['both', 'menu-bar'].includes(visibility))
-  const groups = nodes.filter(e => e.type === 'section').map(e => e.props['aria-labelledby'])
-  expect(groups).toEqual(['settings-personalization-heading', 'settings-startup-heading', 'settings-app-visibility-heading', 'settings-recording-visibility-heading'])
+it('General has its own things, the switch for updates and the version, and nothing about where Panda is seen', () => {
+  vi.stubGlobal('window', { panda: { os: 'darwin', capabilities: {} } })
+  const nodes = elements(host(() => Settings({ checkUpdates() {}, focus: 'general' }), [{}, 'notDetermined', { appVisibility: 'both', showInMenuBar: true, mode: 'off' }])()), named = (name: string) => nodes.filter(e => typeof e.type === 'function' && e.type.name === name).length
+  expect(nodes.filter(e => e.type === 'section').map(e => e.props['aria-labelledby'])).toEqual(['settings-personalization-heading', 'settings-startup-heading'])
+  expect([named('AutoUpdateSetting'), named('AboutPanda'), named('VisibilitySettings')]).toEqual([1, 1, 0])
+  expect(nodes.filter(e => typeof e.type === 'function' && e.type.name === 'SettingsDetailLink').map(e => e.props.detail)).toEqual(['keyboard-shortcuts'])
 })
 
-it.each(['darwin', 'win32', 'linux'].flatMap(os => ['both', 'dock', 'menu-bar', 'none'].map(visibility => [os, visibility])))('shows the app icon picker with a Mac Dock or on other platforms (%s, %s)', (os, appVisibility) => {
-  vi.stubGlobal('window', { yogurt: { os, capabilities: {} } })
-  const settings = host(() => Settings({ focus: 'general' }), [{}, 'notDetermined', { appVisibility, appIcon: 'ribbon' }])
-  const picker = elements(settings()).find(e => e.type === AppIconPicker)
-  expect(!!picker).toBe(os !== 'darwin' || ['both', 'dock'].includes(appVisibility))
-  if (picker) expect(picker.props.value).toBe('ribbon')
+it.each([
+  ['import', { ok: true, added: 2, skipped: 1 }, 'Importing…', 'Added 2 meetings.'], ['import', { ok: false, error: 'failed' }, 'Importing…', "Couldn’t import that backup."],
+  ['import', { ok: false, error: 'damaged' }, 'Importing…', 'This backup is damaged, so nothing was imported. Try another copy of it.'],
+  ['export', { ok: true, meetings: 3 }, 'Exporting…', 'Exported 3 meetings'],
+] as const)('the Backup page, opened again while an %s is running, waits for it and says how it ended: %j', async (what, result, wait, said) => {
+  let end!: (v: unknown) => void
+  const backup = { status: vi.fn(async () => ({ recording: false, busy: what as string | null })), running: vi.fn(() => new Promise(r => { end = r })), export: vi.fn(), import: vi.fn() }
+  const get = vi.fn(async () => ({}))
+  vi.stubGlobal('window', { panda: { capabilities: {}, backup, settings: { get }, meetings: { onChange: () => () => {} } } })
+  const page = elements(host(() => Settings({ checkUpdates() {}, focus: 'general', indexing: true }))()).find(e => typeof e.type === 'function' && e.type.name === 'Backup')!
+  const cells: unknown[] = [], render = host(() => (page.type as (p: unknown) => ReactNode)(page.props), cells)
+  hooks.effects = []; render(); const effects = hooks.effects; hooks.effects = undefined
+  const buttons = () => elements(render()).filter(e => /^backup-(import|export)$/.test(e.props['data-testid'])).map(e => e.props)
+  const stop = effects.map(f => f())
+  await vi.waitFor(() => expect(backup.running).toHaveBeenCalledOnce())
+  expect(buttons().map(b => b.disabled)).toEqual([true, true])
+  expect(JSON.stringify(buttons().map(b => b.children))).toContain(wait)
+  end({ what, result })
+  await vi.waitFor(() => expect(buttons().map(b => b.disabled)).toEqual([false, false]))
+  expect(JSON.stringify(elements(render()).find(e => e.props['data-testid'] === 'backup-said')!.props.children)).toContain(said)
+  expect(get).toHaveBeenCalledTimes(what === 'import' && result.ok ? 1 : 0)
+  expect(backup.import).not.toHaveBeenCalled(); expect(backup.export).not.toHaveBeenCalled()
+  stop.forEach(f => f?.())
 })
 
-it('saves app icon changes independently and retains the selection on failure for retry', async () => {
-  const write = vi.fn(async () => {})
-  vi.stubGlobal('window', { yogurt: { os: 'darwin', capabilities: {}, settings: { setAppIcon: write } } })
-  const settings = host(() => Settings({ focus: 'general' }), [{}, 'notDetermined', { appVisibility: 'both', appIcon: 'dynamic' }])
-  const picker = () => elements(settings()).find(e => e.type === AppIconPicker)!
-  await picker().props.onValueChange('sprout')
-  expect(write).toHaveBeenLastCalledWith('sprout')
-  expect(picker().props.value).toBe('sprout')
-  const waiting = deferred(); write.mockImplementationOnce(() => waiting.promise)
-  const save = picker().props.onValueChange('ribbon')
-  expect(picker().props.busy).toBe(true)
-  await picker().props.onValueChange('frost')
-  expect(write).toHaveBeenCalledTimes(2)
-  waiting.reject(new Error('write failed')); await save
-  expect(picker().props).toMatchObject({ value: 'sprout', busy: false })
-  expect(retryToast).toHaveBeenCalledWith('settings-app-icon-retry-error', expect.any(String), 'settings-app-icon-retry', expect.any(Function))
-  await vi.mocked(retryToast).mock.lastCall![3]()
-  expect(write).toHaveBeenLastCalledWith('ribbon')
-  expect(picker().props.value).toBe('ribbon')
+// windowsTexts.test.ts has the texts that are plain functions, visibilitySettings.test.ts those of its page
+it.each(['en', 'ru'])('the permissions that have words of their own for Windows speak of no Mac there (%s)', language => {
+  vi.stubGlobal('window', { panda: { os: 'win32', platform: 'win32' } }); setLanguage(language)
+  const said = () => (['notifications', 'accessibility'] as const).map(k => permissionCopy(k).reason).join(' ')
+  expect(said().length).toBeGreaterThan(40)
+  expect(said()).not.toMatch(/macOS|\bMac\b|\bDock\b|menu bar|System Settings|[⌘⌥⌃]|строк[аеу] меню/i)
+  vi.stubGlobal('window', { panda: { os: 'darwin', platform: 'darwin' } }); if (language === 'en') expect(said()).toContain('macOS')
 })
 
-it('names every app icon radio and sends search focus to the selected icon', () => {
-  vi.stubGlobal('window', { yogurt: { os: 'darwin' } })
-  const nodes = elements(host(() => AppIconPicker({ value: 'ribbon', busy: false, onValueChange: vi.fn() }))())
-  const field = nodes.find(e => e.type === 'fieldset')!
-  expect(field.props).toMatchObject({ id: 'settings-app-icon', 'aria-labelledby': 'settings-app-icon-label', 'aria-describedby': 'settings-app-icon-description' })
-  const inputs = nodes.filter(e => e.type === 'input')
-  expect(inputs.map(e => e.props.value)).toEqual(['dynamic', 'sprout', 'tiers', 'ribbon', 'cultured', 'alloy', 'proof', 'dusk', 'frost'])
-  expect(inputs.every(e => e.props.type === 'radio' && e.props.name === inputs[0].props.name)).toBe(true)
-  expect(inputs.filter(e => e.props.checked).map(e => e.props.value)).toEqual(['ribbon'])
-  const labels = nodes.filter(e => e.type === 'label')
-  expect(labels).toHaveLength(9)
-  for (const label of labels) {
-    expect(elements(label).some(e => e.type === 'input')).toBe(true)
-    expect(elements(label).some(e => e.type === 'span' && typeof e.props.children === 'string' && e.props.children.length)).toBe(true)
+it('an upload that can’t be read says why on Windows, where the window reads the file', async () => {
+  for (const [os, error] of [['win32', 'silent'], ['darwin', 'read']]) {
+    vi.stubGlobal('window', { panda: { os, platform: os, audioUpload: { inspect: async () => { throw new Error("Error invoking remote method: Error: Audio silent error") }, onStatus: () => () => {} } } })
+    vi.stubGlobal('document', { addEventListener() {}, removeEventListener() {} })
+    const draw = host(() => AudioUpload({ file: { token: 'a', name: 'a.mp4', title: 'a', modifiedAt: 0, size: 1 }, onClose() {} }))
+    hooks.effects = []; draw(); const effects = hooks.effects; hooks.effects = undefined
+    for (const effect of effects) effect()
+    await vi.waitFor(() => expect(draw().props.status).toEqual({ phase: 'error', error }))
   }
-  const focus = vi.fn(), querySelector = vi.fn(() => ({ focus })), target = { querySelector }
-  field.props.onFocus({ target, currentTarget: target })
-  expect(querySelector).toHaveBeenCalledWith('input:checked')
-  expect(focus).toHaveBeenCalledOnce()
-})
-
-it.each(['en', 'de', 'ar'])('moves app icon selection with arrow keys, wraps, and keeps focus while saving in %s', locale => {
-  vi.stubGlobal('window', { yogurt: { os: 'darwin' } })
-  setLanguage(locale)
-  let busy = false
-  const field = () => elements(host(() => AppIconPicker({ value: 'dynamic', busy, onValueChange: vi.fn() }))()).find(e => e.type === 'fieldset')!
-  const radios = Array.from({ length: 11 }, () => ({ focus: vi.fn(), click: vi.fn() }))
-  const currentTarget = { querySelectorAll: () => radios }
-  const move = (key: string, index: number) => field().props.onKeyDown({ key, target: radios[index], currentTarget, preventDefault: vi.fn() })
-  move(locale === 'ar' ? 'ArrowLeft' : 'ArrowRight', 0)
-  expect(radios[1].click).toHaveBeenCalledOnce(); expect(radios[1].focus).toHaveBeenCalledOnce()
-  move(locale === 'ar' ? 'ArrowRight' : 'ArrowLeft', 0)
-  expect(radios[10].click).toHaveBeenCalledOnce()
-  move('ArrowDown', 10); expect(radios[0].click).toHaveBeenCalledOnce()
-  move('ArrowUp', 1); expect(radios[0].click).toHaveBeenCalledTimes(2)
-  busy = true; move('ArrowDown', 0)
-  expect(radios[1].click).toHaveBeenCalledOnce()
-  expect(field().props['aria-busy']).toBe(true)
-  expect(field().props.disabled).toBeUndefined()
-})
-
-it.each(['darwin', 'win32', 'linux'])('shows the platform Dynamic previews on %s', os => {
-  vi.stubGlobal('window', { yogurt: { os } })
-  const nodes = elements(host(() => AppIconPicker({ value: 'dynamic', busy: false, onValueChange: vi.fn() }))())
-  const dynamic = nodes.find(e => e.type === 'label')!
-  const images = elements(dynamic).filter(e => e.type === 'img')
-  expect(images).toHaveLength(os === 'darwin' ? 3 : 2)
-  expect(images.every(e => typeof e.props.src === 'string' && e.props.src.length > 0)).toBe(true)
 })

@@ -3,9 +3,9 @@ import { join } from 'node:path'
 
 /** Electron's window class on Linux is package.json's desktopName minus .desktop; GNOME finds the app's icon only
  * through an installed desktop file of this name (it ignores the window's own icon), so without one it shows a gear */
-export const DESKTOP_ID = 'yogurt.desktop'
-/** marks the file as Yogurt's own, so it is kept up to date and never confused with a package's */
-const MARK = 'X-Yogurt-Managed=true'
+export const DESKTOP_ID = 'panda.desktop'
+/** marks the file as Panda's own, so it is kept up to date and never confused with a package's */
+const MARK = 'X-Panda-Managed=true'
 
 export interface DesktopEntryPlace {
   /** XDG_DATA_HOME, else ~/.local/share */
@@ -20,19 +20,19 @@ export interface DesktopEntryPlace {
   execPath: string
 }
 
-/** the desktop file's text: in the menu for an AppImage, which also opens yogurt:// links (meetingLink.ts); hidden in dev (there it only names the icon) */
+/** the desktop file's text: in the menu for an AppImage, which also opens panda:// links (meetingLink.ts); hidden in dev (there it only names the icon) */
 export function desktopEntry(exec: string, icon: string, hidden: boolean): string {
   return [
     '[Desktop Entry]',
     'Type=Application',
-    'Name=Yogurt',
+    'Name=Panda',
     'Comment=Meeting notes that stay on your computer',
     `Exec=${exec} %U`,
     `Icon=${icon}`,
     'Terminal=false',
     'Categories=Office;',
-    'StartupWMClass=yogurt',
-    ...(hidden ? ['NoDisplay=true'] : ['MimeType=x-scheme-handler/yogurt;']),
+    'StartupWMClass=panda',
+    ...(hidden ? ['NoDisplay=true'] : ['MimeType=x-scheme-handler/panda;']),
     MARK,
     '',
   ].join('\n')
@@ -51,12 +51,12 @@ export function execArg(path: string): string {
 /** a line break would end the Exec line early and turn the rest of the path into keys of its own */
 const hasLineBreak = (text: string): boolean => /[\r\n]/.test(text)
 
-/** Writes Yogurt's desktop file and its icon under dataHome, unless a package installed one already. Rewrites only
+/** Writes Panda's desktop file and its icon under dataHome, unless a package installed one already. Rewrites only
  * when the text changed (the AppImage moved), and skips a path with a line break, which no desktop file can hold.
  * Returns what it did, for the log. */
 export function ensureDesktopEntry(place: DesktopEntryPlace): 'written' | 'current' | 'packaged' | 'skipped' {
   const exec = place.appImage ?? place.execPath
-  const icon = join(place.dataHome, 'icons', 'hicolor', '256x256', 'apps', 'yogurt.png')
+  const icon = join(place.dataHome, 'icons', 'hicolor', '256x256', 'apps', 'panda.png')
   if (hasLineBreak(exec) || hasLineBreak(icon)) return 'skipped'
   const own = join(place.dataHome, 'applications', DESKTOP_ID)
   for (const dir of place.dataDirs) {

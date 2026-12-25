@@ -120,31 +120,11 @@ export function isVerbatimCopy(m: Seg, them: Seg[]): boolean {
 
 const always = () => true
 
-/** Pure audio spans or strong word matches can be quiet; weak matches remain reviewable. */
+/**
+ * Is this me line a copy of something `them` said within 1.5 s of it? Pure audio spans or strong word matches can be
+ * quiet; weak matches remain reviewable. Without o.echo (asr/echoDetect.ts heard their voice on the mic) no line is:
+ * with headphones a short reply that repeats their words is the person's own, and dropping it loses their words.
+ */
 export function echoConfidence(m: Seg, them: Seg[], o: EchoCheck = {}): false | 'high' | 'uncertain' {
   return o.echo ? echoMatch(m, onMicTime(them, o), o.correlatedAt ?? always, o.over) : false
-}
-
-/**
- * The `me` segments that are not a copy of something `them` said within 1.5 s of it. o.echo: the meeting has echo
- * (asr/echoDetect.ts heard their voice on the mic). Without that, nothing is dropped: with headphones a short reply that
- * repeats their words is the person's own, and dropping it loses their words.
- */
-export function dropEcho<T extends Seg>(me: T[], them: Seg[], o: EchoCheck = {}): T[] {
-  if (!o.echo) return me
-  const at = o.correlatedAt ?? always
-  const theirs = onMicTime(them, o)
-  return me.filter((m) => !echoMatch(m, theirs, at, o.over))
-}
-
-/**
- * After the meeting, over the whole saved transcript: the ids of me lines that are echoes of them lines. Live, a me line
- * is checked only against their lines that had arrived by then; here every line is in, whenever it arrived. Only with
- * echo heard in the audio; the lines found are hidden, never deleted.
- */
-export function echoIds<T extends Seg & { id: number; track: 'me' | 'them' }>(segs: T[], o: EchoCheck = {}): number[] {
-  const them = onMicTime(segs.filter((s) => s.track === 'them'), o)
-  if (!them.length || !o.echo) return []
-  const at = o.correlatedAt ?? always
-  return segs.filter((s) => s.track === 'me' && echoMatch(s, them, at, o.over)).map((s) => s.id)
 }

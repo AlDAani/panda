@@ -23,21 +23,21 @@ export function WorkspaceAgenda({ open, prepareMotion, agendaJump, makeRoomForAg
   useEffect(() => {
     if (!recordingId) { setActiveNote(undefined); return }
     let active = true
-    const load = () => { void window.yogurt.meetings.get(recordingId).then(note => { if (active) setActiveNote(note) }).catch(() => { if (active) setActiveNote(undefined) }) }
+    const load = () => { void window.panda.meetings.get(recordingId).then(note => { if (active) setActiveNote(note) }).catch(() => { if (active) setActiveNote(undefined) }) }
     load()
-    const changes = burst(load, 150, 600), off = window.yogurt.meetings.onChange(changes.changed)
+    const changes = burst(load, 150, 600), off = window.panda.meetings.onChange(changes.changed)
     return () => { active = false; off(); changes.stop() }
   }, [recordingId])
   const recording = activeNote && activeNote.id === recordingId ? { ...activeNote, paused: view?.paused } : undefined
   const [calendarRevision, setCalendarRevision] = useState(0)
   const start = async (eventId: string | null) => {
     toasts.close('home-message')
-    const r = await window.yogurt.meetings.start(eventId).catch(() => ({ error: 'failed' as const }))
+    const r = await window.panda.meetings.start(eventId).catch(() => ({ error: 'failed' as const }))
     if (!('error' in r)) return
     if (r.error === 'gone') setCalendarRevision((revision) => revision + 1)
-    toasts.add({ type: r.error === 'gone' ? 'warning' : 'error', id: 'home-message', data: { testId: 'home-message' }, title: r.error === 'gone' ? t('That meeting is no longer on your calendar.') : t("Yogurt couldn't start the notes. Try again in a moment.") })
+    toasts.add({ type: r.error === 'gone' ? 'warning' : 'error', id: 'home-message', data: { testId: 'home-message' }, title: r.error === 'gone' ? t('That meeting is no longer on your calendar.') : t("Panda couldn't start the notes. Try again in a moment.") })
   }
-  const calendar = offered && window.yogurt.capabilities.calendar
+  const calendar = offered && window.panda.capabilities.calendar
   const [libraryOpen, setLibraryOpen] = useState(() => readAgendaOpen())
   const [noteOpen, setNoteOpen] = useState(() => readAgendaOpen(true))
   const agendaOpen = reading ? noteOpen : libraryOpen

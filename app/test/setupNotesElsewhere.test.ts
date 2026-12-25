@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Catalog, Hardware } from '@yogurt/picker'
+import type { Catalog, Hardware } from '@panda/picker'
 import bundled from '../../catalog/catalog.json'
 import { SetupController, type SetupDeps } from '../src/main/setup'
 import { fakeDownloadDeps } from '../src/main/fake'
@@ -18,7 +18,7 @@ const bigUrl = catalog.models.find((m) => m.id === 'gemma-4-26b-a4b')!.builds[0]
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((r) => rmSync(r, { recursive: true, force: true })))
 function setup(o: { elsewhere?: () => boolean; hold?: (url: string) => boolean; root?: string } = {}) {
-  const root = o.root ?? mkdtempSync(join(tmpdir(), 'yogurt-setup-'))
+  const root = o.root ?? mkdtempSync(join(tmpdir(), 'panda-setup-'))
   roots.push(root)
   const asked: string[] = [], held: Array<() => void> = []
   const inner = fakeDownloadDeps({ stepMs: 0 })

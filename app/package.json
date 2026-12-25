@@ -1,6 +1,6 @@
 {
-  "name": "@yogurt/app",
-  "version": "0.3.124",
+  "name": "@panda/app",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",
@@ -8,19 +8,18 @@
     "dev": "node scripts/dev.mjs",
     "preview": "node scripts/dev.mjs --preview",
     "dev:real": "node scripts/dev.mjs --real",
-    "build": "node scripts/native.mjs && electron-vite build",
+    "build": "node scripts/build.mjs",
     "test": "vitest run",
     "e2e": "node scripts/native.mjs && electron-vite build && playwright test",
     "native": "node scripts/native.mjs",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "compile": "node scripts/native.mjs && electron-vite build",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@ennuicastr/webrtcaec3.js": "0.3.0",
-    "bonjour-service": "1.4.4",
     "chrono-node": "2.10.3",
-    "electron-updater": "6.8.10",
     "ical.js": "2.2.1",
-    "libsodium-wrappers-sumo": "0.8.4",
     "ml-matrix": "6.15.1",
     "node-llama-cpp": "3.22.1",
     "sherpa-onnx-node": "2.0.1",
@@ -30,8 +29,6 @@
     "@animate-ui/react": "2.0.0",
     "@base-ui/react": "1.9.0",
     "@electron/asar": "3.4.1",
-    "@electron/fuses": "1.8.0",
-    "@electron/osx-sign": "1.3.3",
     "@floating-ui/dom": "1.8.0",
     "@playwright/test": "1.64.1",
     "@tailwindcss/vite": "4.3.3",
@@ -47,7 +44,7 @@
     "@types/yauzl": "3.4.0",
     "@types/yazl": "3.3.1",
     "@vitejs/plugin-react": "6.1.2",
-    "@yogurt/picker": "workspace:^",
+    "@panda/picker": "workspace:^",
     "electron": "44.9.1",
     "electron-builder": "26.17.0",
     "electron-vite": "6.0.0",
@@ -61,9 +58,8 @@
     "yauzl": "3.4.0",
     "yazl": "3.3.1"
   },
-  "productName": "Yogurt",
-  "desktopName": "yogurt.desktop",
-  "description": "Free, private, open-source AI meeting notes for Mac, Windows and Linux.",
-  "author": "Frigade",
+  "productName": "Panda",
+  "description": "Записывает звонки, расшифровывает и пишет итоги прямо на компьютере",
+  "author": "AlDAani",
   "license": "MIT"
 }

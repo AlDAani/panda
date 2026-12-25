@@ -53,19 +53,19 @@ export function RecordingButton({ folderId, onUploaded, onGone, emptyActions, te
   const load = useCallback(async () => {
     const mine = ++seq.current
     try {
-      const day = await window.yogurt.calendar.day(Date.now())
+      const day = await window.panda.calendar.day(Date.now())
       if (mine === seq.current) { setEvents(day.status === 'granted' ? day.events : []); setNow(Date.now()) }
     } catch { if (mine === seq.current) setEvents([]) }
   }, [])
   useEffect(() => {
-    if (!window.yogurt.capabilities.calendar) return
+    if (!window.panda.capabilities.calendar) return
     setEvents([])
     void load()
     const refresh = () => { setNow(Date.now()); void load() }
     const timer = setInterval(refresh, 60_000)
-    const off = window.yogurt.calendar.onChange(() => { setEvents([]); refresh() })
-    const offEvents = window.yogurt.calendar.onEventsChange(refresh)
-    const offMeetings = window.yogurt.meetings.onChange(refresh)
+    const off = window.panda.calendar.onChange(() => { setEvents([]); refresh() })
+    const offEvents = window.panda.calendar.onEventsChange(refresh)
+    const offMeetings = window.panda.meetings.onChange(refresh)
     window.addEventListener('focus', refresh)
     return () => { seq.current++; off(); offEvents(); offMeetings(); clearInterval(timer); window.removeEventListener('focus', refresh) }
   }, [load, today])
@@ -80,13 +80,13 @@ export function RecordingButton({ folderId, onUploaded, onGone, emptyActions, te
     if (starting || primaryBusy || recording !== false) return
     setStarting(true); setOpen(false); toasts.close('start-recording-message')
     try {
-      const result = await window.yogurt.meetings.start(eventId, folderId)
+      const result = await window.panda.meetings.start(eventId, folderId)
       if ('error' in result) {
         if (result.error === 'gone') { setEvents([]); void load(); onGone?.() }
-        toasts.add({ type: result.error === 'gone' ? 'warning' : 'error', id: 'start-recording-message', data: { testId: 'start-recording-message' }, title: result.error === 'gone' ? t('That meeting is no longer on your calendar.') : t("Yogurt couldn't start the notes. Try again in a moment.") })
+        toasts.add({ type: result.error === 'gone' ? 'warning' : 'error', id: 'start-recording-message', data: { testId: 'start-recording-message' }, title: result.error === 'gone' ? t('That meeting is no longer on your calendar.') : t("Panda couldn't start the notes. Try again in a moment.") })
       }
     } catch {
-      toasts.add({ type: 'error', id: 'start-recording-message', data: { testId: 'start-recording-message' }, title: t("Yogurt couldn't start the notes. Try again in a moment.") })
+      toasts.add({ type: 'error', id: 'start-recording-message', data: { testId: 'start-recording-message' }, title: t("Panda couldn't start the notes. Try again in a moment.") })
     } finally { setStarting(false) }
   }
   const choices = recordingChoices(events, now)

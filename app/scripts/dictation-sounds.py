@@ -3,13 +3,13 @@
 Usage: python3 scripts/dictation-sounds.py [OUT_DIR]   (default: resources/sounds)
 Running it again makes the same files, byte for byte. To start, two notes 60 ms apart, up a fifth. To finish, three
 notes 70 ms apart that fall home through the chord, the last one ringing longer: a different count and rhythm, so the
-finish can't be taken for the start. The Mac and Windows helpers play the files at full volume; the app reads the start file's length and
+finish can't be taken for the start. The Mac helper plays the files at full volume; the app reads the start file's length and
 takes its echo out of the recording (src/main/dictation/startCue.ts), so a new start sound is just a new file.
 """
 import wave, math, array, os, sys
 
 SR = 48000
-# The Mac played its old system sounds at 0.3. Baked in here, so both helpers play these at 1.0 and sound the same.
+# The Mac played its old system sounds at 0.3. Baked in here, so the helper plays these at 1.0.
 VOLUME = 0.3
 
 def ramp_in(x, ms):

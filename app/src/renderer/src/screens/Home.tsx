@@ -13,7 +13,7 @@ import { meetingListTime } from '../../../shared/dates'
 import { language, t } from '../../../shared/i18n'
 import { dayLabel, daysAgo, timeOf, useDay } from '../dates'
 import { useLanguage } from '../i18n'
-import { moveMeetingsToTrash, toasts } from '../components/TrashToast'
+import { moveMeetingsToTrash } from '../components/TrashToast'
 import { onMeetingPause, readMeetingRows, useMeetingRowMotion } from '../meetingRowMotion'
 import { MeetingRow } from '../components/MeetingRow'
 import { FolderChip } from '../components/FolderPicker'
@@ -36,8 +36,8 @@ const lastLists = new Map<string, { cards: MeetingCard[]; rows?: RailRow[]; more
 export function onMeetingsTop(jump: () => void | (() => void)) {
   let stop: void | (() => void)
   const top = () => { stop?.(); stop = jump() }
-  window.addEventListener('yogurt:meetings-top', top)
-  return () => { window.removeEventListener('yogurt:meetings-top', top); stop?.() }
+  window.addEventListener('panda:meetings-top', top)
+  return () => { window.removeEventListener('panda:meetings-top', top); stop?.() }
 }
 
 /** The saved meetings list; the workspace owns the calendar beside it. */
@@ -115,7 +115,7 @@ export function usePastNotes(folder?: string, enabled = true) {
   const shown = useRef(loadedRanges.get(memoryKey) ?? { count: 0 })
   const seq = useRef(0)
   const pageSeq = useRef(0)
-  const read = useCallback((o: MeetingCardsRequest) => window.yogurt.meetings.cards(folder ? { ...o, folder } : o), [folder])
+  const read = useCallback((o: MeetingCardsRequest) => window.panda.meetings.cards(folder ? { ...o, folder } : o), [folder])
 
   const publish = useCallback((page: MeetingPage<MeetingCard>) => {
     const { cards, newer, more } = page
@@ -131,7 +131,7 @@ export function usePastNotes(folder?: string, enabled = true) {
     pageSeq.current++
     void readMeetingRows(() => Promise.all([
       reloadRange(read, shown.current, PAGE),
-      folder ? undefined : window.yogurt.meetings.rail(),
+      folder ? undefined : window.panda.meetings.rail(),
     ])).then(([page, order]) => {
       if (mine !== seq.current) return
       pageSeq.current++
@@ -146,8 +146,8 @@ export function usePastNotes(folder?: string, enabled = true) {
     reload()
     // Keep the list up to date during a recording without reloading on every edit.
     const changes = burst(reload, 150, 600)
-    const off = window.yogurt.meetings.onChange(changes.changed)
-    const offFolders = window.yogurt.folders.onChange(changes.changed)
+    const off = window.panda.meetings.onChange(changes.changed)
+    const offFolders = window.panda.folders.onChange(changes.changed)
     const offPause = onMeetingPause((id, paused) => setCards(current => current?.map(card =>
       card.id === id && card.state === 'recording' ? { ...card, paused: paused || undefined } : card)))
     return () => { off(); offFolders(); offPause(); changes.stop(); seq.current++; pageSeq.current++ }

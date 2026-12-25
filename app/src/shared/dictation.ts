@@ -1,4 +1,4 @@
-/** Dictation (Settings → Dictation): press a shortcut in any app, talk, press it again, and Yogurt types what was said */
+/** Dictation (Settings → Dictation): press a shortcut in any app, talk, press it again, and Panda types what was said */
 import { t } from './i18n'
 
 export type Dictation = { id: string; text: string; at: number; /** how long the person talked */ ms: number }
@@ -27,7 +27,7 @@ export type DictationSettings = {
   /** the shortcut could not be claimed: another app has it */
   taken: boolean
   fnStatus?: 'ready' | 'permission' | 'unavailable'
-  /** Mac: Yogurt may press paste in other apps (Accessibility) */
+  /** Mac: Panda may press paste in other apps (Accessibility) */
   canPaste: boolean
   pasteDeferred: boolean
   /** this computer can dictate (Mac and Windows) */
@@ -102,7 +102,20 @@ export function sameShortcut(a: string, b: string, mac: boolean): boolean {
   return !!a && !!b && shortcutKeys(a, mac).sort().join('+') === shortcutKeys(b, mac).sort().join('+')
 }
 
+/**
+ * The keys a new profile starts with: what records and what opens Panda. Off a Mac Ctrl+Alt with a letter is AltGr, which
+ * types characters (altGr); with a function key it types nothing.
+ */
+export const firstKeys = (platform: string): { record: string; open: string } => platform === 'darwin'
+  ? { record: 'Control+Alt+R', open: 'Control+Alt+P' } : { record: 'Control+Alt+F10', open: 'Control+Alt+F11' }
+
 export type RecordingShortcutSettings = { shortcut: string; taken: boolean; available: boolean }
+
+/** Off a Mac Ctrl+Alt is AltGr: as a shortcut, one with a character takes that character (€, @, ę, with Shift Ę) from every app. */
+export function altGr(accel: string, mac: boolean): boolean {
+  const keys = shortcutKeys(accel, mac), key = keys.at(-1)!
+  return !mac && keys.includes('control') && keys.includes('alt') && /^[a-z0-9`\-=\[\]\\;'",./]$/.test(key)
+}
 
 const MAC_SYSTEM = ['Command+Shift+3', 'Command+Shift+4', 'Command+Shift+5', 'Command+Shift+Q', 'Command+Control+Q', 'Command+Control+Space', 'Command+Control+F']
 /** Recording must not steal typing, common app shortcuts, or the system's screenshot/lock keys. */
@@ -113,7 +126,7 @@ export function systemShortcut(accel: string, mac: boolean): boolean {
   if (/^f(?:[1-9]|1\d|2[0-4])$/.test(key)) return !mac && sameShortcut(accel, 'Alt+F4', mac)
   if (!/^(?:[a-z0-9`\-=\[\]\\;'",./]|space|return|tab)$/.test(key) || mods.length < 2) return true
   if (mac) return !mods.includes('command') && !mods.includes('control') || MAC_SYSTEM.some(keys => sameShortcut(accel, keys, mac))
-  return mods.length === 2 && mods.includes('control') && mods.includes('alt')
+  return altGr(accel, mac) || mods.length === 2 && mods.includes('control') && mods.includes('alt')
 }
 
 /**
@@ -141,7 +154,7 @@ export function acceleratorOf(e: { key: string; code: string; metaKey: boolean; 
 }
 
 /** An accelerator as the keys a person sees: ⌘⇧Space on a Mac, Ctrl+Shift+Space elsewhere */
-/** Keys that are a shortcut alone on a Mac, watched by the helper (yogurt-mac fn-watch KEY) rather than registered */
+/** Keys that are a shortcut alone on a Mac, watched by the helper (panda-mac fn-watch KEY) rather than registered */
 const SOLO_KEYS: Record<string, string> = { Fn: 'fn', RightShift: 'right-shift', RightOption: 'right-option', RightCommand: 'right-command', RightControl: 'right-control' }
 export const soloKeyOf = (shortcut: string): string | undefined => SOLO_KEYS[shortcut]
 const RIGHT: Record<string, string> = { ShiftRight: 'RightShift', AltRight: 'RightOption', MetaRight: 'RightCommand', ControlRight: 'RightControl' }

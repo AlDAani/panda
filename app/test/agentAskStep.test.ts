@@ -31,11 +31,11 @@ describe('stepText: what an answer that has not started says it is doing', () =>
 })
 
 
-it('shuffles every yogurt word once, without repeats at a bag boundary', () => {
-  expect(THINKING_WORDS).toHaveLength(16)
+it('shuffles every thinking word once, without repeats at a bag boundary', () => {
+  expect(THINKING_WORDS).toHaveLength(12)
   const next = thinkingWords(() => .3)
   const words = Array.from({ length: 48 }, () => next())
-  for (let i = 0; i < words.length; i += 16) expect(new Set(words.slice(i, i + 16))).toEqual(new Set(THINKING_WORDS))
+  for (let i = 0; i < words.length; i += 12) expect(new Set(words.slice(i, i + 12))).toEqual(new Set(THINKING_WORDS))
   for (let i = 1; i < words.length; i++) expect(words[i]).not.toBe(words[i - 1])
   expect(stepText(undefined, 100)).toBe('Thinking…')
 })

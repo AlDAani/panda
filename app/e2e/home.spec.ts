@@ -1,5 +1,6 @@
 import { openTrash } from './cornerNavigation'
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,35 +8,36 @@ import { DatabaseSync } from 'node:sqlite'
 import type { Meeting } from '../src/shared/types'
 import { seedAgendaAtNoon, selectUpcomingAgendaDay } from './agendaDate'
 import { openStore } from '../src/main/store'
+import { setPeople } from './people'
 
 const main = join(import.meta.dirname, '../out/main/index.js')
 
-async function launch(env: Record<string, string> = {}, userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))) {
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, ...env } })
+async function launch(env: Record<string, string> = {}, userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))) {
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, ...env } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
   return { app, page, userData }
 }
 const fake = <T>(app: ElectronApplication, fn: string, arg?: unknown): Promise<T> =>
   app.evaluate((_e, [fn, arg]) => (globalThis as unknown as Record<string, Record<string, (a?: unknown) => unknown>>).__fake__[fn as string](arg), [fn, arg] as const) as Promise<T>
-const routeOf = (page: Page) => page.evaluate(() => window.yogurt.nav.current())
-const meetingOf = (page: Page, id: string) => page.evaluate((id) => window.yogurt.meetings.get(id), id) as Promise<Meeting>
+const routeOf = (page: Page) => page.evaluate(() => window.panda.nav.current())
+const meetingOf = (page: Page, id: string) => page.evaluate((id) => window.panda.meetings.get(id), id) as Promise<Meeting>
 
 test('a new short line replaces the Meetings preview without a reload and keeps the full summary in the note', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-gist-'))
-  const store = openStore(join(userData, 'yogurt.db'))
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-gist-'))
+  const store = openStore(join(userData, 'panda.db'))
   let id: string
   try {
     id = store.createMeeting({ title: 'Release planning', startedAt: Date.now() - 60000, endedAt: Date.now(), state: 'done', attendees: [], app: null, eventId: null }).id
     store.setNotes(id, { mine: 'The site goes live Tuesday; the release draft is due Friday.', enhanced: '## Earlier plan\nThe release date still needs agreement.' })
     store.setGist(id, 'Release date still waiting for agreement')
   } finally { store.close() }
-  const { app, page } = await launch({ YOGURT_FAKE_LLM_MS: '0' }, userData)
+  const { app, page } = await launch({ PANDA_FAKE_LLM_MS: '0' }, userData)
   try {
     const row = page.getByTestId('past-note').filter({ hasText: 'Release planning' })
     const preview = row.getByTestId('past-note-preview')
     await expect(preview).toHaveText('Release date still waiting for agreement')
-    await page.evaluate(id => window.yogurt.notes.writeAgain(id), id)
+    await page.evaluate(id => window.panda.notes.writeAgain(id), id)
     await expect(preview).toHaveText('Tuesday launch agreed, release notes draft due Friday')
     await row.locator('.native-meeting-link').click()
     await expect(page.getByTestId('note-enhanced-editor')).toContainText('The site goes live on Tuesday')
@@ -44,8 +46,8 @@ test('a new short line replaces the Meetings preview without a reload and keeps 
 })
 
 test('the date rail previews the newest titles and jumps to the selected day', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-dates-'))
-  const store = openStore(join(userData, 'yogurt.db'))
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-dates-'))
+  const store = openStore(join(userData, 'panda.db'))
   try {
     for (let day = 1; day <= 30; day++) {
       const titles = day === 1 ? ['Roadmap', 'Budget', 'Hiring', 'Design', 'Kickoff'] : [`Standup ${day}`]
@@ -84,9 +86,9 @@ test('the date rail previews the newest titles and jumps to the selected day', a
 async function prepareCalendarNote(page: Page, title: string) {
   const id = await page.evaluate(async (title) => {
     const at = Date.now()
-    const event = (await window.yogurt.calendar.day(at)).events.find(event => event.title === title)
+    const event = (await window.panda.calendar.day(at)).events.find(event => event.title === title)
     if (!event) throw new Error(`Missing calendar fixture: ${title}`)
-    const result = await window.yogurt.meetings.prepare(event.id, at)
+    const result = await window.panda.meetings.prepare(event.id, at)
     if (!('id' in result)) throw new Error(`Could not prepare calendar fixture: ${result.error}`)
     return result.id
   }, title)
@@ -96,7 +98,7 @@ async function prepareCalendarNote(page: Page, title: string) {
 
 test('meeting rows keep start times when selected and omit durations even for finished recordings', async () => {
   const { app, page, userData } = await launch()
-  const db = new DatabaseSync(join(userData, 'yogurt.db'), { timeout: 5000 })
+  const db = new DatabaseSync(join(userData, 'panda.db'), { timeout: 5000 })
   try {
     await fake(app, 'manyMeetings', 6)
     db.prepare("UPDATE meetings SET duration_ms = ?, ended_at = started_at + ? WHERE title = 'Budget review'").run(32 * 60_000, 2 * 24 * 60 * 60_000)
@@ -107,7 +109,7 @@ test('meeting rows keep start times when selected and omit durations even for fi
     db.prepare("UPDATE meetings SET state = 'recording', ended_at = NULL, duration_ms = ? WHERE title = 'Hiring loop'").run(44 * 60_000)
     await page.reload()
     const card = (title: string) => page.getByTestId('past-note').filter({ hasText: title })
-    const meetings = await page.evaluate(() => window.yogurt.meetings.cards({ limit: 6 }))
+    const meetings = await page.evaluate(() => window.panda.meetings.cards({ limit: 6 }))
     expect(meetings).toHaveLength(6)
     for (const { title, startedAt, state } of meetings) {
       await expect(card(title)).toBeVisible()
@@ -159,7 +161,7 @@ test('a prepared calendar note keeps its notes without recording; Start recordin
     await page.getByTestId('recording-mic-choice').click()
     const microphones = page.getByTestId('recording-mic-menu')
     await microphones.getByRole('menuitemradio', { name: 'Yeti Stereo Microphone', exact: true }).click()
-    await expect.poll(async () => (await page.evaluate(() => window.yogurt.audio.mics())).choice).toBe('fake-yeti')
+    await expect.poll(async () => (await page.evaluate(() => window.panda.audio.mics())).choice).toBe('fake-yeti')
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('recording-choices')).toBeFocused()
@@ -170,7 +172,7 @@ test('a prepared calendar note keeps its notes without recording; Start recordin
 
     await page.getByTestId('note-mine').click({ position: { x: 24, y: 12 } })
     await page.keyboard.type('Check the pricing page with Ann')
-    await expect.poll(async () => (await page.evaluate((id) => window.yogurt.notes.get(id), id)).mine, { timeout: 5000 }).toContain('pricing')
+    await expect.poll(async () => (await page.evaluate((id) => window.panda.notes.get(id), id)).mine, { timeout: 5000 }).toContain('pricing')
     await page.getByTestId('nav-home').click()
     const card = page.getByTestId('past-note').filter({ hasText: 'Team standup' })
     await expect(card).toBeVisible()
@@ -180,7 +182,7 @@ test('a prepared calendar note keeps its notes without recording; Start recordin
     await standup.getByTestId('event-details').click()
     await details.getByRole('button', { name: 'Open note', exact: true }).click()
     expect(await routeOf(page)).toBe(`/note/${id}`)
-    expect((await page.evaluate(() => window.yogurt.meetings.cards({ limit: 50 }))).filter((c) => c.state === 'recording')).toEqual([])
+    expect((await page.evaluate(() => window.panda.meetings.cards({ limit: 50 }))).filter((c) => c.state === 'recording')).toEqual([])
     await page.getByTestId('note-transcript-toggle').click()
     await page.getByTestId('note-start').click()
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
@@ -188,7 +190,7 @@ test('a prepared calendar note keeps its notes without recording; Start recordin
     await expect(page.getByTestId('note-notes-tab')).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('note-mine')).toBeVisible()
     await expect(page.getByTestId('note-mine')).toContainText('Check the pricing page with Ann')
-    await expect.poll(async () => (await page.evaluate((id) => window.yogurt.transcript.get(id), id)).length, { timeout: 15_000 }).toBeGreaterThan(0)
+    await expect.poll(async () => (await page.evaluate((id) => window.panda.transcript.get(id), id)).length, { timeout: 15_000 }).toBeGreaterThan(0)
     await page.getByTestId('note-stop').click()
 
     await page.getByTestId('nav-home').click()
@@ -243,7 +245,7 @@ test('agenda opens details on demand and the title bar records the current event
     await expect(details.getByRole('heading')).toHaveText('Earlier meeting')
     await expect(details.getByTestId('event-open')).toHaveText('Prepare note')
     await expect(details.getByTestId('event-open')).toBeVisible()
-    expect(await page.evaluate(() => window.yogurt.meetings.cards({ limit: 50 }))).toEqual([])
+    expect(await page.evaluate(() => window.panda.meetings.cards({ limit: 50 }))).toEqual([])
     await details.getByRole('button', { name: 'Close', exact: true }).click()
 
     const earlier = await prepareCalendarNote(page, 'Earlier meeting')
@@ -272,9 +274,22 @@ test('agenda opens details on demand and the title bar records the current event
   } finally { await app.close() }
 })
 
+test('Record in the middle of a calendar meeting takes its name and people', async () => {
+  const { app, page } = await launch()
+  try {
+    await page.getByTestId('new-note').or(page.getByTestId('past-empty').getByRole('button')).first().click()
+    await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
+    const id = (await routeOf(page)).slice('/note/'.length)
+    await expect.poll(async () => (await meetingOf(page, id))?.attendees.length).toBeGreaterThan(0)
+    expect(await meetingOf(page, id)).toMatchObject({ eventId: expect.any(String), state: 'recording' })
+  } finally { await app.close() }
+})
+
 test('Record starts an unattached recording only on click, with New note in the dropdown', async () => {
   const { app, page } = await launch()
   try {
+    // nothing in the calendar for it to belong to
+    await fake(app, 'calendarEvents', [])
     expect(await fake<{ route: string }>(app, 'main')).toMatchObject({ route: '' })
     // Record stays in the header for both populated and empty libraries.
     await fake(app, 'manyMeetings', 1)
@@ -287,7 +302,7 @@ test('Record starts an unattached recording only on click, with New note in the 
     await expect(page.getByTestId('recording-new-note')).toContainText('New note')
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('recording-new-note')).toHaveCount(0)
-    const before = await page.evaluate(() => window.yogurt.meetings.cards({ limit: 50 }))
+    const before = await page.evaluate(() => window.panda.meetings.cards({ limit: 50 }))
     expect(before.filter((c) => c.state === 'recording')).toEqual([])
     await page.getByTestId('new-note').click()
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
@@ -326,8 +341,8 @@ for (const state of ['default', 'live', 'resume'] as const) test(`Home keeps the
       end: new Date(now + 30 * 60_000).toISOString(), attendees: [],
     }])
     if (state === 'resume') await page.evaluate(async at => {
-      const [meeting] = await window.yogurt.meetings.cards({ limit: 1 })
-      await window.yogurt.meetings.linkEvent(meeting.id, 'planning', at)
+      const [meeting] = await window.panda.meetings.cards({ limit: 1 })
+      await window.panda.meetings.linkEvent(meeting.id, 'planning', at)
     }, now)
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -355,7 +370,7 @@ for (const state of ['default', 'live', 'resume'] as const) test(`Home keeps the
 })
 
 test('Home remembers a hidden Agenda after relaunch and keeps the recording menu available', async () => {
-  const env = { YOGURT_FAKE_CALENDAR: 'notDetermined' }
+  const env = { PANDA_FAKE_CALENDAR: 'notDetermined' }
   const first = await launch(env)
   try {
     await expect(first.page.getByTestId('calendar-off')).toBeVisible()
@@ -382,7 +397,7 @@ test('Home remembers a hidden Agenda after relaunch and keeps the recording menu
     const connect = page.getByTestId('calendar-off').getByRole('button')
     await expect(connect).toBeVisible()
     await connect.focus()
-    const mac = await page.evaluate(() => window.yogurt.os === 'darwin')
+    const mac = await page.evaluate(() => window.panda.os === 'darwin')
     await expect(toggle).toHaveAttribute('aria-keyshortcuts', mac ? 'Control+Meta+A' : 'Control+Shift+A')
     await page.keyboard.press(mac ? 'Control+Meta+a' : 'Control+Shift+a')
     await expect(toggle).toBeFocused()
@@ -452,7 +467,7 @@ test('the Meetings title, first row and search stay available when the sidebar p
     const row = page.getByTestId('past-note').first()
     const search = page.getByRole('button', { name: 'Search meetings', exact: true })
     const sidebarSearch = page.getByTestId('search-open')
-    const mac = await page.evaluate(() => window.yogurt.os === 'darwin')
+    const mac = await page.evaluate(() => window.panda.os === 'darwin')
     const workspace = page.getByTestId('workspace')
     const checkList = async () => {
       await expect(title).toBeInViewport()
@@ -511,16 +526,16 @@ test('Meetings stays centred as panels toggle and long rows leave room for folde
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await fake(app, 'manyMeetings', { n: 1, clean: true })
+    const [long] = await page.evaluate(() => window.panda.meetings.cards({ limit: 1 }))
+    await setPeople(app, long.id, ['Nate', 'Alexandra', 'Christopher', 'Lily', 'Maya', 'Lee'].map(name => ({ name, email: null })))
     await page.evaluate(async () => {
-      const [{ id }] = await window.yogurt.meetings.cards({ limit: 1 })
-      await window.yogurt.meetings.rename(id, 'Quarterly planning with the customer onboarding and account management teams '.repeat(2))
-      const names = ['Nate', 'Alexandra', 'Christopher', 'Lily', 'Maya', 'Lee']
-      await window.yogurt.meetings.setAttendees(id, names.map(name => ({ name, email: null })))
-      await window.yogurt.notes.setEnhanced(id, 'The team agreed to review the rollout plan with each customer next week. '.repeat(4), 1)
+      const [{ id }] = await window.panda.meetings.cards({ limit: 1 })
+      await window.panda.meetings.rename(id, 'Quarterly planning with the customer onboarding and account management teams '.repeat(2))
+      await window.panda.notes.setEnhanced(id, 'The team agreed to review the rollout plan with each customer next week. '.repeat(4), 1)
       for (const name of ['Sales', 'Customers', 'Planning']) {
-        const folder = await window.yogurt.folders.create(name)
+        const folder = await window.panda.folders.create(name)
         if (!folder) throw new Error('Could not create fixture folder')
-        await window.yogurt.folders.add(folder.id, id)
+        await window.panda.folders.add(folder.id, id)
       }
     })
     await page.reload()
@@ -557,7 +572,7 @@ test('wide folder and Trash pages centre their headings and empty states on the 
   const { app, page } = await launch()
   try {
     await page.setViewportSize({ width: 2560, height: 760 })
-    await page.evaluate(() => window.yogurt.folders.create('Planning'))
+    await page.evaluate(() => window.panda.folders.create('Planning'))
     for (const empty of ['folder-empty', 'trash-none'] as const) {
       if (empty === 'trash-none') await openTrash(page)
       else await page.getByTestId('sidebar-folder-open').filter({ hasText: 'Planning' }).click()
@@ -573,7 +588,7 @@ test('wide folder and Trash pages centre their headings and empty states on the 
 })
 
 test('calendar not asked yet: one button asks, then the meetings show', async () => {
-  const { app, page } = await launch({ YOGURT_FAKE_CALENDAR: 'notDetermined' })
+  const { app, page } = await launch({ PANDA_FAKE_CALENDAR: 'notDetermined' })
   try {
     await seedAgendaAtNoon(app, page)
     const off = page.getByTestId('calendar-off')
@@ -585,7 +600,7 @@ test('calendar not asked yet: one button asks, then the meetings show', async ()
 })
 
 test('calendar access turned off: the one button opens the Mac settings', async () => {
-  const { app, page } = await launch({ YOGURT_FAKE_CALENDAR: 'denied' })
+  const { app, page } = await launch({ PANDA_FAKE_CALENDAR: 'denied' })
   try {
     const off = page.getByTestId('calendar-off')
     await expect(off).toBeVisible()
@@ -601,7 +616,7 @@ test('calendar access turned off: the one button opens the Mac settings', async 
 for (const theme of ['light', 'dark'] as const) {
   test(`Go to date lands on the nearest meeting day and returns to the top for a future date in ${theme}`, async () => {
     const { app, page, userData } = await launch()
-    const db = new DatabaseSync(join(userData, 'yogurt.db'), { timeout: 5000 })
+    const db = new DatabaseSync(join(userData, 'panda.db'), { timeout: 5000 })
     try {
       await fake(app, 'manyMeetings', { n: 100, clean: true })
       const rows = db.prepare('SELECT id FROM meetings ORDER BY started_at DESC').all()
@@ -614,7 +629,7 @@ for (const theme of ['light', 'dark'] as const) {
         const at = theme === 'light' && i < 3 ? today.getTime() - i * 60_000 : date(i === 61 ? -4 : 2 * (60 - i)).getTime()
         stamp.run(at, at + 30 * 60_000, id)
       })
-      await page.evaluate(theme => window.yogurt.settings.setTheme(theme), theme)
+      await page.evaluate(theme => window.panda.settings.setTheme(theme), theme)
       await page.reload()
       await page.emulateMedia({ colorScheme: theme, reducedMotion: theme === 'dark' ? 'reduce' : 'no-preference' })
       await expect(page.getByTestId('past-note').first()).toBeVisible()
@@ -670,8 +685,8 @@ for (const theme of ['light', 'dark'] as const) {
 test('500 past meetings open quickly and scroll by day to the oldest meeting and back', async () => {
   // Short lines are written for the meetings meanwhile, and each one makes the list read itself again. At the stand-in's
   // usual speed that is twice a second, and on a busy machine no read finishes before the next; a real model takes seconds.
-  const { app, page, userData } = await launch({ YOGURT_FAKE_LLM_MS: '1000' })
-  const db = new DatabaseSync(join(userData, 'yogurt.db'), { timeout: 5000 })
+  const { app, page, userData } = await launch({ PANDA_FAKE_LLM_MS: '1000' })
+  const db = new DatabaseSync(join(userData, 'panda.db'), { timeout: 5000 })
   try {
     await fake(app, 'manyMeetings', 500)
     // Titles repeat. Identify each meeting by its day and ID, even far from the initial view.
@@ -700,7 +715,7 @@ test('500 past meetings open quickly and scroll by day to the oldest meeting and
 })
 
 test('search: from any screen, as you type, arrows and Enter, Esc closes; a slow older answer never replaces a newer one', async () => {
-  const { app, page } = await launch({ YOGURT_FAKE_SEARCH_SLOW: '1' })
+  const { app, page } = await launch({ PANDA_FAKE_SEARCH_SLOW: '1' })
   try {
     await fake(app, 'manyMeetings', 40)
     await page.reload()
@@ -744,8 +759,8 @@ test('markup stays plain text in summary previews and matching personal note sni
   try {
     await fake(app, 'manyMeetings', 3)
     await page.evaluate(async () => {
-      const [budget] = await window.yogurt.meetings.cards({ limit: 1 })
-      await window.yogurt.notes.setEnhanced(budget.id, 'Summary <img src=x onerror="window.pwned=true">', 1)
+      const [budget] = await window.panda.meetings.cards({ limit: 1 })
+      await window.panda.notes.setEnhanced(budget.id, 'Summary <img src=x onerror="window.pwned=true">', 1)
     })
     await page.reload()
     const rows = page.getByTestId('past-note')
@@ -840,14 +855,14 @@ test('starting an event gone from the calendar says so plainly, and records noth
     await page.getByTestId('new-note').click()
     await expect(page.getByTestId('start-recording-message')).toHaveText('That meeting is no longer on your calendar.')
     await expect(page.getByTestId('home')).toBeVisible()
-    expect((await page.evaluate(() => window.yogurt.meetings.cards({ limit: 5 }))).length).toBe(0)
+    expect((await page.evaluate(() => window.panda.meetings.cards({ limit: 5 }))).length).toBe(0)
     // the list catches up with the calendar
     await expect(page.getByTestId('event')).toHaveCount(0)
   } finally { await app.close() }
 })
 
 test('a calendar that cannot be read says so, with Try again', async () => {
-  const { app, page } = await launch({ YOGURT_FAKE_CALENDAR: 'error' })
+  const { app, page } = await launch({ PANDA_FAKE_CALENDAR: 'error' })
   try {
     const off = page.getByTestId('calendar-error')
     await expect(off).toBeVisible()
@@ -896,13 +911,11 @@ test('unlinking a prepared calendar note keeps the edited title, people and note
     await seedAgendaAtNoon(app, page)
     const id = await prepareCalendarNote(page, 'Team standup')
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'prepared')
-    await page.evaluate(async (id) => {
-      await window.yogurt.meetings.rename(id, 'Our planning agenda')
-      await window.yogurt.meetings.setAttendees(id, [{ name: 'Maya Chen', email: 'maya@example.com' }])
-    }, id)
+    await page.evaluate((id) => window.panda.meetings.rename(id, 'Our planning agenda'), id)
+    await setPeople(app, id, [{ name: 'Maya Chen', email: 'maya@example.com' }])
     await page.getByTestId('note-mine').click({ position: { x: 24, y: 12 } })
     await page.keyboard.type('Keep the release date and launch checklist.')
-    await expect.poll(async () => (await page.evaluate((id) => window.yogurt.notes.get(id), id)).mine).toContain('launch checklist')
+    await expect.poll(async () => (await page.evaluate((id) => window.panda.notes.get(id), id)).mine).toContain('launch checklist')
     await page.getByTestId('note-date').click()
     await page.getByTestId('note-date-events-toggle').click()
     await page.getByTestId('note-date-unlink').click()

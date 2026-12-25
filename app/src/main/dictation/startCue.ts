@@ -6,7 +6,7 @@ const RATE = 16000
 const FILE = 'dictation-start.wav'
 let reference: Float32Array | null | undefined
 
-/** Yogurt's start sound (resources/sounds, made by scripts/dictation-sounds.py): the file both helpers play */
+/** Panda's start sound (resources/sounds, made by scripts/dictation-sounds.py): the file both helpers play */
 function startCuePath(): string | undefined {
   return [
     process.resourcesPath && join(process.resourcesPath, 'sounds', FILE),

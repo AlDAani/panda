@@ -26,7 +26,7 @@ describe('Zoom', () => {
     expect(zoomTile('Share screen, Alt+S')).toBeNull()
   })
 
-  it('a call of three: the marked tile talks; "(me)" in the list is the person using Yogurt', () => {
+  it('a call of three: the marked tile talks; "(me)" in the list is the person using Panda', () => {
     const r = readCall('zoom', [zoomWindow(
       ['Alex Morgan, Computer audio unmuted, Video on', 'Dana Smith, Computer audio unmuted, Video off, Active speaker', 'Ann Lee, Computer audio muted, Video off'],
       ['Alex Morgan (me)', 'Dana Smith (Host)', 'Ann Lee'],
@@ -34,7 +34,7 @@ describe('Zoom', () => {
     expect(r).toMatchObject({ speaking: ['Dana Smith'], participants: ['Alex Morgan', 'Dana Smith', 'Ann Lee'], me: 'Alex Morgan' })
   })
 
-  it('the host using Yogurt: "(Host, me)" is one tag group, so the name is clean and known to be "me"', () => {
+  it('the host using Panda: "(Host, me)" is one tag group, so the name is clean and known to be "me"', () => {
     const r = readCall('zoom', [zoomWindow(['Alex Morgan, Computer audio unmuted'], ['Alex Morgan (Host, me)', 'Ann Lee (Co-host)'])])
     expect(r).toMatchObject({ speaking: [], participants: ['Alex Morgan', 'Ann Lee'], me: 'Alex Morgan' })
   })
@@ -156,7 +156,7 @@ const meetWindow = (tiles: AxNode[], title = 'Meet - abc-defg-hij') => win(node(
     node('AXGroup', {}, node('AXGroup', {}, node('AXGroup', {}, node('AXGroup', {}, node('AXGroup', {}, node('AXGroup', {}, node('AXGroup', {}, node('AXStaticText', { v: 'abc-defg-hij' }), node('AXStaticText', { v: '10:42' }))))))))))), title)
 
 describe('Google Meet', () => {
-  // Eric, after a two-person Meet: reCAPTCHA, a chat message ("lightsage") and an Upgrade link were added as people
+  // after a two-person Meet, reCAPTCHA, a chat message ("lightsage") and an Upgrade link were added as people
   it('page words (reCAPTCHA, Upgrade) and anything in the chat panel are never people', () => {
     const chatMessage = (text: string) => {
       let n = node('AXStaticText', { v: text })
@@ -182,7 +182,7 @@ describe('Google Meet', () => {
     expect(readCall('meet', [meetWindow([meetTile('Dana Smith', ['Abc12'])])], { talkingClasses: ['Abc12'] }).speaking).toEqual(['Dana Smith'])
   })
 
-  it("Meet's own words are never people: lobby, toasts, sharing, leaving and controls (#71)", () => {
+  it("Meet's own words are never people: lobby, toasts, sharing, leaving and controls", () => {
     const ui = ['Ready to join?', 'In 2 mins', 'Looking for others in the call...', 'Mon, Nov 16', 'Your camera is on.', 'Background is now blurred',
       'Reducing noise', 'Continuous chat is turned off', 'Messages will not be saved', 'Presentation is starting...', 'Select a tab to share',
       'Share with tab audio', 'Quarterly plan - Google Docs', 'Alex Doe has left the meeting', 'No one else is in this meeting',
@@ -191,10 +191,10 @@ describe('Google Meet', () => {
     expect(r.participants).toEqual(['Dana Smith'])
   })
 
-  // https://github.com/FrigadeHQ/yogurt/issues/392: a Meet call of three in Polish added six people: "Dołącza <name>"
+  // A Meet call of three in Polish added six people: "Dołącza <name>"
   // (is joining), "<name> (Prezentowanie)" (presenting) and "Zamknij" (Close). Meet's own words, in any language, are
   // no name: only text Google marks as typed by someone is, and a button's text never is
-  it("Meet's own words in any language are never people, and a status in brackets is no part of a name (#392)", () => {
+  it("Meet's own words in any language are never people, and a status in brackets is no part of a name", () => {
     const tiles = [meetTile('Dana Smith (Prezentowanie)'), meetTile('Ann Lee (she/her)'), meetLabel('Dołącza Bo Park'), meetLabel('Zamknij'), meetLabel('Close', 'AXButton')]
     expect(readCall('meet', [meetWindow(tiles)]).participants).toEqual(['Dana Smith', 'Ann Lee'])
   })
@@ -212,7 +212,7 @@ describe('Google Meet', () => {
     expect(r).toEqual({ speaking: ['Dana Smith'], participants: ['Dana Smith', 'Ann Lee'], me: null })
   })
 
-  // until the name mark is seen in a real tree, a page without it keeps the English word list (#355, 12-09)
+  // until the name mark is seen in a real tree, a page without it keeps the English word list
   it("a page with no name mark still drops Meet's own words: the People panel's headings and a tile's controls", () => {
     const tile = (name: string, classes: string[] = []) => node('AXGroup', { c: ['oZRSLe', ...classes] }, meetLabel(name).k![0])
     const words = ['IN THE MEETING', 'Contributors', 'Mute', 'Unmute', 'Unpin', 'Admit']
@@ -234,7 +234,7 @@ describe('Google Meet', () => {
     expect(readCall('meet', [meetWindow([meetTile('Dana Smith', ['v5h6Xc']), panel])])).toEqual({ speaking: ['Dana Smith'], participants: ['Dana Smith', 'Theo Lane'], me: 'Theo Lane' })
   })
 
-  // #355: on a six-person call "Mute" was added to the people and given four lines for about 15 seconds. The words on
+  // on a six-person call "Mute" was added to the people and given four lines for about 15 seconds. The words on
   // a tile's own controls stand alone like a name
   it("the words on a tile's controls are never people", () => {
     const controls = ['Mute', 'Unmute', 'Muted', 'MUTE', 'Unpin', 'Remove']
@@ -242,7 +242,7 @@ describe('Google Meet', () => {
     expect(readCall('meet', [meetWindow(tiles)])).toEqual({ speaking: ['Dana Smith'], participants: ['Dana Smith', 'Theo Lane'], me: 'Theo Lane' })
   })
 
-  it('a name in a toast or status area is not a tile (#71)', () => {
+  it('a name in a toast or status area is not a tile', () => {
     const toast = node('AXGroup', { s: 'AXApplicationStatus' }, meetTile('Ann Lee'))
     const alert = node('alert', {}, meetTile('Bo Park'))
     expect(readCall('meet', [meetWindow([meetTile('Dana Smith'), toast, alert])]).participants).toEqual(['Dana Smith'])
@@ -254,7 +254,7 @@ describe('Google Meet', () => {
       .toEqual(['Dana Smith', 'Ana María de la Cruz', 'Mary-Jane O\'Neil', 'J. R. Smith', 'Ludwig van Beethoven', '李雷', 'jiwon', 'Ann Lee'])
   })
 
-  it('"(You)" after a name marks my own tile, so it never counts as the other side (#112)', () => {
+  it('"(You)" after a name marks my own tile, so it never counts as the other side', () => {
     const r = readCall('meet', [meetWindow([meetTile('Theo Lane (You)', ['v5h6Xc']), meetTile('Dana Smith', ['v5h6Xc'])])])
     expect(r).toEqual({ speaking: ['Theo Lane', 'Dana Smith'], participants: ['Theo Lane', 'Dana Smith'], me: 'Theo Lane' })
   })
@@ -327,7 +327,7 @@ describe('Microsoft Teams', () => {
     expect(readCall('teams', [win(tree)])).toEqual({ speaking: [], participants: ['Smith, Dana'], me: null })
   })
 
-  it('a roster row marked (You) is the person using Yogurt', () => {
+  it('a roster row marked (You) is the person using Panda', () => {
     const tree = node('frame', {},
       node('tree', { t: 'Attendees' },
         node('tree item', { t: 'Dana Smith (You), Organizer, Unmuted' }),
@@ -336,7 +336,7 @@ describe('Microsoft Teams', () => {
   })
 })
 
-// ---- Teams on Windows (#83): the call window's tree from a German Teams call (0.3.66), names made up ----
+// ---- Teams on Windows: the call window's tree from a German Teams call, names made up ----
 // Each video tile is a menu item labelled "Name, <state>, Kontextmenü ist verfügbar" holding a label with just the
 // name; one tile reads its name and that hint run together. Menus that open sit in Fluent's layer host.
 const germanTeams = (extra: AxNode[] = []) => win(node('frame', { t: 'Anna Becker, Jonas Weber, Lena Hoffmann | Microsoft Teams' },
@@ -356,7 +356,7 @@ const germanTeams = (extra: AxNode[] = []) => win(node('frame', { t: 'Anna Becke
       node('menu', {}, node('menu item', { t: 'Einstellungen, Strg+Komma' }, node('label', { t: 'Einstellungen' })),
         node('menu item', { t: 'Kamera einschaltenStrg+Umschalt+O' }, node('label', { t: 'Kamera einschalten' }), node('label', { t: 'Strg+Umschalt+O' })))))))
 
-describe('Microsoft Teams on Windows, in any language (#83)', () => {
+describe('Microsoft Teams on Windows, in any language', () => {
   it("reads each video tile's name from the label inside it, whatever language the tile's words are in", () => {
     expect(readCall('teams', [germanTeams()]).participants).toEqual(['Sabine Krüger', 'Anna Becker', 'Jonas Weber', 'Lena Hoffmann'])
   })
@@ -389,7 +389,7 @@ describe('Microsoft Teams on Windows, in any language (#83)', () => {
   })
 })
 
-// ---- a 1:1 Teams call on Windows (#83, 0.3.68): hold, transfer and dial pad, one tile whose text is just the name ----
+// ---- a 1:1 Teams call on Windows: hold, transfer and dial pad, one tile whose text is just the name ----
 const oneToOne = (title: string | undefined, tiles: string[]) => win(node('frame', { t: title },
   node('document web', { i: 'RootWebArea' },
     node('panel', { i: 'app' },
@@ -403,7 +403,7 @@ const oneToOne = (title: string | undefined, tiles: string[]) => win(node('frame
         node('image', { i: 'menurp0g', c: ['fui-Primitive', 'vdi-dynamic-occlusion'], t: 'Profilbild anzeigen, Kamera ist deaktiviert, Stummschaltung aufgehoben, Videokachel' }),
         ...tiles.map((t) => node('menu item', { t }, node('label', { t }))))))), title)
 
-describe('a 1:1 Teams call (#83)', () => {
+describe('a 1:1 Teams call', () => {
   it("the only other person's tile names the call's sound, with nobody marked as talking and no name of mine known", () => {
     expect(readCall('teams', [oneToOne('Anna Becker | Microsoft Teams', ['Anna Becker'])])).toEqual({ speaking: ['Anna Becker'], participants: ['Anna Becker'], me: null })
   })
@@ -423,7 +423,7 @@ describe('a 1:1 Teams call (#83)', () => {
   })
 })
 
-// ---- a German Teams meeting on Windows (#83): "Name, <meeting title>, stummgeschaltet, Kontextmenü ist verfügbar" ----
+// ---- a German Teams meeting on Windows: "Name, <meeting title>, stummgeschaltet, Kontextmenü ist verfügbar" ----
 // Teams marks nobody as talking here; only who is muted. My own tile's label is "Name, Ich". Names made up.
 const TITLE = 'Abstimmung Projekt Nordlicht mit Partnern'
 const meetingTile = (name: string, label: string, muted: boolean) =>
@@ -435,7 +435,7 @@ const meeting = (tiles: AxNode[]) => win(node('frame', { t: `${TITLE} | Microsof
     node('menu item', { t: `Christa, Kamera ist deaktiviert, ${TITLE}, Kontextmenü ist verfügbar` }, node('label', { t: 'Christa, Ich' })),
     ...tiles)), `${TITLE} | Microsoft Teams`)
 
-describe('a Teams meeting where nobody is marked as talking (#83)', () => {
+describe('a Teams meeting where nobody is marked as talking', () => {
   const anna = meetingTile('Anna Becker', 'Anna Becker', true)
   const jonas = meetingTile('Jonas Weber (Contoso GmbH)', 'Jonas Weber', true)
   const lena = meetingTile('Lena Hoffmann (Extern)', 'Lena Hoffmann', false)
@@ -452,7 +452,7 @@ describe('a Teams meeting where nobody is marked as talking (#83)', () => {
   })
 })
 
-// ---- new Teams in English on Windows (#83, 0.3.69): tiles with no label inside, the mute word on the video image ----
+// ---- new Teams in English on Windows: tiles with no label inside, the mute word on the video image ----
 // menu item "Name, video is on, <meeting title>, Context menu is available"; beside it an image whose words carry
 // "Unmuted" or "Muted" and end with the person's name. Names made up.
 const EN_TITLE = 'Quarterly planning with Contoso'
@@ -465,7 +465,7 @@ const enMeeting = (stage: AxNode[]) => win(node('frame', { t: `${EN_TITLE} | Mic
     node('panel', { i: 'horizontalEnd' }, node('push button', { i: 'hangup-button', t: 'Leave' })),
     ...stage)), `${EN_TITLE} | Microsoft Teams`)
 
-describe('new Teams in English on Windows (#83)', () => {
+describe('new Teams in English on Windows', () => {
   it('reads a tile with no label inside: the name before "video is on" (or off), never the meeting title or the hint', () => {
     const r = readCall('teams', [enMeeting([enTile('Dana Smith'), enTile('Ann Lee', 'Video is off'), enTile('Bo Park', 'video is off')])])
     expect(r.participants).toEqual(['Dana Smith', 'Ann Lee', 'Bo Park'])
@@ -481,7 +481,7 @@ describe('new Teams in English on Windows (#83)', () => {
     const r = readCall('teams', [enMeeting([enTile('Alex Morgan (You)'), enVideo('Dana Smith', 'Unmuted'), enTile('Dana Smith')])])
     expect(r).toEqual({ speaking: [], participants: ['Alex Morgan', 'Dana Smith'], me: 'Alex Morgan' })
   })
-  it('reads a tile whose label inside is not the name: "(You)" there is my own tile, anything else is just the name before it (#83, 18:30)', () => {
+  it('reads a tile whose label inside is not the name: "(You)" there is my own tile, anything else is just the name before it', () => {
     const mine = node('menu item', { t: `Alex Morgan, video is on, ${EN_TITLE}, Context menu is available` }, node('label', { t: '(You)' }))
     const dana = node('menu item', { t: `Dana Smith, video is off, ${EN_TITLE}, Context menu is available` }, node('label', { t: 'DS' }))
     expect(readCall('teams', [enMeeting([mine, dana])])).toEqual({ speaking: [], participants: ['Alex Morgan', 'Dana Smith'], me: 'Alex Morgan' })
@@ -489,12 +489,12 @@ describe('new Teams in English on Windows (#83)', () => {
     const odd = node('menu item', { t: `Dana Smith Contoso, video is on, ${EN_TITLE}, Context menu is available` }, node('label', { t: 'Dana Smith' }))
     expect(readCall('teams', [enMeeting([odd])]).participants).toEqual([])
   })
-  it('one other tile alone in a meeting names nobody: a bigger meeting with the chat open shows one tile too (#83, 15:30)', () => {
+  it('one other tile alone in a meeting names nobody: a bigger meeting with the chat open shows one tile too', () => {
     expect(readCall('teams', [enMeeting([enVideo('Dana Smith', 'Unmuted'), enTile('Dana Smith')])]).speaking).toEqual([])
   })
 })
 
-// ---- Teams' talking mark on Windows (#83, measured by a reporter in an 8-person English meeting): the tile's last
+// ---- Teams' talking mark on Windows (measured by a reporter in an 8-person English meeting): the tile's last
 // child carries the class vdi-frame-occlusion while that person talks; other classes when they stop; a muted tile has
 // no such child. Shapes copied from three tiles of one call-watch reading, names made up.
 const nameBox = (name: string): AxNode => node('panel', { c: ['fui-Primitive', '___y6qvlo0'] },
@@ -510,7 +510,7 @@ const mutedTile = (name: string) => node('menu item', { t: `${name}, ${PRODUCTIO
 const stage = (tiles: AxNode[], title = 'Weekly review | Microsoft Teams') => win(node('frame', { t: title },
   node('panel', { i: 'app' }, node('panel', { i: 'horizontalEnd' }, node('push button', { i: 'hangup-button', t: 'Leave' })), ...tiles)), title)
 
-describe("Teams' talking mark: the tile's last child has vdi-frame-occlusion (#83)", () => {
+describe("Teams' talking mark: the tile's last child has vdi-frame-occlusion", () => {
   it('marks the person talking, not someone unmuted and quiet, and never a muted tile', () => {
     const r = readCall('teams', [stage([talkingTile('Dana Smith', true), talkingTile('Ann Lee', false), mutedTile('Bo Park')])])
     expect(r).toEqual({ speaking: ['Dana Smith'], participants: ['Dana Smith', 'Ann Lee', 'Bo Park'], me: null })
@@ -537,7 +537,7 @@ describe("Teams' talking mark: the tile's last child has vdi-frame-occlusion (#8
   })
 })
 
-// ---- Teams' talking mark on a Mac (#138, from a reporter's 3-person call in new Teams on macOS): the same tiles as on
+// ---- Teams' talking mark on a Mac (from a reporter's 3-person call in new Teams on macOS): the same tiles as on
 // Windows, as AXMenuItems described "Name, ..., Context menu is available", the classes from AXDOMClassList, and while
 // someone talks an empty AXGroup with vdi-frame-occlusion as the tile's last child. My own tile reads "Myself video,
 // Name, ..., Unmuted, Has context menu". A small "Window" dialog (window sharing) comes first. Names made up.
@@ -555,7 +555,7 @@ const macStage = (tiles: AxNode[]) => win(node('AXWindow', { t: 'Weekly review |
     node('AXToolbar', {}, node('AXButton', { i: 'roster-button', d: 'People' }), node('AXButton', { i: 'hangup-button', d: 'Leave' })),
     node('AXGroup', {}, ...tiles)))), 'Weekly review | Microsoft Teams')
 
-describe("Teams' talking mark on a Mac (#138)", () => {
+describe("Teams' talking mark on a Mac", () => {
   it('reads the empty frame group from AXDOMClassList as talking, and knows my own "Myself video" tile', () => {
     const r = readCall('teams', [macSharing, macStage([macOwnTile('Alex Morgan'), macTile('Dana Smith', true), macTile('Ann Lee', false)])])
     expect(r).toEqual({ speaking: ['Dana Smith'], participants: ['Alex Morgan', 'Dana Smith', 'Ann Lee'], me: 'Alex Morgan' })
@@ -576,7 +576,7 @@ describe("Teams' talking mark on a Mac (#138)", () => {
     const samples = [0, 500, 1000, 1500].map((ms) => ({ ms, ...readCall('teams', [macStage([macOwnTile('Alex Morgan'), macTile('Dana Smith', ms < 1500), macTile('Ann Lee', false)])]) }))
     expect(nameFor({ startMs: 0, endMs: 2000 }, samples)).toBe('Dana Smith')
   })
-  it("never takes the poor-network badge on my own tile for my name (#138 11-25)", () => {
+  it("never takes the poor-network badge on my own tile for my name", () => {
     const badge = (name: string, label: boolean): AxNode => node('AXMenuItem', { d: `Myself video, Bad network connection indicator, ${name}, ${PRODUCTION}, Muted, Has context menu` },
       node('AXGroup', { c: ['fui-Primitive', '___19sw0rl'] }), ...(label ? [node('AXStaticText', { v: name })] : []))
     for (const label of [true, false]) {
@@ -590,7 +590,7 @@ describe("Teams' talking mark on a Mac (#138)", () => {
   })
 })
 
-// ---- Teams in a language the reader has no words for (#198: Dutch Teams on Windows, new Teams 26304, a meeting of two
+// ---- Teams in a language the reader has no words for (Dutch Teams on Windows, new Teams 26304, a meeting of two
 // read with call-watch; names made up). The other person's tile is a menu item "Name Niet-geverifieerd, Contextmenu
 // beschikbaar": a label with the name, and the guest badge as its own element, run on after the name with no comma. My
 // own tile is an image "Video over mezelf, Name, Niet gedempt, video is ingeschakeld, Frame vullen, Heeft contextmenu"
@@ -621,7 +621,7 @@ const idRow = (name: string, id: string, x: Words) => node('tree item', { t: `${
     node('panel', { i: `roster-avatar-img-8:${id}`, d: name }, node('label', { t: name })),
     node('image', { i: `roster-mic-button-8:${id}`, t: x.unmuted })))
 
-describe('Teams in any language: tiles read by their shape, not their words (#198)', () => {
+describe('Teams in any language: tiles read by their shape, not their words', () => {
   for (const [lang, x] of [['Dutch', NL], ['French', FR]] as const) {
     const WORDS = Object.values(x)
     it(`reads the other person's tile past a badge run on after the name, and never the badge (${lang})`, () => {
@@ -704,7 +704,7 @@ describe('summarize: a short picture of the tree for the log', () => {
     expect(s).toContain('AXGroup#captions')
     for (const secret of ['Dana', 'Alex', 'renewal', 'Acme', 'Friday']) expect(s).not.toContain(secret)
   })
-  // #392: a Safari dump could not tell whether a name sat under Meet's name mark, since a wrapper with no words was left
+  // a Safari dump could not tell whether a name sat under Meet's name mark, since a wrapper with no words was left
   // out, nor whether the copy stopped at the helper's depth limit (40)
   it("shows where Meet's name mark sits, words or not, and how deep the tree goes", () => {
     const s = summarize([meetWindow([meetTile('Dana Smith')])])
@@ -718,14 +718,14 @@ describe('summarize: a short picture of the tree for the log', () => {
     expect(s).toContain('window "Meet - ‹12›"')
     expect(s).not.toContain('abc-defg-hij')
   })
-  it('shows how deep a line is past the indent cap, so a Meet tile can be told from the page around it (#112)', () => {
+  it('shows how deep a line is past the indent cap, so a Meet tile can be told from the page around it', () => {
     let n: AxNode = node('AXStaticText', { v: 'Dana Smith' })
     for (let i = 0; i < 20; i++) n = node('AXGroup', i === 5 ? { c: ['v5h6Xc'] } : {}, n)
     const s = summarize([win(node('AXWindow', {}, n), 'Meet - abc-defg-hij')])
     expect(s).toContain('@21 AXStaticText "‹10›"')
     expect(s).toContain('@15 AXGroup .v5h6Xc')
   })
-  it('says which windows are minimised, so a call hidden in one shows in the log (#138)', () => {
+  it('says which windows are minimised, so a call hidden in one shows in the log', () => {
     const s = summarize([{ ...win(node('AXWindow', {}), 'Microsoft Teams'), minimized: true }, win(node('AXWindow', {}), 'Microsoft Teams')])
     expect(s).toContain('window "Microsoft Teams" minimized')
     expect(s.split('\n').filter((l) => l.startsWith('window ') && !l.includes('minimized'))).toHaveLength(1)

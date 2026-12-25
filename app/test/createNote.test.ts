@@ -10,7 +10,7 @@ it('opens one unfiled note when creation is requested twice before saving finish
   let finish!: (id: string) => void
   const createFolderNote = vi.fn(() => new Promise<string>(resolve => { finish = resolve }))
   const go = vi.fn()
-  vi.stubGlobal('window', { yogurt: { meetings: { createFolderNote }, nav: { go } } })
+  vi.stubGlobal('window', { panda: { meetings: { createFolderNote }, nav: { go } } })
   const pending = createNote()
   await createNote()
   expect(createFolderNote).toHaveBeenCalledExactlyOnceWith()
@@ -23,15 +23,15 @@ it('opens one unfiled note when creation is requested twice before saving finish
 it('reports a failed save without navigating and allows another attempt', async () => {
   const createFolderNote = vi.fn().mockRejectedValueOnce(new Error('save failed')).mockResolvedValue('retry-note')
   const go = vi.fn()
-  vi.stubGlobal('window', { yogurt: { meetings: { createFolderNote }, nav: { go } } })
+  vi.stubGlobal('window', { panda: { meetings: { createFolderNote }, nav: { go } } })
   await createNote()
   expect(go).not.toHaveBeenCalled()
-  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ type: 'error', title: "Yogurt couldn't start the notes. Try again in a moment." })
+  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ type: 'error', title: "Panda couldn’t start the notes. Try again in a moment." })
   await createNote()
   expect(go).toHaveBeenCalledExactlyOnceWith('/note/retry-note')
 })
 
 it.each([['darwin', '⌘N'], ['win32', 'Ctrl+N'], ['linux', 'Ctrl+N']])('lists the existing new-note shortcut on %s', (os, shortcut) => {
-  vi.stubGlobal('window', { yogurt: { os } })
+  vi.stubGlobal('window', { panda: { os } })
   expect(appShortcuts()).toContainEqual(['New note', shortcut])
 })

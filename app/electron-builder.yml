@@ -1,71 +1,65 @@
-appId: so.yogurt.app
-productName: Yogurt
-copyright: Copyright © 2026 Frigade
-# GitHub Releases: every v* tag builds Mac, Windows and Linux (.github/workflows/release.yml).
-# Fixed file names, so releases/latest/download/Yogurt-mac-arm64.dmg (and the Windows and Linux ones) point at the newest.
-# Installed copies update from the same release (latest-mac.yml, latest.yml, latest-linux.yml; src/main/updates.ts).
-# The website links the .dmg and, on Windows and Linux, the -setup copies release.yml adds; latest*.yml keep these names.
-publish:
-  provider: github
-  owner: FrigadeHQ
-  repo: yogurt
-  releaseType: release
+appId: io.github.aldaani.panda
+productName: Panda
+# the About window shows it under the version; the licences are in Contents/Resources/licenses
+copyright: MIT licence
+# no app-update.yml: src/main/updater.ts asks before it downloads
+publish: null
 extraMetadata:
-  name: yogurt
-# yogurt://meeting/<id> opens a meeting (src/main/meetingLink.ts): the Mac's Info.plist and the AppImage's desktop file
-# say so from here; the Windows app registers itself when it starts (the installer has no setting for it)
+  name: panda
+  productName: Panda
+# panda://meeting/<id> opens a meeting (src/main/meetingLink.ts)
 protocols:
-  - name: Yogurt
-    schemes: [yogurt]
+  - name: Panda
+    schemes: [panda]
 directories:
   # dist/ only: with another output folder electron-builder packs the whole project
-  output: dist
+  # next to the app in use, which stays until this one is finished and checked (scripts/build.mjs)
+  output: dist/next.noindex
   buildResources: build
 files:
   - out/**
   - package.json
 extraResources:
-  # the helpers (scripts/native.mjs): on a Mac native.sh's calendar, call detection and names in calls, recording,
-  # speech to text; on Windows and Linux the Rust recorder, system helper and AI apps relay, and whisper-server and parakeet-server
+  # The helpers scripts/native.mjs builds: calendar, call detection and names in calls, recording, AI apps, notifications,
+  # speech to text. By name, here and in vad: git ignores both folders, so whatever an older build left there would ship too.
   - from: resources/bin
     to: bin
-  # Silero VAD for whisper-server (native.sh or whisper-build.mjs fetch it, checked against its sha256)
+    filter: [panda-mac, panda-audio, panda-mcp, panda-notifications.node, whisper-server, parakeet-server]
+  # Silero VAD for whisper-server (native.sh fetches it, checked against its sha256)
   - from: resources/vad
     to: vad
+    filter: [ggml-silero-v6.2.0.bin]
   # the Mac's menu bar icon (tray.ts reads it from Resources; @2x is picked up next to it)
   - { from: resources, to: ., filter: ["tray.png", "tray@2x.png", "tray-titled.png", "tray-titled@2x.png"] }
-  # licenses of things bundled or downloaded: fonts, whisper.cpp, Silero VAD, Parakeet and TitaNet (CC BY 4.0, with their credits), sherpa-onnx and ONNX Runtime, libopus, the native recorders' crates,
-  # whisper-server's headers, animate-ui, the CUDA runtime and the echo canceller (webrtcaec3.js)
+  # licences of things bundled or downloaded: whisper.cpp and its server's headers, Silero VAD, Parakeet and TitaNet
+  # (CC BY 4.0, with their credits), sherpa-onnx and ONNX Runtime, transcribe.cpp, animate-ui, Tailwind CSS,
+  # the echo canceller (webrtcaec3.js)
   - from: resources/licenses
     to: licenses
-  # Runtime window and Dock choices on every platform.
-  - { from: resources/app-icons, to: app-icons }
-  # the speed check's clip (src/main/asr/speedCheck.ts): Windows and Linux time their speech models on it, and every
-  # system tries Parakeet on it before using it
+  # the clip Parakeet is tried on before it is used (src/main/asr/speedCheck.ts)
   - { from: resources/speed, to: speed }
-  # dictation's start and done sounds (scripts/dictation-sounds.py makes them): the Mac and Windows helpers play them
-  # from here, and the app reads the start one to take its echo out of the recording (src/main/dictation/startCue.ts)
+  # dictation's start and done sounds (scripts/dictation-sounds.py makes them): the helper plays them from here, and the
+  # app reads the start one to take its echo out of the recording (src/main/dictation/startCue.ts). And what is heard
+  # when a recording starts, stops or fails (scripts/recording-sounds.py)
   - { from: resources/sounds, to: sounds }
-  # the Mac's About window shows Resources/Credits.html under the version, with its link
-  - from: resources/about/Credits.html
-    to: Credits.html
+  - { from: ../LICENSE, to: licenses/LICENSE.txt }
+  - { from: ../THIRD_PARTY_NOTICES.md, to: licenses/THIRD_PARTY_NOTICES.md }
 # Electron's switches a shipped app doesn't need, off so nobody can run it as plain Node or attach a debugger to it;
 # the app loads only from its own app.asar, checked against the hash in Info.plist.
-# Local debugging can enable the inspector with YOGURT_FUSES=0 in scripts/release-mac.sh.
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
   onlyLoadAppFromAsar: true
   enableEmbeddedAsarIntegrityValidation: true
-# Mac gets its own executable UUID before signing; Linux gets its X11 launcher.
+# the executable gets a UUID of its own before it is signed
 afterPack: scripts/after-pack.cjs
 asarUnpack:
   # the notes model's engine loads native binaries; they can't run from inside the asar archive
   - "**/node_modules/node-llama-cpp/**"
   - "**/node_modules/@node-llama-cpp/**"
   # telling voices apart after a meeting (src/main/voices): sherpa-onnx's addon and its onnxruntime libraries load
-  # from disk too. On a Mac they are signed with the app (every binary in the bundle is); on Windows as .node and .dll (signExts)
+  # from disk too, and are signed with the app (every binary in the bundle is)
   - "**/node_modules/sherpa-onnx-node/**"
   - "**/node_modules/sherpa-onnx-*/**"
   # Cohere Transcribe (src/main/asr/cohereWorker.ts): transcribe.cpp's libraries, and koffi, which loads them
@@ -74,7 +68,7 @@ asarUnpack:
   - "**/node_modules/koffi/**"
   - "**/node_modules/@koromix/**"
 mac:
-  # a platform's files list replaces the one above, so it repeats it
+  # this list replaces the one above, so it repeats it
   files:
     - out/**
     - package.json
@@ -83,111 +77,86 @@ mac:
     - "!**/node_modules/node-llama-cpp/bins/{linux,win,mac-x64}*/**"
     # and only the Apple Silicon build of sherpa-onnx (telling speakers apart)
     - "!**/node_modules/sherpa-onnx-{linux,win,darwin-x64}*/**"
-  artifactName: Yogurt-mac-${arch}.${ext}
+    # only node-llama-cpp's own downloader uses it, to copy a file faster, and does without it. Panda downloads models
+    # itself, and these packages carry no licence text
+    - "!**/node_modules/@reflink/**"
+    # llama.cpp's source, 34 MB, read only when node-llama-cpp builds it again; Panda uses the built one
+    - "!**/node_modules/node-llama-cpp/llama/gitRelease.bundle"
+  artifactName: Panda-mac-${arch}.${ext}
   target:
-    - target: dmg
+    # what an installed Panda downloads to update itself (src/main/updater.ts)
+    - target: dir
       arch: [arm64]
-    # what an installed Yogurt downloads to update itself (src/main/updates.ts)
-    - target: zip
-      arch: [arm64]
-  icon: build/AppIcon.icon
+  icon: build/icon.icns
   category: public.app-category.productivity
   # Core Audio process taps (the call's sound) and their permission prompt arrived in 14.4
   minimumSystemVersion: "14.4"
-  hardenedRuntime: true
+  # the hardened runtime refuses Electron's libraries when there is no Apple team to match
+  hardenedRuntime: false
+  notarize: false
   entitlements: build/entitlements.mac.plist
-  # Electron's own helpers; each program in Resources/bin gets its own set (scripts/sign.cjs)
+  # everything else in the bundle: Electron's own helpers and the programs in Resources/bin
   entitlementsInherit: build/entitlements.mac.inherit.plist
-  sign: scripts/sign.cjs
   extendInfo:
-    # a Dock app, with its menu bar icon too
-    LSUIElement: false
-    NSMicrophoneUsageDescription: Yogurt records your voice in meetings so it can write the transcript and your notes. Nothing leaves your Mac.
-    NSAudioCaptureUsageDescription: Yogurt records the sound of your calls so it can write down what others say. Nothing leaves your Mac.
-    NSCalendarsFullAccessUsageDescription: Yogurt reads your calendar to name your notes after the meeting and to know who is in it. Nothing leaves your Mac.
-    NSCalendarsUsageDescription: Yogurt reads your calendar to name your notes after the meeting and to know who is in it. Nothing leaves your Mac.
-    NSAppleEventsUsageDescription: Yogurt checks the browser tab's name to tell when you're in a call, and pauses your music while it records.
-    # macOS 15 and later ask before an app can be found on the local network (Bonjour), which the iPhone app needs
-    NSLocalNetworkUsageDescription: Yogurt lets your iPhone find this computer on your Wi-Fi so your notes can sync. Nothing goes through the internet.
-    NSBonjourServices:
-      - _yogurt._tcp
-    # Electron's own defaults ("This app needs access to..."): Yogurt never asks for these, so plain words instead
-    NSCameraUsageDescription: Yogurt doesn't use the camera.
-    NSBluetoothAlwaysUsageDescription: Yogurt doesn't use Bluetooth.
-    NSBluetoothPeripheralUsageDescription: Yogurt doesn't use Bluetooth.
-  # signs with the Developer ID certificate in the keychain (or CSC_LINK on CI); notarized by scripts/release-mac.sh or CI
-# Windows and Linux: built by .github/workflows/preview.yml (by hand, or for a release from release.yml); a release's
-# Windows build is signed with Azure Artifact Signing when the repository's Azure settings are present.
+    # starts without a Dock icon; src/main/dock.ts shows it when the settings and the mode allow it
+    LSUIElement: true
+    NSMicrophoneUsageDescription: Panda records your voice in meetings so it can write the transcript and your notes. Nothing leaves your Mac.
+    NSAudioCaptureUsageDescription: Panda records the sound of your calls so it can write down what others say. Nothing leaves your Mac.
+    NSCalendarsFullAccessUsageDescription: Panda reads your calendar to name your notes after the meeting and to know who is in it. Nothing leaves your Mac.
+    NSCalendarsUsageDescription: Panda reads your calendar to name your notes after the meeting and to know who is in it. Nothing leaves your Mac.
+    NSAppleEventsUsageDescription: Panda checks the browser tab's name to tell when you're in a call, and pauses your music while it records.
+    # asked only when the AI server typed in Settings, Models is another computer on this network (src/main/notesAi/server.ts)
+    NSLocalNetworkUsageDescription: Panda connects to an AI server on your network only if you enter its address.
+    # Electron's own defaults ("This app needs access to..."): Panda never asks for these, so plain words instead
+    NSCameraUsageDescription: Panda doesn't use the camera.
+    NSBluetoothAlwaysUsageDescription: Panda doesn't use Bluetooth.
+    NSBluetoothPeripheralUsageDescription: Panda doesn't use Bluetooth.
+# built on Windows itself, by the same pnpm build or .github/workflows/windows.yml
 win:
-  # a platform's files list replaces the one above, so it repeats it
+  # this list replaces the one above, so it repeats it
   files:
     - out/**
     - package.json
-    # this Windows build only needs the x64 Windows engine binaries
+    # only the x64 engine: on the processor, through Vulkan and through CUDA (src/main/engine.ts tries them)
     - "!**/node_modules/@node-llama-cpp/{linux,mac,win-arm64}*/**"
     - "!**/node_modules/node-llama-cpp/bins/{linux,mac,win-arm64}*/**"
+    # and only the x64 build of sherpa-onnx (telling speakers apart)
     - "!**/node_modules/sherpa-onnx-{linux,darwin,win-arm64,win-ia32}*/**"
-  # added to the extra resources above (unlike files, these merge): the word list for lowercase respelling (scripts/native.mjs; a Mac has its own)
+    # as for the Mac
+    - "!**/node_modules/@reflink/**"
+    - "!**/node_modules/node-llama-cpp/llama/gitRelease.bundle"
+  # added to the ones above
   extraResources:
-    - { from: resources/dict, to: dict }
-    # the tray's colour icons (tray.ts; @2x next to them), a Mac uses its template tray.png
+    # what scripts/native-win.mjs builds: recording, call detection and names in calls, AI apps, speech to text with
+    # whisper.cpp's libraries, whose names only its build knows
+    - { from: resources/bin, to: bin, filter: [panda-audio.exe, panda-system.exe, panda-mcp.exe, whisper-server.exe, parakeet-server.exe, "*.dll"] }
+    # everyday words, which a Mac has itself (src/main/vocab.ts)
+    - { from: resources/dict, to: dict, filter: [words] }
+    # the icon in the notification area, in colour for light and dark taskbars (tray.ts)
     - { from: resources, to: ., filter: ["tray-color*.png", "tray-recording*.png"] }
-  artifactName: Yogurt-windows-${arch}.${ext}
-  # a release signs the DLLs and native modules too, not just the programs: with Windows Code Integrity on, an unsigned
-  # whisper.dll or ggml.dll is blocked from loading and speech setup fails (#99)
+    # what each window wears (src/main/appIcon.ts)
+    - { from: resources/app-icons, to: app-icons }
+    # licences of what only this build has: libopus, the Rust crates, the word list, NVIDIA's CUDA runtime
+    - { from: resources/licenses-windows, to: licenses }
+  artifactName: Panda-windows-${arch}-setup.${ext}
+  # not signed. With a certificate in CSC_LINK the libraries are signed too: Windows' Code Integrity can refuse unsigned ones
   signExts: [".dll", ".node"]
-  # the installer's own small libraries (NSIS plugins) are signed by scripts/sign-installer-helpers.cjs (afterPack), and
-  # scripts/installer-signed-check.mjs looks inside the built installer: every program file in it is signed
   target:
     - target: nsis
       arch: [x64]
   icon: build/icon.png
 nsis:
-  # an installer with pages (not one click): where Yogurt goes, then where its AI models go (build/installer.nsh), for a
-  # small C: drive. Still per user, no admin prompt; updates install silently as before. The include also carries on
-  # when an update's old uninstaller fails (#126)
+  # the person picks the folder for Panda and for its models (build/installer.nsh); just for this person, so no admin is asked
   oneClick: false
   allowToChangeInstallationDirectory: true
+  perMachine: false
   allowElevation: false
   include: build/installer.nsh
-  perMachine: false
-  # never true: uninstalling would delete every meeting, transcript and recording with the models
+  # NEVER true: uninstalling would delete every meeting
   deleteAppDataOnUninstall: false
-linux:
-  files:
-    - out/**
-    - package.json
-    # this Linux build only needs the x64 Linux engine binaries
-    - "!**/node_modules/@node-llama-cpp/{mac,win,linux-arm,linux-riscv}*/**"
-    - "!**/node_modules/node-llama-cpp/bins/{mac,win,linux-arm,linux-riscv}*/**"
-    - "!**/node_modules/sherpa-onnx-{darwin,win,linux-arm64}*/**"
-  # the default comes from the package name, which isn't a good file name
-  executableName: yogurt
-  # added to the extra resources above (unlike files, these merge): the word list for lowercase respelling (scripts/native.mjs; a Mac has its own)
-  extraResources:
-    - { from: resources/dict, to: dict }
-    # the tray's colour icons (tray.ts; @2x next to them), a Mac uses its template tray.png
-    - { from: resources, to: ., filter: ["tray-color*.png", "tray-recording*.png"] }
-    # the window's own icon (index.ts linuxWindowIcon): the dock shows it when no installed .desktop file names one
-    - { from: build/icons/256x256.png, to: icon.png }
-  artifactName: Yogurt-linux-${arch}.${ext}
-  target:
-    - target: AppImage
-      arch: [x64]
-  # Electron's app_id/WM_CLASS is desktopName minus .desktop: the installed file must use the same name, and
-  # StartupWMClass follows it. Without this the .desktop says StartupWMClass=Yogurt but the window is "yogurt".
-  syncDesktopName: true
-  # one PNG per hicolor size: KDE's icon lookup ignores 1024x1024, which hicolor's index.theme doesn't declare
-  icon: build/icons
-  category: Office
-dmg:
-  title: Yogurt
-  # build/background.png (+ @2x), from build/dmg-background.svg
-  background: build/background.png
-  iconSize: 128
-  window: { width: 660, height: 400 }
-  contents:
-    - { x: 180, y: 170 }
-    - { x: 480, y: 170, type: link, path: /Applications }
-  # the disk image is checked when downloaded, not just the app inside
-  sign: true
+  # an icon named Panda on a desktop that is being shared is what Full stealth is there to avoid; the Start menu has one
+  createDesktopShortcut: false
+  # a program that starts others as an admin, for an updater Panda does not use
+  packElevateHelper: false
+  # an update is the whole installer (scripts/updateWin.mjs), so nobody needs the .blockmap
+  differentialPackage: false

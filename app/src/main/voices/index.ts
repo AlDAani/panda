@@ -103,7 +103,7 @@ export function hookVoices(p: {
     // beside the real names (the same person as Speaker 1 and Speaker 2) is worse than no name
     const named = !room && lines.some(s => !unnamed(s.speaker) && !LABEL.test(s.speaker!))
     // an uploaded recording is one file with no call behind it (a voice memo of a room), kept on the other side's track:
-    // it is numbered like a room (#328)
+    // it is numbered like a room
     const numbers = room || (m ?? p.store.meeting(id))?.source === 'audio-file'
     return { room, track, open: room ? micBlank : unnamed, fill, named, lines, numbers }
   }
@@ -116,7 +116,7 @@ export function hookVoices(p: {
   const learns = (id: string, side: ReturnType<typeof sideOf>) =>
     // with one person named there is no one to tell their voice apart from
     side.named && !side.numbers && p.passed?.version(id) === undefined && new Set(side.lines.map(s => given(s.speaker)).filter(Boolean)).size >= 2
-  /** who Zoom showed unmuted through the call, the only thing voices are used for on a call (#230) */
+  /** who Zoom showed unmuted through the call, the only thing voices are used for on a call */
   const unmuted = (id: string) => unmutedPoints(p.store.recordingSpeakers(id), p.myNames?.() ?? [])
   /**
    * One look at a meeting, its lines read once: the side to tell apart, whether its names are checked against its
@@ -176,7 +176,7 @@ export function hookVoices(p: {
     // read again: the call app's names may have come while this ran, and they stand
     const now = sideOf(id), lines = now.lines
     if (p.store.meeting(id)?.state === 'recording' || now.track !== track || now.named) return
-    // on a call, who the app showed unmuted names voices it never marked talking (#230)
+    // on a call, who the app showed unmuted names voices it never marked talking
     const known = room ? undefined : namesByUnmuted(turns, unmuted(id))
     const named = nameVoices(lines, turns, voices, { open: now.open, fill: now.fill, known, numbers: now.numbers })
     if (named.length) {

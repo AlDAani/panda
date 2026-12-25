@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,9 +9,10 @@ const zoom = { bundleId: 'us.zoom.xos', name: 'zoom.us' }
 
 /** askFirst: "Stop recording when the call ends" off, so the end of a call asks (autoStop.spec.ts has it on) */
 async function launch(o: { askFirst?: boolean; background?: boolean } = {}) {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   if (o.askFirst) writeFileSync(join(userData, 'settings.json'), JSON.stringify({ stopWhenCallEnds: false }))
-  const app = await electron.launch({ args: [main], env: { ...process.env, ...(o.background ? { YOGURT_BACKGROUND: '1' } : {}), YOGURT_FAKE: '1', YOGURT_USER_DATA: userData } })
+  // while Panda hides, the card leaves the meeting's name out: softHide.spec.ts
+  const app = await electron.launch({ hides: false, args: [main], env: { ...process.env, ...(o.background ? { PANDA_BACKGROUND: '1' } : {}), PANDA_FAKE: '1', PANDA_USER_DATA: userData } })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
   return { app, page }
@@ -65,7 +67,7 @@ test('a call with no event is named after the app', async () => {
 test('the compact start offer follows appearance and stays open after interaction', async () => {
   const { app, page } = await launch()
   try {
-    await page.evaluate(() => window.yogurt.settings.setTheme('light'))
+    await page.evaluate(() => window.panda.settings.setTheme('light'))
     await signals(app, { micApps: [zoom], events: [event()] })
     const p = await card(app)
     await p.emulateMedia({ colorScheme: null })
@@ -74,7 +76,7 @@ test('the compact start offer follows appearance and stays open after interactio
     await expect(p.getByTestId('prompt')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
     const heading = await p.getByTestId('prompt-heading').boundingBox(), action = await p.getByTestId('prompt-take-notes').boundingBox()
     expect(action!.x).toBeGreaterThan(heading!.x + heading!.width)
-    await page.evaluate(() => window.yogurt.settings.setTheme('dark'))
+    await page.evaluate(() => window.panda.settings.setTheme('dark'))
     await expect(p.getByTestId('prompt')).toHaveCSS('background-color', 'rgb(41, 41, 43)')
     await p.clock.install(); await p.reload()
     await expect(p.getByTestId('prompt')).toBeVisible()
@@ -105,7 +107,8 @@ test('an untouched start offer dismisses after twelve seconds and stays quiet fo
     await signals(app, { micApps: [zoom], events: [ev] })
     const p = await card(app)
     await p.mouse.move(-10, -10)
-    await p.clock.install({ time: 0 }); await p.clock.pauseAt(60_000); await p.reload()
+    // under the twelve seconds: a longer jump would run the offer's own timer out and close it before the reload
+    await p.clock.install({ time: 0 }); await p.clock.pauseAt(5_000); await p.reload()
     await expect(p.getByTestId('prompt')).toHaveAttribute('data-paused', 'false')
     await p.clock.fastForward(11_999)
     expect(p.isClosed()).toBe(false)

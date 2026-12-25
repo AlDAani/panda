@@ -1,6 +1,7 @@
 import type { Helper } from './calendar'
+import { quietly } from './discreet'
 
-/** Players Yogurt pauses while it records: they answer AppleScript */
+/** Players Panda pauses while it records on a Mac: they answer AppleScript. On Windows the helper goes by the players' media controls and picks them itself. */
 export const MEDIA_APPS = ['com.apple.Music', 'com.spotify.client']
 
 /**
@@ -8,7 +9,8 @@ export const MEDIA_APPS = ['com.apple.Music', 'com.spotify.client']
  * The helper pauses only players that are running and playing, and says which; only those are resumed.
  * The Mac asks once per player (Automation) the first time; a no, or any failure, is quiet.
  */
-export function createMedia(d: { helper: Helper }) {
+export function createMedia(d: { helper: Helper; os?: string }) {
+  const known = (id: string) => d.os === 'win32' || MEDIA_APPS.includes(id)
   let pausing: Promise<string[]> = Promise.resolve([])
   let holding = false
   return {
@@ -16,9 +18,9 @@ export function createMedia(d: { helper: Helper }) {
     holding: () => holding,
     async pause() {
       holding = true
-      pausing = d.helper(['media-pause']).then((r) => {
+      pausing = d.helper(['media-pause', ...quietly()]).then((r) => {
         const list = (r as { paused?: unknown } | null)?.paused
-        return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string' && MEDIA_APPS.includes(id)) : []
+        return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string' && known(id)) : []
       }).catch(() => [])
       await pausing
     },

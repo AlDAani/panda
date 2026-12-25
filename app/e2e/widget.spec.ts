@@ -1,5 +1,5 @@
-import { meterHeights } from './meterGeometry'
-import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,10 +9,11 @@ const zoom = { bundleId: 'us.zoom.xos', name: 'zoom.us' }
 type Snap = { visible: boolean; view: { kind: string; note: { text: string } | null; crashed: boolean } | null; notice: { title: string; body: string; meetingId: string } | null; bounds: { x: number; y: number; width: number; height: number } | null; workArea: { x: number; y: number; width: number; height: number } }
 
 async function launch(settings?: object, micAck?: string, ...switches: string[]) {
-  const userData = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const userData = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   if (settings) writeFileSync(join(userData, 'settings.json'), JSON.stringify(settings))
   // These tests control foreground/background explicitly instead of competing for native focus.
-  const app = await electron.launch({ args: [...switches, main], env: { ...process.env, YOGURT_BACKGROUND: '1', YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, ...(micAck && { YOGURT_FAKE_MIC_ACK: micAck }) } })
+  // The floating recorder belongs to Don't hide: in the other modes nothing of Panda floats.
+  const app = await electron.launch({ hides: false, args: [...switches, main], env: { ...process.env, PANDA_BACKGROUND: '1', PANDA_FAKE: '1', PANDA_USER_DATA: userData, ...(micAck && { PANDA_FAKE_MIC_ACK: micAck }) } })
   // the config's actionTimeout never reaches Electron's windows: without this a click that can't land waits out the
   // whole test, and the stuck app then holds up the worker's teardown too (how "pause says Paused" failed once)
   app.context().setDefaultTimeout(15_000)
@@ -76,8 +77,8 @@ test('the widget is a compact horizontal recorder with one live wave and no exte
     await expect(w.getByTestId('logo').locator('path')).toHaveCSS('fill', 'rgb(255, 255, 255)')
     for (const colorScheme of ['light', 'dark'] as const) {
       await w.emulateMedia({ colorScheme })
-      // The charcoal recorder keeps the light brand purple in both appearances.
-      const accent = 'rgb(183, 128, 255)'
+      // The charcoal recorder keeps the light brand green in both appearances.
+      const accent = 'rgb(123, 214, 160)'
       await expect(w.getByTestId('widget-wave')).toHaveCSS('color', accent)
     }
     await pill.hover()
@@ -173,7 +174,7 @@ test('the header and expanded card share confirmed mute, across collapse, reload
     const pill = w.getByTestId('widget')
     const header = page.getByTestId('note-mic'), card = w.getByTestId('widget-mic')
     const presented = (await fake<{ presented: number }>(app, 'main')).presented
-    // Review captures of each mic state in both themes; CI keeps them with the ui-review artifact.
+    // Each mic state in both themes, checked and photographed (test-results).
     const capture = async (name: string) => {
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme }); await w.emulateMedia({ colorScheme })
@@ -187,17 +188,17 @@ test('the header and expanded card share confirmed mute, across collapse, reload
           await expect(pill.getByTestId('widget-time')).toHaveCSS('width', '0px')
           await expect(pill).toHaveCSS('width', name === 'off-collapsed' ? '128px' : '79px')
         }
-        await expect(pill.getByTestId('widget-wave')).toHaveCSS('color', 'rgb(183, 128, 255)')
+        await expect(pill.getByTestId('widget-wave')).toHaveCSS('color', 'rgb(123, 214, 160)')
         await expect.poll(() => pill.evaluate((el, ids) => {
           const boxes = ids.map(id => el.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect())
           if (!boxes.every((box, i) => box && (i === 0 || box.left > boxes[i - 1]!.right))) return { check: 'header order', boxes }
           if (el.getAttribute('data-open') === 'true') return null
           const pill = el.getBoundingClientRect()
           const [mark, wave, mic] = boxes
-          // Check the painted mark, not the 1px blank inset in its 20px SVG canvas.
+          // Check the painted mark, not the 0.6px blank edge of its 20px SVG canvas.
           const ink = el.querySelector('[data-testid="logo"] path')!.getBoundingClientRect()
           const compact = { markWidth: mark!.width, leftInset: ink.left - pill.left, gap: wave!.left - mark!.right }
-          if (Math.abs(compact.markWidth - 20) > .5 || Math.abs(compact.leftInset - 14) > .5 || Math.abs(compact.gap - 16.5) > .5) return { check: 'compact mark', ...compact }
+          if (Math.abs(compact.markWidth - 20) > .5 || Math.abs(compact.leftInset - 14.6) > .4 || Math.abs(compact.gap - 16.5) > .5) return { check: 'compact mark', ...compact }
           if (!mic) return Math.abs(pill.right - wave!.right - 14) <= 0.5 ? null : { check: 'right inset', inset: pill.right - wave!.right }
           const divider = el.querySelector('.widget-mic-status')?.getBoundingClientRect()
           if (!divider) return { check: 'missing mic divider' }
@@ -324,7 +325,7 @@ test('a failed unmute keeps the mic off and the separate call audio warning visi
     await expect(w.getByText('Mic is still off.', { exact: true })).toBeVisible()
     await expect(card).toBeEnabled()
     await expect(page.getByTestId('note-mic')).toHaveAttribute('aria-pressed', 'true')
-    await expect(w.getByTestId('widget-note')).toHaveText('Mic off. Yogurt can’t hear call audio.')
+    await expect(w.getByTestId('widget-note')).toHaveText('Mic off. Panda can’t hear call audio.')
     await expect(w.getByTestId('logo')).toBeVisible()
   } finally { await app.close() }
 })
@@ -406,7 +407,7 @@ test('a failed Resume stays paused and hidden until a successful retry in the me
     })
     const bounds = (await snap(app)).bounds!
     await page.getByTestId('note-pause').click()
-    await expect(page.getByText("Couldn't resume the recording.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Couldn’t resume the recording.", { exact: true })).toBeVisible()
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-paused', 'true')
     await expect(w.getByTestId('widget')).toHaveCount(0)
     expect((await snap(app)).visible).toBe(false)
@@ -488,7 +489,7 @@ test('the recorder hides when the main window is foregrounded and returns when i
   } finally { await app.close() }
 })
 
-test('live transcription pausing opens the recorder to say so, then lets it close again (#217)', async () => {
+test('live transcription pausing opens the recorder to say so, then lets it close again', async () => {
   const { app, page } = await launch()
   try {
     const w = await record(app, page)
@@ -533,9 +534,9 @@ test('hints retain both unavailable recording inputs', async () => {
     const before = (await snap(app)).bounds!
     await fake(app, 'warn', 'no-system-audio')
     const preview = await windowOf(app, '#widget')
-    await expect(preview.getByTestId('widget-note')).toHaveText("Yogurt can't hear the call audio. Allow it in System Settings.")
+    await expect(preview.getByTestId('widget-note')).toHaveText("Panda can’t hear the call audio. Allow it in System Settings.")
     await fake(app, 'warn', 'no-mic')
-    await expect(preview.getByTestId('widget-note')).toContainText("Yogurt can't hear your microphone or the call.")
+    await expect(preview.getByTestId('widget-note')).toContainText("Panda can’t hear your microphone or the call.")
     // Warnings expand the recorder without changing its saved pill bounds.
     expect((await snap(app)).bounds).toEqual(before)
     await w.mouse.move(0, 0)
@@ -546,7 +547,7 @@ test('hints retain both unavailable recording inputs', async () => {
     await expect(preview.getByTestId('widget')).toHaveCount(0)
     expect((await snap(app)).visible).toBe(false)
     expect((await snap(app)).bounds).toEqual(before)
-    await expect(page.getByTestId('rec-hint')).toContainText("Yogurt can't hear your microphone or the call.")
+    await expect(page.getByTestId('rec-hint')).toContainText("Panda can’t hear your microphone or the call.")
   } finally { await app.close() }
 })
 
@@ -628,7 +629,7 @@ test('hover transcript shows a readable conversation and keeps your place when n
     const preview = await windowOf(app, '#widget')
     await expect(w.getByTestId('widget')).toHaveCSS('width', '340px')
     await expect(preview.getByTestId('widget-preview-loading')).toHaveCount(0)
-    const id = await page.getByTestId('note').getAttribute('data-meeting-id') || await page.evaluate(() => window.yogurt.widget.state().then(v => v!.meetingId))
+    const id = await page.getByTestId('note').getAttribute('data-meeting-id') || await page.evaluate(() => window.panda.widget.state().then(v => v!.meetingId))
     const send = async (start: number, count: number) => app.evaluate(({ BrowserWindow }, { id, start, count }) => {
       const target = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().includes('#widget'))!
       for (let i = start; i < start + count; i++) target.webContents.send('transcript:segment', {
@@ -640,27 +641,25 @@ test('hover transcript shows a readable conversation and keeps your place when n
     const log = preview.getByTestId('widget-preview-text')
     await expect(preview.getByTestId('widget-preview-bubble')).toHaveCount(24)
     await expect(w.getByTestId('widget')).toHaveCSS('height', '390px')
-    if (process.env.YOGURT_UI_REVIEW !== 'before') {
-      await expect(log).toHaveCSS('overflow-y', 'scroll')
-      const scrollbar = () => log.evaluate(el => ({ width: getComputedStyle(el, '::-webkit-scrollbar').width, color: getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor, gutter: el.getBoundingClientRect().width - el.clientWidth }))
-      const resting = await scrollbar()
-      expect(resting).toMatchObject({ width: '4px', color: 'rgba(255, 255, 255, 0.314)' })
-      expect(resting.gutter).toBe(4)
-      const spacing = await log.evaluate(el => {
-        const card = el.closest('.widget-preview')!
-        const bubble = el.querySelector('.widget-preview-bubble')!
-        return {
-          edge: card.getBoundingClientRect().right - el.getBoundingClientRect().right,
-          bubbleGap: el.getBoundingClientRect().right - bubble.getBoundingClientRect().right,
-          overflow: el.scrollWidth - el.clientWidth,
-        }
-      })
-      expect(spacing.edge).toBe(4) // the body has a 4px inset
-      expect(spacing.bubbleGap).toBeLessThanOrEqual(8) // 4px scrollbar and 4px breathing room
-      expect(spacing.overflow).toBe(0)
-      await log.hover()
-      expect(await scrollbar()).toEqual(resting)
-    }
+    await expect(log).toHaveCSS('overflow-y', 'scroll')
+    const scrollbar = () => log.evaluate(el => ({ width: getComputedStyle(el, '::-webkit-scrollbar').width, color: getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor, gutter: el.getBoundingClientRect().width - el.clientWidth }))
+    const resting = await scrollbar()
+    expect(resting).toMatchObject({ width: '4px', color: 'rgba(255, 255, 255, 0.314)' })
+    expect(resting.gutter).toBe(4)
+    const spacing = await log.evaluate(el => {
+      const card = el.closest('.widget-preview')!
+      const bubble = el.querySelector('.widget-preview-bubble')!
+      return {
+        edge: card.getBoundingClientRect().right - el.getBoundingClientRect().right,
+        bubbleGap: el.getBoundingClientRect().right - bubble.getBoundingClientRect().right,
+        overflow: el.scrollWidth - el.clientWidth,
+      }
+    })
+    expect(spacing.edge).toBe(4) // the body has a 4px inset
+    expect(spacing.bubbleGap).toBeLessThanOrEqual(8) // 4px scrollbar and 4px breathing room
+    expect(spacing.overflow).toBe(0)
+    await log.hover()
+    expect(await scrollbar()).toEqual(resting)
     await expect(log).toContainText('Alex')
     await expect.poll(() => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2)
     await log.evaluate(el => { el.scrollTop = 0; el.dispatchEvent(new Event('scroll')) })
@@ -688,10 +687,8 @@ test('hover transcript shows a readable conversation and keeps your place when n
       await preview.screenshot({ path: testInfo.outputPath(`preview-${colorScheme}-latest.png`) })
     }
     const before = (await fake<{ presented: number }>(app, 'main')).presented
-    if (process.env.YOGURT_UI_REVIEW !== 'before') {
-      await expect(preview.getByTestId('widget-preview-open')).toHaveCount(0)
-      await expect(preview.locator('.widget-preview-header')).toHaveCount(0)
-    }
+    await expect(preview.getByTestId('widget-preview-open')).toHaveCount(0)
+    await expect(preview.locator('.widget-preview-header')).toHaveCount(0)
     await w.getByTestId('widget-wave').click()
     await expect.poll(async () => (await fake<{ presented: number }>(app, 'main')).presented).toBe(before + 1)
   } finally { await app.close() }

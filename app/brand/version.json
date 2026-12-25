@@ -1,7 +1,0 @@
-{
-  "version": "1.0.0",
-  "notes": {
-    "ru": "Panda теперь сама сообщает о новых версиях. Скачивается и ставится только по вашей кнопке.",
-    "en": "Panda now tells you about new versions. It downloads and installs them only when you press the button."
-  }
-}

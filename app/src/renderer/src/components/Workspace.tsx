@@ -23,14 +23,17 @@ import { FoldersNav } from './FoldersNav'
 import { Announcements } from './Announcements'
 import { FinishSetup } from './FinishSetup'
 import { NotesSetup } from './NotesSetup'
+import { UpdateCard } from './UpdateCard'
+import { useUpdate } from '../updateState'
+import { updateRow } from './cornerMenuModel'
 import { CornerMenu } from './CornerMenu'
 
-export function Workspace({ agendaJump, makeRoomForAgenda, calendarRevision, route, meeting, folders, go, back, forward, search, shortcuts, dismissDialogs, collapsed, sidebarMotion, toggleSidebar, children }: {
+export function Workspace({ agendaJump, makeRoomForAgenda, calendarRevision, route, meeting, folders, go, back, forward, search, shortcuts, checkUpdates, dismissDialogs, collapsed, sidebarMotion, toggleSidebar, children }: {
   agendaJump?: { at: number }; makeRoomForAgenda?: () => () => void; calendarRevision?: number
   meeting?: Pick<MeetingView, 'id' | 'title'>
   folders?: Folder[]
-  route: string; go: (route: string) => void; back?: () => void; forward?: () => void; search: () => void; shortcuts: () => void; children: ReactNode
-  /** closes Search and Keyboard shortcuts */
+  route: string; go: (route: string) => void; back?: () => void; forward?: () => void; search: () => void; shortcuts: () => void; checkUpdates: () => void; children: ReactNode
+  /** closes Search, Keyboard shortcuts and the answer about updates */
   dismissDialogs: () => void
   collapsed: boolean; sidebarMotion: boolean; toggleSidebar: (animate?: boolean) => void
 }) {
@@ -48,6 +51,8 @@ export function Workspace({ agendaJump, makeRoomForAgenda, calendarRevision, rou
   }, [recorder.stopped])
   const peek = useSidebarPeek(collapsed, route)
   const sidebarVisible = !collapsed || peek.open
+  // folded away, the sidebar takes the card and the dot at the panda along
+  const updateNotice = updateRow(useUpdate()).notice, foldedNotice = sidebarVisible ? undefined : updateNotice
   const sidebarLabel = collapsed ? t('Show sidebar') : t('Hide sidebar')
   const navigate = (next: string) => { if (peek.open) peek.dismiss(); go(next) }
   // Only reselecting the visible list returns it to the newest meetings.
@@ -56,7 +61,7 @@ export function Workspace({ agendaJump, makeRoomForAgenda, calendarRevision, rou
     const sameFolder = next.startsWith('/folder/') && next === route
     if (!meetings && !sameFolder) return navigate(next)
     if (peek.open) peek.dismiss()
-    window.dispatchEvent(new Event('yogurt:meetings-top'))
+    window.dispatchEvent(new Event('panda:meetings-top'))
   }
   const sidebar = useSidebarWidth(collapsed)
   const motion = useWorkspaceMotion(route, agendaJump, collapsed, sidebar.width)
@@ -78,9 +83,9 @@ export function Workspace({ agendaJump, makeRoomForAgenda, calendarRevision, rou
       const target = askDestination(route)
       if (target.kind === 'focus') document.getElementById('library-question')?.focus({ preventScroll: true })
       else if (target.kind === 'panel') document.getElementById('meeting-ask')?.click()
-      else void window.yogurt.conversations.current(target.chips).then(id => go(`/chat/${id}`)).catch(error => {
+      else void window.panda.conversations.current(target.chips).then(id => go(`/chat/${id}`)).catch(error => {
         console.error('Opening Ask failed', error)
-        toasts.add({ type: 'error', title: t("Yogurt couldn't make that change. Try again.") })
+        toasts.add({ type: 'error', title: t("Panda couldn't make that change. Try again.") })
       })
     }
     const key = (e: KeyboardEvent) => {
@@ -88,8 +93,8 @@ export function Workspace({ agendaJump, makeRoomForAgenda, calendarRevision, rou
       e.preventDefault()
       if (!e.repeat && !e.isComposing) ask()
     }
-    const fromMenu = () => { void window.yogurt.nav.takeAsk().then(pending => { if (pending) ask() }) }
-    const off = window.yogurt.nav.onAsk(fromMenu)
+    const fromMenu = () => { void window.panda.nav.takeAsk().then(pending => { if (pending) ask() }) }
+    const off = window.panda.nav.onAsk(fromMenu)
     fromMenu()
     window.addEventListener('keydown', key)
     return () => { off(); cancelAnimationFrame(waiting); window.removeEventListener('keydown', key) }
@@ -100,7 +105,7 @@ export function Workspace({ agendaJump, makeRoomForAgenda, calendarRevision, rou
   ]
   const folder = route.startsWith('/folder/') ? folders?.find((s) => route === `/folder/${s.id}`) : undefined
   const current = links.find((link) => link.route === section) ?? (route.startsWith('/folder/') ? { label: folder?.name ?? t('Folder') } : undefined)
-  const label = note ? (meeting && route === `/note/${meeting.id}` ? meeting.title : t('Meeting')) : route === '/shared-links' ? t('Shared links') : route === '/trash' ? t('Trash') : route === '/search' ? t('Search meetings') : current?.label ?? t('Meetings')
+  const label = note ? (meeting && route === `/note/${meeting.id}` ? meeting.title : t('Meeting')) : route === '/trash' ? t('Trash') : route === '/search' ? t('Search meetings') : current?.label ?? t('Meetings')
   const nav = (link: typeof links[number]) => <button key={link.route} data-testid={link.route === '' ? 'nav-home' : 'nav-chat'}
     data-sidebar="menu-button" aria-label={link.label} className="workspace-nav" aria-current={section === link.route || link.route === '' && route === '/meetings' ? 'page' : undefined} onClick={() => reselect(link.route)}>
     <link.Icon size={16} aria-hidden="true" /><span>{link.label}</span>
@@ -117,10 +122,11 @@ export function Workspace({ agendaJump, makeRoomForAgenda, calendarRevision, rou
             onClick={e => { peek.cancel(); motion.prepare(e.detail > 0, 'sidebar'); toggleSidebar(e.detail > 0) }}
             onKeyDown={e => { if (collapsed && e.key === 'ArrowDown') { e.preventDefault(); peek.keyboard() } }}
             aria-expanded={sidebarVisible} aria-controls="workspace-sidebar" aria-keyshortcuts={onMac() ? 'Control+Meta+S' : 'Control+Shift+S'}
-            aria-label={sidebarLabel}>
+            aria-label={sidebarLabel} aria-description={foldedNotice}>
             <SidebarToggle className="flex-none sidebar-toggle-glyph rtl:-scale-x-100" size={16} aria-hidden="true" />
+            {foldedNotice && <span className="corner-badge" data-testid="sidebar-notice-dot" aria-hidden="true" />}
           </Tooltip.Trigger>
-          <ActionTooltipPopup label={sidebarLabel} shortcut={keys('⌃⌘S')} />
+          <ActionTooltipPopup label={foldedNotice ? `${sidebarLabel} · ${foldedNotice}` : sidebarLabel} shortcut={keys('⌃⌘S')} />
         </Tooltip.Root>
       </div>
       <div ref={peek.panel} id="workspace-sidebar" className="workspace-sidebar" role="complementary" aria-label={t('Main navigation')}
@@ -134,7 +140,8 @@ export function Workspace({ agendaJump, makeRoomForAgenda, calendarRevision, rou
           <div className="workspace-sidebar-footer">
             <Announcements covered={setupOpen || recording?.kind === 'recording'} />
             <FinishSetup onOpenChange={setSetupOpen} />
-            <CornerMenu visible={sidebarVisible} section={section} recording={recording?.kind === 'recording'} go={navigate} shortcuts={shortcuts} />
+            <UpdateCard />
+            <CornerMenu visible={sidebarVisible} section={section} go={navigate} shortcuts={shortcuts} checkUpdates={checkUpdates} />
           </div>
         </div>
         {!collapsed && <div className="workspace-sidebar-resize no-drag" data-testid="sidebar-resize" role="separator" aria-orientation="vertical" tabIndex={0}

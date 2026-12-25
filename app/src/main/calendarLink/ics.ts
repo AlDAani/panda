@@ -29,13 +29,6 @@ const prop = (c: ICAL.Component, name: string): string | null => {
   return typeof v === 'string' && v.trim() ? v.trim() : null
 }
 
-/** the feed's name, and the address it belongs to when its name is one (Google names a person's calendar after them) */
-export function icsName(text: string): { name: string | null; me: string | null } {
-  const root = parse(text)
-  const name = prop(root, 'x-wr-calname')
-  return { name, me: name && /^[^\s@]+@[^\s@]+$/.test(name) ? name.toLowerCase() : null }
-}
-
 const email = (v: unknown) => (typeof v === 'string' ? v.replace(/^mailto:/i, '').trim().toLowerCase() || null : null)
 
 function people(c: ICAL.Component, me: string | null): RawEvent['attendees'] {
@@ -60,7 +53,7 @@ const DAY_MS = 86_400_000
 const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
 
 /**
- * Where to start walking a series so it reaches the window in a few steps (#146: years of daily meetings walked one
+ * Where to start walking a series so it reaches the window in a few steps (years of daily meetings walked one
  * by one from their first day, each read). Daily and weekly rules repeat every whole number of weeks, so their start
  * moves forward by that many weeks and the same occurrences follow, in their own time zone. null: the series ended
  * before the window. Other rules (monthly, counted, with extra dates) start where they start: they're a few a year.
@@ -91,7 +84,7 @@ function nearWindow(ev: ICAL.Event, fromMs: number): ICAL.Time | null {
 const SPAN_MS = 7 * 86_400_000
 
 /**
- * A feed parsed once (#79: parsing it on every read froze the app with a years-long work calendar). Its events between
+ * A feed parsed once (parsing it on every read froze the app with a years-long work calendar). Its events between
  * two times; occurrences are worked out for a week either side and kept, so call detection and the agenda read from
  * memory. Throws when the text isn't iCal.
  */
@@ -177,8 +170,3 @@ export function icsFeed(text: string, link: LinkRef) {
   }
 }
 export type IcsFeed = ReturnType<typeof icsFeed>
-
-/** Events that overlap [fromMs, toMs), all-day and cancelled ones left out. A feed that isn't iCal throws. */
-export function icsEvents(text: string, fromMs: number, toMs: number, link: LinkRef): RawEvent[] {
-  return icsFeed(text, link).events(fromMs, toMs)
-}

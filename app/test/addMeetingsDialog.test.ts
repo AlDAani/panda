@@ -30,7 +30,7 @@ it('keeps selections across searches and a failed save, and skips meetings alrea
   let rows: FolderMeetingChoice[] = []
   const addMany = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
   const onChange = () => () => {}
-  vi.stubGlobal('window', { yogurt: { folders: { meetingChoices: async () => rows, addMany, onChange }, meetings: { onChange } } })
+  vi.stubGlobal('window', { panda: { folders: { meetingChoices: async () => rows, addMany, onChange }, meetings: { onChange } } })
   const choices = () => controls(render()).filter(el => el.type === Checkbox)
   const search = () => controls(render()).find(el => el.props['data-dialog-focus'])!
   const confirm = () => controls(render()).find(el => el.type === 'button' && el.props.className === 'modal-button primary')!
@@ -83,7 +83,7 @@ it('keeps selections across searches and a failed save, and skips meetings alrea
 it('keeps checks in place until search changes or clears, including on refresh and deselection', async () => {
   const rows = Array.from({ length: 20 }, (_, i) => ({ id: String(i), title: `Review ${i}`, startedAt: 20 - i, inFolder: false }))
   const off = () => () => {}
-  vi.stubGlobal('window', { yogurt: { folders: { meetingChoices: async () => [...rows], onChange: off }, meetings: { onChange: off } } })
+  vi.stubGlobal('window', { panda: { folders: { meetingChoices: async () => [...rows], onChange: off }, meetings: { onChange: off } } })
   const refresh = async () => { render(); hooks.load(); await Promise.resolve() }
   const labels = () => controls(render()).filter(el => el.props.className === 'folder-meeting-choice')
   const order = () => labels().map(el => el.key)
@@ -114,7 +114,7 @@ it('keeps checks in place until search changes or clears, including on refresh a
 it('reopens with checked meetings first and does not hide selections beyond the recent limit', async () => {
   let rows = Array.from({ length: 30 }, (_, i) => ({ id: String(i), title: `Review ${i}`, startedAt: 30 - i, inFolder: false }))
   const off = () => () => {}, onDone = vi.fn()
-  vi.stubGlobal('window', { yogurt: { folders: { meetingChoices: async () => rows, onChange: off }, meetings: { onChange: off } } })
+  vi.stubGlobal('window', { panda: { folders: { meetingChoices: async () => rows, onChange: off }, meetings: { onChange: off } } })
   render(); hooks.load(); await Promise.resolve()
   change(controls(render()).find(el => el.props['data-dialog-focus'])!, { value: 'review' })
   const all = controls(render()).filter(el => el.type === Checkbox)
@@ -138,7 +138,7 @@ it('reopens with checked meetings first and does not hide selections beyond the 
 it('searches all eligible meetings and keeps long and untitled meetings accessible', async () => {
   const rows = Array.from({ length: 30 }, (_, i) => ({ id: String(i), title: i === 29 ? '' : i === 28 ? 'A'.repeat(200) : 'Review ' + i, startedAt: 30 - i, inFolder: i < 3 }))
   const off = () => () => {}
-  vi.stubGlobal('window', { yogurt: { folders: { meetingChoices: async () => rows, onChange: off }, meetings: { onChange: off } } })
+  vi.stubGlobal('window', { panda: { folders: { meetingChoices: async () => rows, onChange: off }, meetings: { onChange: off } } })
   render(); hooks.load(); await Promise.resolve()
   const choices = () => controls(render()).filter(el => el.type === Checkbox)
   const search = () => controls(render()).find(el => el.props['data-dialog-focus'])!
@@ -162,7 +162,7 @@ it('drops unavailable selections on refresh while preserving eligible selections
     { id: 'c', title: 'Review C', startedAt: 1, inFolder: false },
   ]
   const off = () => () => {}, addMany = vi.fn().mockResolvedValue(true)
-  vi.stubGlobal('window', { yogurt: { folders: { meetingChoices: async () => rows, addMany, onChange: off }, meetings: { onChange: off } } })
+  vi.stubGlobal('window', { panda: { folders: { meetingChoices: async () => rows, addMany, onChange: off }, meetings: { onChange: off } } })
   const refresh = async () => { render(); hooks.load(); await Promise.resolve() }
   const choices = () => controls(render()).filter(el => el.type === Checkbox)
   await refresh()

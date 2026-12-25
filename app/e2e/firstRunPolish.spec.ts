@@ -1,16 +1,14 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MARK_FIT } from '../src/shared/logo'
 import { finishFirstRun, permissionRow } from './firstRun'
 
-const before = process.env.YOGURT_UI_REVIEW === 'before'
 const main = join(import.meta.dirname, '../out/main/index.js')
 
 test('first-run help stays in a bounded disclosure', async ({}, info) => {
-  test.skip(before, 'The one-page permissions are only in the current build.')
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_PERMISSIONS: 'unknown', YOGURT_FAKE_CALENDAR: 'notDetermined', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-first-run-polish-')) } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_FAKE_PERMISSIONS: 'unknown', PANDA_FAKE_CALENDAR: 'notDetermined', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-first-run-polish-')) } })
   try {
     const page = await app.firstWindow()
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -34,15 +32,14 @@ test('first-run help stays in a bounded disclosure', async ({}, info) => {
 })
 
 test('hiding the checklist ignores repeat clicks and permission reads from before Hide or Undo', async () => {
-  test.skip(before, 'Checklist Undo is only in the current build.')
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-checklist-race-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-checklist-race-'))
   writeFileSync(join(dir, 'settings.json'), JSON.stringify({ welcomed: true }))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_PERMISSIONS: 'unknown', YOGURT_FAKE_CALENDAR: 'notDetermined', YOGURT_USER_DATA: dir } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_FAKE_PERMISSIONS: 'unknown', PANDA_FAKE_CALENDAR: 'notDetermined', PANDA_USER_DATA: dir } })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible()
-    const missing = await page.evaluate(() => window.yogurt.onboarding.nudge())
-    const status = await page.evaluate(() => window.yogurt.permissions.status())
+    const missing = await page.evaluate(() => window.panda.onboarding.nudge())
+    const status = await page.evaluate(() => window.panda.permissions.status())
     await page.getByTestId('finish-setup-open').click()
     await expect(page.getByTestId('finish-setup')).toBeVisible()
     // Hold only these IPC responses, without slowing or replacing the app's renderer.
@@ -89,8 +86,7 @@ test('hiding the checklist ignores repeat clicks and permission reads from befor
 })
 
 test('permission help starts collapsed and uses the same secondary action in onboarding and Settings', async ({}, info) => {
-  test.skip(before, 'The revised help is only in the current build.')
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_PERMISSIONS: 'granted', YOGURT_FAKE_CALENDAR: 'granted', YOGURT_FAKE_NOTIFICATIONS: 'granted', YOGURT_FAKE_AX: 'denied', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-help-review-')) } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_FAKE_PERMISSIONS: 'granted', PANDA_FAKE_CALENDAR: 'granted', PANDA_FAKE_NOTIFICATIONS: 'granted', PANDA_FAKE_AX: 'denied', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-help-review-')) } })
   try {
     const page = await app.firstWindow()
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -104,7 +100,7 @@ test('permission help starts collapsed and uses the same secondary action in onb
         await page.emulateMedia({ colorScheme })
         const switchColor = surface === 'onboarding'
           ? await page.locator('.ob-steps [data-done=true]').first().evaluate(el => getComputedStyle(el).backgroundColor)
-          : 'rgb(111, 0, 255)'
+          : 'rgb(46, 125, 79)'
         await expect(page.locator('.ob-switch-on')).toHaveCSS('background-color', switchColor)
         await expect(page.getByTestId('settings-guide-relaunch')).not.toBeVisible()
         if (surface === 'settings') expect(await help.evaluate(el => {

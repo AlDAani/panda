@@ -11,8 +11,8 @@ export function macNotificationSettings(request: boolean): Promise<NotificationS
 
 function load() {
   if (!bridge) {
-    const candidates = [process.resourcesPath && join(process.resourcesPath, 'bin/yogurt-notifications.node'),
-      join(__dirname, '../../resources/bin/yogurt-notifications.node'), join(__dirname, '../../../resources/bin/yogurt-notifications.node')].filter((s): s is string => !!s)
+    const candidates = [process.resourcesPath && join(process.resourcesPath, 'bin/panda-notifications.node'),
+      join(__dirname, '../../resources/bin/panda-notifications.node'), join(__dirname, '../../../resources/bin/panda-notifications.node')].filter((s): s is string => !!s)
     const path = candidates.find(existsSync)
     if (!path) throw new Error('Notification permission bridge is missing; rebuild the Mac helpers')
     bridge = createRequire(import.meta.url)(path)
@@ -21,13 +21,13 @@ function load() {
 }
 
 /**
- * A Mac: a click on this floating panel never makes Yogurt the active app, so the person's app keeps the keyboard and
+ * A Mac: a click on this floating panel never makes Panda the active app, so the person's app keeps the keyboard and
  * macOS never jumps to the desktop holding the main window. Call it before the window first shows.
  */
 export function preventPanelActivation(w: { getNativeWindowHandle(): Buffer }) {
   if (process.platform !== 'darwin') return
-  try { if (!load().preventActivation(w.getNativeWindowHandle())) console.warn('WINDOW', 'this macOS cannot keep a pill from activating Yogurt') }
-  catch (err) { console.warn('WINDOW', `could not keep a pill from activating Yogurt: ${err}`) }
+  try { if (!load().preventActivation(w.getNativeWindowHandle())) console.warn('WINDOW', 'this macOS cannot keep a pill from activating Panda') }
+  catch (err) { console.warn('WINDOW', `could not keep a pill from activating Panda: ${err}`) }
 }
 
 /** Pinned windows (the notch) stay put through Mission Control and desktop swipes; others behave as floating utilities. */

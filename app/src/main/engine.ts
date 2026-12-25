@@ -7,7 +7,7 @@ import type { GpuProbe } from './hardware'
 export class InsufficientMemoryError extends Error { name = 'InsufficientMemoryError' }
 /** Windows and Linux: the graphics card took too long (or crashed), so the engine starts again without it; try once more */
 export class GraphicsGaveUpError extends Error { name = 'GraphicsGaveUpError' }
-/** the card ran out of memory: the engine starts again with fewer layers on it, each time down to the processor (#165) */
+/** the card ran out of memory: the engine starts again with fewer layers on it, each time down to the processor */
 export class GraphicsFullError extends GraphicsGaveUpError { name = 'GraphicsFullError' }
 
 /** after the card ran out of memory with this many layers on it: the most for the next try, 0 for the processor alone */
@@ -27,11 +27,11 @@ type Limits = typeof WATCH
 export const deviceLost = (message: string): boolean => /ErrorDeviceLost|VK_ERROR_DEVICE_LOST/i.test(message)
 
 /**
- * Linux (#32): Electron's own allocator traps (SIGILL, code 132) on one allocation over 2 GiB, and llama.cpp makes one
- * when the model runs on the processor (its repacked weights, a big context). libyogurt-bigalloc.so (native/bigalloc)
- * sends those to mmap instead. Only the notes engine gets it, and only when it was shipped.
+ * Linux: Electron's own allocator traps (SIGILL, code 132) on one allocation over 2 GiB, and llama.cpp makes one
+ * when the model runs on the processor (its repacked weights, a big context). libpanda-bigalloc.so
+ * sends those to mmap instead. Only the notes engine gets it, and only where a build carries it: the Mac's needs none.
  */
-export const SHIM = 'libyogurt-bigalloc.so'
+export const SHIM = 'libpanda-bigalloc.so'
 export const engineShim = (platform: string, candidates: string[], exists: (p: string) => boolean): string | undefined =>
   // LD_PRELOAD splits on spaces and colons, so a path with one would never load
   platform === 'linux' ? candidates.find((p) => !/[\s:]/.test(p) && exists(p)) : undefined
@@ -40,7 +40,7 @@ export const engineShim = (platform: string, candidates: string[], exists: (p: s
 export type Backend = 'auto' | 'vulkan'
 
 /**
- * Windows and Linux: the backends to check the graphics with, in order (#32). Inside Electron node-llama-cpp can't test
+ * Windows and Linux: the backends to check the graphics with, in order. Inside Electron node-llama-cpp can't test
  * a build before loading it (patches/), so a CUDA build that won't start is kept and finds no card, where plain Node
  * would move on to Vulkan. The one that found the card last time goes first; a NODE_LLAMA_CPP_GPU set by hand is left alone.
  */
@@ -88,7 +88,7 @@ export class UtilityEngine implements Engine {
 
   private limits: Limits
   private backend: Backend
-  /** the cap on layers after the card ran out of memory (#165), and what the model in this process put on the card */
+  /** the cap on layers after the card ran out of memory, and what the model in this process put on the card */
   private gpuLayers: GpuLayers | undefined
   private onCard: GpuLayers | undefined
   /** the model being loaded or last loaded */
@@ -99,7 +99,7 @@ export class UtilityEngine implements Engine {
    * llama.cpp's single > 2 GiB weight buffer), so a lost graphics card starts the engine again on the card, not without it.
    * preload: the shim that prevents that crash (engineShim), put in the engine's LD_PRELOAD.
    * backends (backendOrder): what probe() checks the graphics with until one finds a card; onBackend: the one that did.
-   * gpuLayers: the cap kept from an earlier launch; onGpuLayers: a new one, after the card ran out of memory (#165).
+   * gpuLayers: the cap kept from an earlier launch; onGpuLayers: a new one, after the card ran out of memory.
    */
   constructor(private workerPath: string, private opts: { gpuFallback?: boolean; cpuCrashes?: boolean; preload?: string; backends?: Backend[]; onBackend?: (b: Backend) => void; gpuLayers?: GpuLayers; onGpuLayers?: (l: GpuLayers) => void } & Partial<Limits> = {}) {
     this.limits = { ...WATCH, ...opts }
@@ -111,7 +111,7 @@ export class UtilityEngine implements Engine {
   private capFor(model: string) { return this.gpuLayers?.model === model ? this.gpuLayers.layers : undefined }
 
   /**
-   * The card ran out of memory (#165: a 4 GB card given every layer and a 32k context): the next engine gets half the
+   * The card ran out of memory (a 4 GB card given every layer and a 32k context): the next engine gets half the
    * layers, then the processor alone, and that is kept. On the processor already, there is nothing to step down from.
    */
   private outOfMemory(message: string): boolean {
@@ -171,9 +171,9 @@ export class UtilityEngine implements Engine {
       ...process.env,
       ...(preload ? { LD_PRELOAD: [preload, process.env.LD_PRELOAD].filter(Boolean).join(':') } : {}),
       // off wins: without the card is without it, whichever build
-      ...(this.cpuOnly ? { YOGURT_ENGINE_GPU: 'off' } : vulkan ? { YOGURT_ENGINE_GPU: 'vulkan' } : {}),
+      ...(this.cpuOnly ? { PANDA_ENGINE_GPU: 'off' } : vulkan ? { PANDA_ENGINE_GPU: 'vulkan' } : {}),
     } : undefined
-    const proc = utilityProcess.fork(this.workerPath, [], { serviceName: 'Yogurt Notes', ...(env ? { env } : {}) })
+    const proc = utilityProcess.fork(this.workerPath, [], { serviceName: 'Panda Notes', ...(env ? { env } : {}) })
     this.loaded = false
     proc.on('message', (e: EngineEvent) => {
       if (e.type === 'log') { console[e.level]('NOTES', e.text); return }
@@ -205,7 +205,7 @@ export class UtilityEngine implements Engine {
       this.loading.clear()
       this.onCard = undefined
       const loading = !!this.opts.gpuFallback && !this.loaded && [...this.pending.values()].some((p) => p.load)
-      // quitting (dispose) is not the card failing: a GraphicsGaveUpError would load the model again on the processor (#241)
+      // quitting (dispose) is not the card failing: a GraphicsGaveUpError would load the model again on the processor
       const starting = loading && !this.cpuOnly && !this.disposed
       // it died starting without the card too (Linux, code 132): staying off the card would only crash again, so the
       // next try uses the card, with a fresh look at it (the first look sometimes finds no card at all)
@@ -223,7 +223,7 @@ export class UtilityEngine implements Engine {
   private call<T>(req: Req, onToken?: (t: string) => void, signal?: AbortSignal): { id: number; done: Promise<T> } {
     const id = this.nextId++
     if (signal?.aborted) return { id, done: Promise.reject(new Error('Stopped')) }
-    // after dispose (quitting) no engine starts again, or it outlives Yogurt (#241)
+    // after dispose (quitting) no engine starts again, or it outlives Panda
     if (this.disposed) return { id, done: Promise.reject(new Error('The notes engine has stopped')) }
     const model = req.type === 'load', load = model || req.type === 'probe'
     const done = new Promise<T>((resolve, reject) => this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, onToken, ...(load ? { load, model } : {}) }))
@@ -242,7 +242,7 @@ export class UtilityEngine implements Engine {
 
   /**
    * The graphics the engine can use (Windows and Linux, before picking a model). Each backend in turn until one finds a
-   * card (#32); with none, what the first one found, and the engine goes back to it.
+   * card; with none, what the first one found, and the engine goes back to it.
    */
   async probe(): Promise<GpuProbe> {
     const order = this.opts.backends ?? [this.backend]
@@ -288,7 +288,7 @@ export class UtilityEngine implements Engine {
       return r
     })
   }
-  /** the loaded notes model runs on the processor alone: its replies take minutes (#272) */
+  /** the loaded notes model runs on the processor alone: its replies take minutes */
   onProcessor() { return this.onCard?.model === this.model && this.onCard.layers === 0 }
   async unload() { if (this.proc) await this.call({ type: 'unload' }).done }
   count(texts: string[], signal?: AbortSignal) { return this.call<number[]>({ type: 'count', texts }, undefined, signal).done }

@@ -1,9 +1,7 @@
-import type { AppIcon } from './appIcon'
 import type { MeetingReminders, PreCallState } from './preCall'
 import type { ModelInventory, RemoveModelResult } from './models'
 export type TranscriptionTiming = 'live' | 'after-call' | 'manual'
 export type SummaryTiming = 'after-call' | 'manual'
-import type { CompanionStatus } from './companion'
 import type { MeterPacket } from './speechWave'
 import type { AudioUploadFile, AudioUploadStatus } from './audioUpload'
 import type { RendererError } from './rendererError'
@@ -14,10 +12,10 @@ import type { LiveWord } from './liveWords'
 import type { RailRow } from './meetingRail'
 import type { Meeting, MeetingCard as StoredMeetingCard, Person, Segment, SnippetPart, Folder } from '../main/store'
 import type { CalEvent, CalendarSource, CalendarStatus } from '../main/calendar'
-/** a connected calendar link, as the window sees it: never its address */
-export type CalendarLinkInfo = { id: string; name: string; host: string }
 import type { Access, PermissionKind, PermissionStatus } from '../main/permissions'
 import type { Capabilities } from './platform'
+import type { PandaUpdate } from './updateRules'
+import type { Mode, VisibilityChange, VisibilityState } from './visibility'
 export type { Access, PermissionKind, PermissionStatus }
 /** one first-run question: a permission, or open at login last */
 export type OnboardingStep = { kind: PermissionKind; status: Access }
@@ -47,20 +45,45 @@ export type MeetingCardsRequest = { limit: number; folder?: string } & (
   | { from: MeetingCursor; before?: never; after?: never }
 )
 
-/** What the window sees of the app: window.yogurt (the preload bridge, contextIsolation on) */
-export type YogurtApi = {
+export type BackupExported = { ok: true; meetings: number } | { ok: false; error: 'cancelled' | 'failed' } | { ok: false; error: 'unsaved'; meetingId: string }
+export type BackupImported = { ok: true; added: number; skipped: number } | { ok: false; error: 'cancelled' | 'recording' | 'newer' | 'invalid' | 'damaged' | 'failed' }
+
+/** What the window sees of the app: window.panda (the preload bridge, contextIsolation on) */
+export type PandaApi = {
   reportRendererError(report: RendererError): void
   platform: NodeJS.Platform
-  /** the computer the screens are for: the real one, or in fake mode the one YOGURT_FAKE_PLATFORM pretends to be (shortcut keys follow it) */
+  /** the computer the screens are for: the real one, or in fake mode the one PANDA_FAKE_PLATFORM pretends to be (shortcut keys follow it) */
   os: string
   /** what this computer can do (shared/platform.ts): Windows and Linux hide the calendar and names from calls */
   capabilities: Capabilities
   /** test mode: stand-ins for models, audio and calendars */
   fake: boolean
+  /** how much of Panda is seen: what is saved; with a change, that is saved and used first */
+  visibility(change?: VisibilityChange): Promise<VisibilityState>
+  /** it changed, wherever that was done (the menu bar icon has the modes too), or where Panda is shown did */
+  onVisibility(cb: (s: VisibilityState) => void): () => void
+  /** the person was told that the icons now stay during calls (VisibilityState.moved) */
+  visibilityTold(): Promise<void>
+  /** new versions of Panda (main/updater.ts) */
+  updates: {
+    status(): Promise<PandaUpdate>
+    check(): Promise<void>
+    download(): Promise<void>
+    cancel(): Promise<void>
+    restart(): Promise<void>
+    /** the card in the sidebar goes until the next version */
+    later(): Promise<void>
+    /** whether it looks for new versions by itself */
+    on(on: boolean): Promise<PandaUpdate>
+    onStatus(cb: (s: PandaUpdate) => void): () => void
+    /** the person asked for updates outside the window (a menu, a notification). True once each time: whoever hears onAsk, or has just opened, takes it and then shows the answer */
+    takeAsk(): Promise<boolean>
+    onAsk(cb: () => void): () => void
+  }
   models: {
     list(): Promise<ModelInventory>
     remove(id: string): Promise<RemoveModelResult>
-    /** a model listed as not on this computer: downloaded on its own; false if it is not one Yogurt would use here */
+    /** a model listed as not on this computer: downloaded on its own; false if it is not one Panda would use here */
     download(id: string): Promise<boolean>
   }
   /** Settings → Models → AI model: this computer's model, or another AI the person picked */
@@ -105,7 +128,6 @@ export type YogurtApi = {
     /** sound levels 0..1, about 10 a second */
     onLevel(cb: (lv: MeterPacket) => void): () => void
     open(): void
-    stop(): void
     layout(): Promise<WidgetLayout | null>
     onLayout(cb: (layout: WidgetLayout) => void): () => void
     onPointer(cb: (point: { x: number; y: number }) => void): () => void
@@ -158,7 +180,6 @@ export type YogurtApi = {
     /** who was there, set by hand; unedited notes are written again with them */
     renameAttendee(id: string, index: number, name: string, expected: Person, email?: string | null): Promise<boolean>
     changeAttendee(id: string, action: 'add' | 'remove', person: Person, index?: number): Promise<boolean>
-    setAttendees(id: string, people: Person[]): Promise<void>
     /** link: copies this calendar event's title and people; null: unlinks without changing either or rewriting notes */
     linkEvent(id: string, eventId: string | null, day?: number): Promise<void>
     /** called when any meeting starts, stops or changes; returns the way to stop listening */
@@ -174,8 +195,6 @@ export type YogurtApi = {
     stop(meetingId:string):Promise<void>
     /** the meeting's lines; hidden: the echo lines hidden after the meeting too (each marked hidden); last: only the latest lines */
     get(meetingId: string, o?: { hidden?: boolean; last?: number }): Promise<Segment[]>
-    /** brings hidden lines back: the ones given, or all of the meeting's */
-    restore(meetingId: string, ids?: number[]): Promise<void>
     /** each line as it is saved (a me line a couple of seconds after it was said); returns the way to stop listening */
     onSegment(cb: (s: Omit<Segment, 'id'>) => void): () => void
     /** the meeting's saved lines changed (names from the call after it, echo lines shown again): read them again with get */
@@ -204,21 +223,10 @@ export type YogurtApi = {
     onChange(cb: (v: NoteView) => void): () => void
   }
   share: {
-    get(meetingId: string): Promise<import('./sharing').ShareView>
-    list(): Promise<import('./sharing').SharedLink[]>
-    create(meetingId: string, options: import('./sharing').ShareOptions): Promise<import('./sharing').ShareView>
-    update(meetingId: string, options?: import('./sharing').ShareUpdate): Promise<import('./sharing').ShareView>
-    stop(meetingId: string): Promise<import('./sharing').ShareView>
-    copyLink(meetingId: string): Promise<import('./sharing').ShareView>
-    retry(meetingId: string): Promise<import('./sharing').ShareView>
-    onProgress(cb: (id: string, phase: 'encrypting' | 'uploading') => void): () => void
-    onChange(cb: () => void): () => void
-    /** opens the Mac share menu for the public Yogurt website, anchored in renderer CSS pixels */
-    appLink(x: number, y: number): Promise<boolean>
     /** puts the notes or the transcript on the clipboard as text and HTML; nothing: there was nothing to copy */
     copy(meetingId: string, what: 'notes' | 'transcript', side: 'mine' | 'enhanced'): Promise<'copied' | 'nothing' | 'failed'>
-    /** asks where to save a Markdown file, then writes it */
-    save(meetingId: string, side: 'mine' | 'enhanced'): Promise<'saved' | 'cancelled' | 'failed'>
+    /** asks where to save a Markdown file, then writes it: the notes with the transcript, or the transcript alone */
+    save(meetingId: string, side: 'mine' | 'enhanced' | 'transcript'): Promise<'saved' | 'cancelled' | 'failed'>
   }
   /** every meeting in one file and back (Settings): import adds the ones that are not here, never changes one that is */
   /** AI apps on this Mac reading meetings through MCP (Settings) */
@@ -255,7 +263,7 @@ export type YogurtApi = {
     copy(id: string): Promise<boolean>
     remove(id: string): Promise<import('./dictation').Dictation[]>
     clear(): Promise<import('./dictation').Dictation[]>
-    /** Mac: asks for Accessibility so Yogurt can press paste; true once it may */
+    /** Mac: asks for Accessibility so Panda can press paste; true once it may */
     allowPaste(): Promise<boolean>
     pasteExplanation(show: boolean): Promise<import('./dictation').DictationSettings>
     onSettings(fn: () => void): () => void
@@ -276,27 +284,6 @@ export type YogurtApi = {
     set(on: boolean): Promise<McpStatus>
     setChanges(on: boolean): Promise<McpStatus>
     onClients(fn: (clients: string[]) => void): () => void
-  }
-  /** Settings → iPhone: pairing the iPhone app with this computer over the local network; null when it isn't running */
-  companion: {
-    openNetworkSettings(): Promise<void>
-    status(): Promise<CompanionStatus | null>
-    /** ok: false when it couldn't (the status says why when it knows: keychain, listen) */
-    startPairing(): Promise<{ ok: boolean; status: CompanionStatus | null }>
-    cancelPairing(): Promise<CompanionStatus | null>
-    unpair(): Promise<CompanionStatus | null>
-    onStatus(fn: (s: CompanionStatus) => void): () => void
-  }
-  updates: {
-    status(): Promise<UpdateStatus>
-    set(on: boolean): Promise<UpdateStatus>
-    /** the result arrives through onStatus */
-    check(): Promise<void>
-    /** quits, installs the downloaded version and reopens; false while recording or with nothing downloaded */
-    restart(): Promise<boolean>
-    /** hides this version in the title bar until the app restarts; installation is unchanged */
-    later(): Promise<void>
-    onStatus(fn: (s: UpdateStatus) => void): () => void
   }
   /** Settings → Backup: a copy of each meeting in a folder */
   autoExport: {
@@ -328,20 +315,22 @@ export type YogurtApi = {
     onChange(cb: () => void): () => void
   }
   backup: {
-    /** import waits while a meeting records */
-    status(): Promise<{ recording: boolean }>
+    /** import waits while a meeting records; busy: what is still going on, begun before this page was opened */
+    status(): Promise<{ recording: boolean; busy: 'export' | 'import' | null }>
+    /** what is going on, once it is done; null: nothing is */
+    running(): Promise<{ what: 'export'; result: BackupExported } | { what: 'import'; result: BackupImported } | null>
     /** asks where to save, then writes the zip */
-    export(): Promise<{ ok: true; meetings: number } | { ok: false; error: 'cancelled' | 'failed' } | { ok: false; error: 'unsaved'; meetingId: string }>
+    export(): Promise<BackupExported>
     /** asks for a backup, then adds what is new in it */
-    import(): Promise<{ ok: true; added: number; skipped: number } | { ok: false; error: 'cancelled' | 'recording' | 'newer' | 'invalid' | 'failed' }>
+    import(): Promise<BackupImported>
     /** the file just exported, in Finder */
     show(): void
   }
-  /** a meeting's recording, played at yogurt-audio://<meetingId>/<track> */
+  /** a meeting's recording, played at panda-audio://<meetingId>/<track> */
   audioUpload: {
     pick(): Promise<AudioUploadFile | null>
     inspect(token: string): Promise<number>
-    start(token: string, title: string, at: number): Promise<void>
+    start(token: string, title: string, at: number, spoken?: import('./spoken').Spoken): Promise<void>
     cancel(token: string): Promise<void>
     onStatus(cb: (token: string, status: AudioUploadStatus) => void): () => void
   }
@@ -356,17 +345,6 @@ export type YogurtApi = {
     setMic(id: string | null): Promise<boolean>
     /** the mic in use changed while recording; fellBack: the chosen one went away and Auto took over */
     onMics(fn: (e: { fellBack: boolean }) => void): () => void
-  }
-  /** questions about one meeting, answered by the notes model from its transcript and notes */
-  chat: {
-    get(meetingId: string): Promise<ChatView>
-    /** asks; the answer streams in through onChange */
-    ask(meetingId: string, question: string): Promise<void>
-    /** stops the answer being written, keeping what is there */
-    stop(meetingId: string): void
-    /** forgets the meeting's chat */
-    clear(meetingId: string): Promise<void>
-    onChange(cb: (v: ChatView) => void): () => void
   }
   /** questions across every meeting, in saved conversations (the Chat page) */
   conversations: {
@@ -403,25 +381,22 @@ export type YogurtApi = {
     onChange(cb: () => void): () => void
     /** Background event updates: refresh in place without clearing the current view. */
     onEventsChange(cb: () => void): () => void
-    comingUp(): Promise<{ status: CalendarStatus; events: CalEvent[] }>
     /** not asked yet: asks; turned off: opens the Mac's settings */
     connect(): Promise<CalendarStatus>
     /** the events on the day of this time, earliest first (none without Calendar access) */
     day(at: number, purpose?: 'link-event'): Promise<{ status: CalendarStatus; events: AgendaEvent[]; unavailable?: string[] }>
-    /** Windows and Linux: the calendar links connected (never their addresses) */
-    links(): Promise<CalendarLinkInfo[]>
     /** connect a private calendar address; why not when it can't be */
     addLink(url: string): Promise<{ ok: true; id: string; name: string } | { ok: false; error: 'bad-url' | 'unreachable' | 'not-calendar' | 'public-address' | 'too-big' }>
     removeLink(id: string): Promise<boolean>
   }
-  /** what Yogurt may use: read it, ask for it (the Mac's own prompt), or open its pane of System Settings */
+  /** what Panda may use: read it, ask for it (the Mac's own prompt), or open its pane of System Settings */
   permissions: {
     status(): Promise<PermissionStatus>
     request(kind: PermissionKind): Promise<Access>
     open(kind: PermissionKind): Promise<void>
     accessibilityPanel(show: boolean): void
     dragApplication(): void
-    /** quit and open Yogurt again, for a permission the Mac applies only then; false while recording */
+    /** quit and open Panda again, for a permission the Mac applies only then; false while recording */
     relaunch(): Promise<boolean>
   }
   /** first run: the intro and the questions still to ask (none once answered or put off); home's Finish setup after */
@@ -445,23 +420,17 @@ export type YogurtApi = {
   settings: {
     /** myName: what the person is called in meetings (their Mac's full name, macName, when they never changed it) */
     setMeetingReminders(value: MeetingReminders): Promise<void>
-    setDetectMeetingsAutomatically(on: boolean): Promise<void>
-    get(): Promise<{ meetingReminders: MeetingReminders; detectMeetingsAutomatically: boolean; theme: Theme; openAtLogin: boolean; showInMenuBar: boolean; showNextMeeting: boolean; tellSpeakersApart: boolean; hideWhenSharing: boolean; recordingIndicator: RecordingIndicator; notchAvailable: boolean; appVisibility: AppVisibility; appIcon: AppIcon; /** the language picked; '' follows the Mac */ language: string; /** the language in use */ locale: string; /** the Mac's language, among Yogurt's */ systemLocale: string; myName: string; macName: string; /** a recording stops by itself when its call ends (off: ask first) */ stopWhenCallEnds: boolean; recordingReminder: boolean; liveTranscript: boolean; transcriptionTiming: TranscriptionTiming; summaryTiming: SummaryTiming; includeRecordingCredit: boolean; /** Settings → Beta: which of the things still being worked on are switched on */ beta: Record<import('./beta').BetaKey, boolean>; keepRecordings: boolean; /** personal jargon, spelled as typed */ jargon: string[]; dictionary: import('./dictionary').DictionaryEntry[]; /** the language people speak in meetings */ spoken: import('./spoken').Spoken; /** default summary language; '' follows the meeting */ summaryLanguage: string }>
+    get(): Promise<{ meetingReminders: MeetingReminders; detectMeetingsAutomatically: boolean; theme: Theme; openAtLogin: boolean; showInMenuBar: boolean; showNextMeeting: boolean; tellSpeakersApart: boolean; hideWhenSharing: boolean; /** how much of Panda is seen; 'off' where nothing can be hidden (Linux) */ mode: Mode; recordingIndicator: RecordingIndicator; notchAvailable: boolean; appVisibility: AppVisibility; /** the language picked; '' follows the Mac */ language: string; /** the language in use */ locale: string; /** the Mac's language, among Panda's */ systemLocale: string; myName: string; macName: string; /** a recording stops by itself when its call ends (off: ask first) */ stopWhenCallEnds: boolean; recordingReminder: boolean; liveTranscript: boolean; transcriptionTiming: TranscriptionTiming; summaryTiming: SummaryTiming; includeRecordingCredit: boolean; /** Settings → Beta: which of the things still being worked on are switched on */ beta: Record<import('./beta').BetaKey, boolean>; keepRecordings: boolean; /** personal jargon, spelled as typed */ jargon: string[]; dictionary: import('./dictionary').DictionaryEntry[]; /** the language people speak in meetings */ spoken: import('./spoken').Spoken; /** default summary language; '' follows the meeting */ summaryLanguage: string }>
     /** blank goes back to the Mac's full name */
     setName(name: string): Promise<void>
     setTheme(v: Theme): Promise<void>
     setOpenAtLogin(on: boolean): Promise<void>
     setShowInMenuBar(on: boolean): Promise<void>
     setShowNextMeeting(on: boolean): Promise<void>
-    setHideWhenSharing(on: boolean): Promise<void>
     setRecordingIndicator(value: RecordingIndicator): Promise<void>
     onNotchAvailable(cb: (available: boolean) => void): () => void
-    setAppIcon(value: AppIcon): Promise<void>
-    /** the icon was changed in Settings: every open window hears it */
-    onAppIcon(cb: (value: AppIcon) => void): () => void
     setAppVisibility(choice: AppVisibility): Promise<void>
     setStopWhenCallEnds(on: boolean): Promise<void>
-    setLiveTranscript(on: boolean): Promise<void>
     setTranscriptionTiming(value: TranscriptionTiming): Promise<void>
     setSummaryTiming(value: SummaryTiming): Promise<void>
     setRecordingReminder(on: boolean): Promise<void>
@@ -474,8 +443,6 @@ export type YogurtApi = {
     /** saves the whole list; gives back what was kept */
     setDictionary(entries: import('./dictionary').DictionaryEntry[]): Promise<{ entries: import('./dictionary').DictionaryEntry[]; error?: never } | { error: import('./dictionary').DictionaryProblem; entries?: never }>
     onDictionary(cb: (entries: import('./dictionary').DictionaryEntry[]) => void): () => void
-    setJargon(terms: string[]): Promise<string[]>
-    onJargon(cb: (terms: string[]) => void): () => void
     /** the interface language ('' follows the Mac); gives back the one now in use */
     setLanguage(id: string): Promise<string>
     setSummaryLanguage(id: string): Promise<void>
@@ -620,8 +587,6 @@ export type NoteView = {
   peopleChanged: boolean
   /** the notes were just written again (for new people): what they replaced, so an open editor with no edits since takes them */
   rewrittenFrom?: string
-  /** My notes were just changed from the iPhone: what they replaced, so an open editor with no edits since takes them */
-  mineFrom?: string
   /** Another app replaced this side; an open editor accepts it only if it still shows the replaced text. */
   replaced?: { side: NoteSide; from: string }
   /** latest acknowledged edit revision on each side; failed text is retained in main and overlaid above */
@@ -640,7 +605,8 @@ export type PromptView =
   | { kind: 'reminder'; key: string; title: string; start: number; end: number }
   | { kind: 'start'; key: string; app: string | null; /** the event's title; empty when there is none */ title: string }
   | { kind: 'stop'; meetingId: string; title: string }
-export type PromptAction = 'join-record' | 'take-notes' | 'close' | 'stop' | 'keep-going'
+/** timeout: the offer went away by itself, which is no answer */
+export type PromptAction = 'join-record' | 'take-notes' | 'close' | 'timeout' | 'stop' | 'keep-going'
 
 /** A microphone on this Mac: its Core Audio UID, its name, and whether the Mac uses it now (Auto records with that one) */
 export type MicDevice = { id: string; name: string; isDefault: boolean }
@@ -670,16 +636,6 @@ export type WidgetView = {
   callEnded?: true
 }
 
-/** One question about a meeting and its answer: waiting (for the model), answering (streaming), done, stopped (by the person), failed */
-export type ChatTurn = { id: number; question: string; answer: string; status: 'waiting' | 'answering' | 'done' | 'stopped' | 'failed' }
-export type ChatView = {
-  meetingId: string; turns: ChatTurn[]
-  /** a Mac with little memory is recording: answers wait for the meeting to end */
-  waitsForMeeting: boolean
-  /** the first run is still downloading the notes model: answers wait for it */
-  waitsForModel: boolean
-}
-
 /** [n] in the answer. atMs is the transcript position (null: notes); older saved sources have no excerpt. */
 export type LibrarySource = {
   n: number; meetingId: string; title: string; startedAt: number; atMs: number | null; excerpt?: string
@@ -687,10 +643,13 @@ export type LibrarySource = {
   transcript?: { lines: Array<{ text: string; track: 'me' | 'them'; speaker: string | null; startMs: number }>; speakers: string[] }
 }
 
-/** One question across meetings and its answer as it is written; sources: what [1], [2]… in the answer point to */
 /** what an answer is doing before its first words: the model loading, searching meetings, or reading what it found */
 export type AskStep = { kind: 'loading' | 'searching' | 'reading' | 'thinking'; title?: string; meetings?: number }
-export type ConversationTurn = { id: number; canUndo?: boolean; question: string; answer: string; scope?: ContextTarget[]; status: ChatTurn['status']; sources: LibrarySource[]; step?: AskStep; askBeta?: boolean; startedAt?: number; steps?: import('./askAgent').AgentStep[]
+/**
+ * One question and its answer as it is written; sources: what [1], [2]… in the answer point to. It waits (for the
+ * model), is answered (streaming), is done, was stopped by the person, or failed.
+ */
+export type ConversationTurn = { id: number; canUndo?: boolean; question: string; answer: string; scope?: ContextTarget[]; status: 'waiting' | 'answering' | 'done' | 'stopped' | 'failed'; sources: LibrarySource[]; step?: AskStep; askBeta?: boolean; startedAt?: number; steps?: import('./askAgent').AgentStep[]
   /** failed: why, in plain words, when another AI writes the answers (Settings → Models) */
   error?: string
   /** written by the local model kept as a backup because the chosen AI couldn't be reached: the line that says so */
@@ -710,5 +669,3 @@ export type ConversationSummary = { id: string; title: string; updatedAt: number
 /** enabled: in Settings. clients: apps connected now. command: the program to give an AI app */
 /** changes: AI apps may also change meetings, notes and a few settings (off unless turned on) */
 export type McpStatus = { enabled: boolean; changes: boolean; clients: string[]; command: string }
-/** Settings → Updates. available: this build updates itself (not in development or a preview); next: the version found */
-export type UpdateStatus = { version: string; available: boolean; on: boolean; state: 'idle' | 'checking' | 'latest' | 'downloading' | 'ready' | 'error'; next?: string; dismissed?: boolean }

@@ -1,20 +1,24 @@
 import { closeSettings, openDetail, openFromCorner, pressSettingsShortcut } from './cornerNavigation'
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { finishFirstRun, permissionRow } from './firstRun'
 
 const main = join(import.meta.dirname, '../out/main/index.js')
+/** hidden runs keep every window off the screen, so there the request to come forward is what is checked (presented) */
+const onScreen = process.env.PANDA_BACKGROUND === '0'
 const launch = (userData: string, env: Record<string, string> = {}) =>
-  electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, ...env } })
+  electron.launch({ args: [main], env: { ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, ...env } })
 const fake = (app: ElectronApplication, fn: string, arg?: unknown) =>
   app.evaluate((_e, [fn, arg]) => (globalThis as any).__fake__[fn as string](arg), [fn, arg] as const)
+const presented = async (app: ElectronApplication) => (await fake(app, 'main') as { presented: number }).presented
 const settingsOf = (dir: string) => JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))
-const firstRun = { YOGURT_FAKE_PERMISSIONS: 'unknown', YOGURT_FAKE_CALENDAR: 'notDetermined' }
+const firstRun = { PANDA_FAKE_PERMISSIONS: 'unknown', PANDA_FAKE_CALENDAR: 'notDetermined' }
 
 test('first run asks for every permission on one page, then home; the next launch asks nothing', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   const app = await launch(dir, firstRun)
   try {
     const page = await app.firstWindow()
@@ -60,7 +64,7 @@ test('first run asks for every permission on one page, then home; the next launc
 })
 
 for (const login of [true, false]) test(`everything put off still reaches home, with Open at login ${login ? 'on, as the last page has it' : 'off once its switch is turned off'}`, async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   const app = await launch(dir, firstRun)
   try {
     const page = await app.firstWindow()
@@ -85,8 +89,8 @@ for (const login of [true, false]) test(`everything put off still reaches home, 
 })
 
 test('turned off before: the row opens System Settings instead', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await launch(dir, { YOGURT_FAKE_PERMISSIONS: 'denied', YOGURT_FAKE_CALENDAR: 'granted' })
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await launch(dir, { PANDA_FAKE_PERMISSIONS: 'denied', PANDA_FAKE_CALENDAR: 'granted' })
   try {
     const page = await app.firstWindow()
     await page.getByTestId('intro-next').click()
@@ -105,7 +109,7 @@ test('turned off before: the row opens System Settings instead', async () => {
 })
 
 test('settings: granted permissions offer Manage, with open at login and theme controls', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   const app = await launch(dir)
   try {
     const page = await app.firstWindow()
@@ -120,13 +124,19 @@ test('settings: granted permissions offer Manage, with open at login and theme c
     expect((await fake(app, 'main') as { systemSettings: string[] }).systemSettings).toEqual([expect.stringContaining('Privacy_ScreenCapture')])
     await page.getByTestId('settings-nav-recording').click()
     await expect(page.getByRole('switch', { name: 'Stop recording when the call ends', exact: true })).toBeChecked()
-    await expect(page.getByTestId('settings')).toContainText('Automatically end the recording a few seconds after you hang up.')
+    await expect(page.getByTestId('settings')).toContainText('Ends the recording about two minutes after the call.')
     await page.getByTestId('settings-nav-general').click()
     await page.getByTestId('login-toggle').click()
     await expect(page.getByTestId('login-toggle')).toHaveAttribute('aria-checked', 'true')
     await expect.poll(() => settingsOf(dir).openAtLogin).toBe(true)
-    const visibility = page.getByRole('combobox', { name: 'Show Yogurt in', exact: true })
+    await page.getByTestId('settings-nav-visibility').click()
+    const visibility = page.getByRole('combobox', { name: 'Show Panda in', exact: true })
     await expect(visibility).toHaveText('Menu bar and Dock')
+    await visibility.click()
+    // while Panda hides during calls, its menu bar icon stays
+    await expect(page.getByRole('option')).toHaveText(['Menu bar and Dock', 'Menu bar only'])
+    await page.keyboard.press('Escape')
+    await page.getByRole('radio', { name: 'Don’t hide', exact: true }).click()
     await visibility.click()
     await expect(page.getByRole('option')).toHaveText(['Menu bar and Dock', 'Menu bar only', 'Dock only', 'Neither'])
     await page.keyboard.press('Escape')
@@ -134,7 +144,7 @@ test('settings: granted permissions offer Manage, with open at login and theme c
     await page.getByRole('option', { name: 'Dock only', exact: true }).click()
     await expect(visibility).toHaveText('Dock only')
     await expect.poll(() => settingsOf(dir).showInMenuBar).toBe(false)
-    expect(await fake(app, 'tray')).toContain('Open Yogurt')
+    expect(await fake(app, 'tray')).toContain('Open Panda')
     await visibility.click()
     await page.getByRole('option', { name: 'Menu bar only', exact: true }).click()
     await expect(visibility).toHaveText('Menu bar only')
@@ -144,6 +154,7 @@ test('settings: granted permissions offer Manage, with open at login and theme c
     await page.getByRole('option', { name: 'Menu bar and Dock', exact: true }).click()
     await expect(visibility).toHaveText('Menu bar and Dock')
     await expect.poll(() => settingsOf(dir).showInDock).toBeUndefined()
+    await page.getByTestId('settings-nav-general').click()
     await page.getByTestId('settings-theme').getByText('Dark', { exact: true }).click()
     await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark')
     await expect.poll(() => settingsOf(dir).theme).toBe('dark')
@@ -151,6 +162,8 @@ test('settings: granted permissions offer Manage, with open at login and theme c
     await expect.poll(() => settingsOf(dir).theme).toBeUndefined()
     // by keyboard: the arrow keys go on working after the first change, because focus stays on the choices
     const choices = page.getByTestId('settings-theme')
+    // the file has the last pick a moment before the page hears so, and until then the choices take no focus
+    await expect(choices.getByRole('radio', { checked: true })).toBeEnabled()
     await choices.getByRole('radio', { checked: true }).focus()
     for (const _ of [1, 2, 3]) {
       const before = await choices.getByRole('radio', { checked: true }).getAttribute('value')
@@ -164,8 +177,8 @@ test('settings: granted permissions offer Manage, with open at login and theme c
 })
 
 test('settings: your name, the Mac\'s full name until changed; cleared, it goes back to that', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await launch(dir, { YOGURT_FAKE_FULL_NAME: 'Dana Reyes' })
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await launch(dir, { PANDA_FAKE_FULL_NAME: 'Dana Reyes' })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible()
@@ -183,41 +196,44 @@ test('settings: your name, the Mac\'s full name until changed; cleared, it goes 
 })
 
 test('music pauses while recording and plays again after, only if it was playing', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await launch(dir, { YOGURT_FAKE_MUSIC: '1' })
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await launch(dir, { PANDA_FAKE_MUSIC: '1' })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible()
     await page.getByTestId('new-note').or(page.getByTestId('past-empty').getByRole('button')).first().click()
     await expect(page.getByTestId('note')).toBeVisible()
-    await expect.poll(async () => (await fake(app, 'main') as { mediaCalls: string[][] }).mediaCalls).toEqual([['media-pause']])
+    await expect.poll(async () => (await fake(app, 'main') as { mediaCalls: string[][] }).mediaCalls).toEqual([['media-pause', '--quiet']])
     await fake(app, 'trayClick', 'stop')
-    await expect.poll(async () => (await fake(app, 'main') as { mediaCalls: string[][] }).mediaCalls).toEqual([['media-pause'], ['media-resume', 'com.apple.Music']])
+    await expect.poll(async () => (await fake(app, 'main') as { mediaCalls: string[][] }).mediaCalls).toEqual([['media-pause', '--quiet'], ['media-resume', 'com.apple.Music']])
   } finally { await app.close() }
 })
 
-test('menu bar: shows recording, and Yogurt keeps running with its window closed', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+test('menu bar: shows recording, and Panda keeps running with its window closed', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   const app = await launch(dir)
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible()
     await fake(app, 'calendarEvents', [])
-    await expect.poll(() => fake(app, 'tray')).toEqual(['Today', 'No events', '', 'New recording', 'Ask Yogurt', '', 'Open Yogurt', 'Settings…', '', 'Quit Yogurt'])
+    await expect.poll(() => fake(app, 'tray')).toEqual(['Today', 'No events', '', 'New recording', 'Ask Panda', '', 'Open Panda', 'Visibility: Soft hide', 'Settings…', '', 'Quit Panda'])
     await fake(app, 'trayClick', 'new')
     await expect(page.getByTestId('note')).toBeVisible({ timeout: 15_000 })
-    await expect.poll(() => fake(app, 'tray')).toEqual([expect.stringMatching(/^Recording · /), 'Pause recording', 'Stop recording', '', 'Today', 'No events', '', 'Ask Yogurt', '', 'Open Yogurt', 'Settings…', '', 'Quit Yogurt'])
+    // hiding, the menu says nothing of the calendar meanwhile
+    await expect.poll(() => fake(app, 'tray')).toEqual([expect.stringMatching(/^Recording · /), 'Pause recording', 'Stop recording', '', 'Ask Panda', '', 'Open Panda', 'Visibility: Soft hide', 'Settings…', '', 'Quit Panda'])
     await fake(app, 'trayClick', 'pause')
     await expect.poll(() => fake(app, 'tray')).toContain('Resume recording')
     await fake(app, 'trayClick', 'pause')
     await expect.poll(() => fake(app, 'tray')).toContain('Pause recording')
     await fake(app, 'trayClick', 'stop')
-    await expect.poll(() => fake(app, 'tray')).toEqual(['Today', 'No events', '', 'New recording', 'Ask Yogurt', '', 'Open Yogurt', 'Settings…', '', 'Quit Yogurt'])
+    await expect.poll(() => fake(app, 'tray')).toEqual(['Today', 'No events', '', 'New recording', 'Ask Panda', '', 'Open Panda', 'Visibility: Soft hide', 'Settings…', '', 'Quit Panda'])
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((w) => w.close()))
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(w => w.isVisible()).length)).toBe(0)
     // the main window again (not the widget or the card)
+    const before = await presented(app)
     await fake(app, 'trayClick', 'open')
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(w => w.isVisible()).length)).toBe(1)
+    expect(await presented(app)).toBe(before + 1)
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(w => w.isVisible()).length)).toBe(onScreen ? 1 : 0)
     await expect.poll(() => app.windows().filter((w) => !w.isClosed() && /index\.html$|:\d+\/?$/.test(w.url())).length, { timeout: 15_000 }).toBe(1)
     const back = app.windows().find((w) => !w.isClosed() && /index\.html$|:\d+\/?$/.test(w.url()))!
     await expect(back.getByTestId('app-shell')).toBeVisible({ timeout: 15_000 })
@@ -225,31 +241,36 @@ test('menu bar: shows recording, and Yogurt keeps running with its window closed
 })
 
 test('the dock icon and a second launch bring back a closed main window with the tray hidden, even while recording', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   const app = await launch(dir)
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible()
-    await page.evaluate(() => window.yogurt.settings.setAppVisibility('dock'))
+    // the menu bar icon can go only where Panda does not hide
+    await page.evaluate(async () => { await window.panda.visibility({ mode: 'off' }); await window.panda.settings.setAppVisibility('dock') })
     expect(settingsOf(dir).showInMenuBar).toBe(false)
     await fake(app, 'trayClick', 'new')
     await expect(page.getByTestId('note')).toBeVisible({ timeout: 15_000 })
     // the main window is the big one (the widget and the card are small)
-    const mainCount = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.getBounds().width >= 700 && w.isVisible()).length)
-    for (const event of ['activate', 'second-instance']) {
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.getBounds().width >= 700).forEach((w) => w.close()))
-      await expect.poll(mainCount).toBe(0)
-      // the recording widget is still up, so the app has windows
-      expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBeGreaterThan(0)
-      // a real second launch always passes its arguments, and the handler reads them on every platform
+    const mainCount = () => app.evaluate(({ BrowserWindow }, onScreen) => BrowserWindow.getAllWindows().filter((w) => w.getBounds().width >= 700 && (w.isVisible() || !onScreen)).length, onScreen)
+    // a real second launch always passes its arguments, and the handler reads them on every platform
+    const comeBack = async (event: string) => {
+      const before = await presented(app)
       await app.evaluate(({ app }, e) => { app.emit(e as 'activate', {}, []) }, event)
+      expect(await presented(app)).toBe(before + 1)
       await expect.poll(mainCount).toBe(1)
     }
-    // Also cover no retained main window (e.g. first opened from a login-only launch).
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.getBounds().width >= 700).forEach((w) => w.destroy()))
-    await expect.poll(mainCount).toBe(0)
-    await app.evaluate(({ app }) => { app.emit('activate') })
-    await expect.poll(mainCount).toBe(1)
+    for (const event of ['activate', 'second-instance']) {
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.getBounds().width >= 700).forEach((w) => w.close()))
+      if (onScreen) await expect.poll(mainCount).toBe(0)
+      // the recording widget is still up, so the app has windows
+      expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBeGreaterThan(0)
+      await comeBack(event)
+      // Also cover no retained main window (e.g. first opened from a login-only launch).
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.getBounds().width >= 700).forEach((w) => w.destroy()))
+      await expect.poll(mainCount).toBe(0)
+      await comeBack(event)
+    }
     expect(settingsOf(dir).showInMenuBar).toBe(false)
     await fake(app, 'trayClick', 'stop')
     await expect.poll(() => fake(app, 'tray')).toContain('New recording')
@@ -257,8 +278,8 @@ test('the dock icon and a second launch bring back a closed main window with the
 })
 
 test('the first run never asks about music, even with a player running', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await launch(dir, { ...firstRun, YOGURT_FAKE_PLAYER: '1' })
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await launch(dir, { ...firstRun, PANDA_FAKE_PLAYER: '1' })
   try {
     const page = await app.firstWindow()
     await page.getByTestId('intro-next').click()
@@ -279,19 +300,19 @@ test('the first run never asks about music, even with a player running', async (
 })
 
 test('quitting while recording plays the music again', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await launch(dir, { YOGURT_FAKE_MUSIC: '1' })
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await launch(dir, { PANDA_FAKE_MUSIC: '1' })
   const page = await app.firstWindow()
   await expect(page.getByTestId('home')).toBeVisible()
   await fake(app, 'trayClick', 'new')
-  await expect.poll(async () => (await fake(app, 'main') as { mediaCalls: string[][] }).mediaCalls).toEqual([['media-pause']])
+  await expect.poll(async () => (await fake(app, 'main') as { mediaCalls: string[][] }).mediaCalls).toEqual([['media-pause', '--quiet']])
   await app.close()
-  expect(readFileSync(join(dir, 'fake-media.log'), 'utf8').trim().split('\n')).toEqual(['media-pause', 'media-resume com.apple.Music'])
+  expect(readFileSync(join(dir, 'fake-media.log'), 'utf8').trim().split('\n')).toEqual(['media-pause --quiet', 'media-resume com.apple.Music'])
 })
 
 test('managed Macs and notifications already asked read plainly in Settings', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await launch(dir, { YOGURT_FAKE_PERMISSIONS: 'unknown', YOGURT_FAKE_MIC: 'restricted', YOGURT_FAKE_CALENDAR: 'granted' })
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await launch(dir, { PANDA_FAKE_PERMISSIONS: 'unknown', PANDA_FAKE_MIC: 'restricted', PANDA_FAKE_CALENDAR: 'granted' })
   try {
     const page = await app.firstWindow()
     await page.getByTestId('intro-next').click()
@@ -316,8 +337,8 @@ test('managed Macs and notifications already asked read plainly in Settings', as
 })
 
 test('names from calls are optional and stay off if you leave System Settings without granting access', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await launch(dir, { YOGURT_FAKE_PERMISSIONS: 'granted', YOGURT_FAKE_AX: 'unknown' })
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await launch(dir, { PANDA_FAKE_PERMISSIONS: 'granted', PANDA_FAKE_AX: 'unknown' })
   try {
     const page = await app.firstWindow()
     await page.getByTestId('intro-next').click()
@@ -345,8 +366,8 @@ test('names from calls are optional and stay off if you leave System Settings wi
 })
 
 test('notifications asked once are not asked again', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
-  const app = await launch(dir, { YOGURT_FAKE_PERMISSIONS: 'granted', YOGURT_FAKE_NOTIFICATIONS: 'unknown' })
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
+  const app = await launch(dir, { PANDA_FAKE_PERMISSIONS: 'granted', PANDA_FAKE_NOTIFICATIONS: 'unknown' })
   try {
     const page = await app.firstWindow()
     await page.getByTestId('intro-next').click()
@@ -355,14 +376,14 @@ test('notifications asked once are not asked again', async () => {
     await expect(row).toHaveAttribute('data-state', 'done')
     await page.getByTestId('step-continue').click()
     await finishFirstRun(page)
-    expect((await page.evaluate(() => window.yogurt.permissions.status())).notifications).toBe('granted')
+    expect((await page.evaluate(() => window.panda.permissions.status())).notifications).toBe('granted')
   } finally { await app.close() }
 })
 
 test('previously denied Accessibility is rechecked on return from Settings before continuing', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   writeFileSync(join(dir, 'settings.json'), JSON.stringify({ axAsked: true }))
-  const app = await launch(dir, { YOGURT_FAKE_PERMISSIONS: 'granted', YOGURT_FAKE_AX: 'denied' })
+  const app = await launch(dir, { PANDA_FAKE_PERMISSIONS: 'granted', PANDA_FAKE_AX: 'denied' })
   try {
     const page = await app.firstWindow()
     await page.getByTestId('intro-next').click()
@@ -387,7 +408,7 @@ test('previously denied Accessibility is rechecked on return from Settings befor
 })
 
 test('appearance: three choices with previews change and save', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   const app = await launch(dir)
   try {
     const page = await app.firstWindow()
@@ -414,7 +435,7 @@ test('appearance: three choices with previews change and save', async () => {
 })
 
 test('settings permission statuses and actions stay consistent without claiming unknown grants', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   const app = await launch(dir)
   try {
     const page = await app.firstWindow()
@@ -471,14 +492,14 @@ test('settings permission statuses and actions stay consistent without claiming 
     await expect(row('notifications').getByTestId('permission-status')).toHaveCount(0)
     await expect(action('notifications')).toHaveText('Turn on')
     await row('notifications').getByTestId('permission-ask').click()
-    expect((await page.evaluate(() => window.yogurt.permissions.status())).notifications).toBe('granted')
+    expect((await page.evaluate(() => window.panda.permissions.status())).notifications).toBe('granted')
     await expect(row('notifications').getByTestId('permission-status')).toHaveText('On')
     await expect(action('notifications')).toHaveText('Manage')
   } finally { await app.close() }
 })
 
 test('menu bar: the meeting heading is informational, Join records its prepared note, Ask uses the note and Settings opens over it', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-e2e-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-e2e-'))
   const app = await launch(dir)
   try {
     const page = await app.firstWindow()
@@ -490,10 +511,10 @@ test('menu bar: the meeting heading is informational, Join records its prepared 
     // Join and record now sit in the event's submenu, which the hook doesn't list: clicking Join below proves it is there.
     await fake(app, 'trayClick', 'next')
     await expect(page.getByTestId('home')).toBeVisible()
-    await page.evaluate(day => window.yogurt.meetings.prepare('tray-event', day), now)
+    await page.evaluate(day => window.panda.meetings.prepare('tray-event', day), now)
     await expect(page.getByTestId('note-title')).toHaveText('Launch planning')
     await expect(page.getByTestId('note-start')).toBeVisible()
-    const route = await page.evaluate(() => window.yogurt.nav.current())
+    const route = await page.evaluate(() => window.panda.nav.current())
     await fake(app, 'trayClick', 'ask')
     await expect(page.getByTestId('chat-panel')).toBeVisible()
     await page.keyboard.press('Escape')
@@ -503,7 +524,7 @@ test('menu bar: the meeting heading is informational, Join records its prepared 
     await expect(page.getByTestId('note-title')).toHaveText('Launch planning')
     await fake(app, 'trayClick', 'join')
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
-    expect(await page.evaluate(() => window.yogurt.nav.current())).toBe(route)
+    expect(await page.evaluate(() => window.panda.nav.current())).toBe(route)
     await fake(app, 'trayClick', 'stop')
     await fake(app, 'calendarEvents', [{ ...event, id: 'review', title: 'Design review' }])
     // the menu has read the new meeting: a Record in the submenu from before the change would be for the meeting that's gone

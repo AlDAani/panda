@@ -4,7 +4,7 @@ import {useLayoutEffect,useState,type ReactElement,type ReactNode} from 'react'
 import {Transcript} from '../src/renderer/src/components/Transcript'
 import {TranscriptionControl, TranscriptionNotice, transcriptionNotice, type TranscriptNotice} from '../src/renderer/src/components/Transcription'
 import {renderToStaticMarkup} from 'react-dom/server'
-import {stepUploadClock,uploadClock} from '../src/shared/audioUpload'
+import {stepUploadClock} from '../src/shared/audioUpload'
 
 vi.mock('react',async original=>({...await original<typeof import('react')>(),useState:vi.fn(),useRef:(current:unknown)=>({current}),useMemo:(fn:()=>unknown)=>fn(),useCallback:(fn:unknown)=>fn,useEffect:vi.fn(),useLayoutEffect:vi.fn()}))
 vi.mock('../src/renderer/src/i18n',()=>({useLanguage(){}}))
@@ -65,7 +65,7 @@ it('puts a failed file and its working retry in one empty row', () => {
   expect(list[0].props['data-testid']).toBe('transcript-empty')
   const html = renderToStaticMarkup(list[0])
   expect(html).not.toContain('empty-tile')
-  expect(html).toContain('couldn&#x27;t transcribe this file.')
+  expect(html).toContain('couldn’t transcribe this file.')
   expect(html).toContain('>Try again</button>')
   expect(html).not.toContain('Nothing heard yet.')
   const view = elements(list[0]).find(e => e.type === TranscriptionNotice)!
@@ -88,7 +88,7 @@ it('keeps the notice above retained lines and offers Continue transcription', ()
 
 it.each([
   ['stopped', true, 'Transcription stopped.', 'Continue transcription'],
-  ['error', true, 'couldn&#x27;t transcribe this file.', 'Try again'],
+  ['error', true, 'couldn’t transcribe this file.', 'Try again'],
   ['manual', false, 'You can transcribe this call when you are ready.', 'Transcribe'],
 ] as const)('a %s transcription says why alongside its one action', (state, hasLines, message, action) => {
   const html = renderToStaticMarkup(TranscriptionNotice({ notice: transcriptionNotice(state, () => {}, false)!, centered: !hasLines, hasLines }))
@@ -96,7 +96,7 @@ it.each([
   expect(html.match(/<button[^>]*>(?:<svg.*?<\/svg>)?([^<]*)<\/button>/)?.[1]).toBe(action)
 })
 
-it('offers nothing while Yogurt finishes a transcript on its own (no job state)', () => {
+it('offers nothing while Panda finishes a transcript on its own (no job state)', () => {
   expect(transcriptionNotice(undefined, () => {}, false)).toBeUndefined()
   expect(transcriptionNotice(null, () => {}, false)).toBeUndefined()
 })
@@ -184,7 +184,6 @@ it('steps minutes and hours without changing the chosen date, including midnight
  expect(new Date(stepUploadClock(at,1))).toEqual(new Date(2026,10,17,0,0))
  expect(new Date(stepUploadClock(at,60))).toEqual(new Date(2026,10,17,0,59))
  expect(new Date(stepUploadClock(+new Date(2026,10,17),-1))).toEqual(new Date(2026,10,17,23,59))
- expect(new Date(stepUploadClock(uploadClock('2:45 PM',at,'en')!,1))).toEqual(new Date(2026,10,17,14,46))
 })
 
 it('keeps manual transcription quiet during the call and offers Transcribe after Stop', () => {

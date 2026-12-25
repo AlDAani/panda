@@ -10,27 +10,27 @@ import { t } from '../../shared/i18n'
 export const permissionCopy = (k: PermissionKind): { icon: typeof Mic; name: string; reason: string; pane: string; where: string } => {
   switch (k) {
     case 'mic': return {
-      icon: Mic, name: t('Microphone'), reason: t('Yogurt transcribes your voice.'),
-      pane: t('Microphone'), where: t('In Microphone, find Yogurt and turn it on.'),
+      icon: Mic, name: t('Microphone'), reason: t('Panda transcribes your voice.'),
+      pane: t('Microphone'), where: t('In Microphone, find Panda and turn it on.'),
     }
     case 'systemAudio': return {
-      icon: AudioLines, name: t('Call audio'), reason: t('Yogurt transcribes the call audio without joining the call.'),
-      pane: t('Screen & System Audio Recording'), where: t('In Screen & System Audio Recording, under System Audio Recording Only, turn on Yogurt.'),
+      icon: AudioLines, name: t('Call audio'), reason: t('Panda transcribes the call audio without joining the call.'),
+      pane: t('Screen & System Audio Recording'), where: t('In Screen & System Audio Recording, under System Audio Recording Only, turn on Panda.'),
     }
     case 'calendar': return {
       icon: CalendarDays, name: t('Calendar'), reason: t("You can use calendar events to add meeting titles and attendees to your notes."),
-      pane: t('Calendars'), where: t('In Calendars, find Yogurt and turn it on.'),
+      pane: t('Calendars'), where: t('In Calendars, find Panda and turn it on.'),
     }
     case 'notifications': return {
-      icon: Bell, name: t('Notifications'), reason: t('Meeting reminders show up as macOS notifications.'),
-      pane: t('Notifications'), where: t('In Notifications, click Yogurt, then turn on Allow notifications.'),
+      icon: Bell, name: t('Notifications'), reason: osWords({ mac: t('Meeting reminders show up as macOS notifications.'), other: t('Alerts you before meetings and when calls start.') }),
+      pane: t('Notifications'), where: t('In Notifications, click Panda, then turn on Allow notifications.'),
     }
     case 'accessibility': return {
       icon: Users, name: t('Names from your calls'), reason: osWords({
-        mac: t('With Accessibility access, Yogurt reads speaker names from supported call windows and adds them to the transcript.'),
-        other: t('Yogurt reads speaker names from supported call windows and adds them to the transcript.'),
+        mac: t('With Accessibility access, Panda reads speaker names from supported call windows and adds them to the transcript.'),
+        other: t('Panda reads speaker names from supported call windows and adds them to the transcript.'),
       }),
-      pane: t('Accessibility'), where: t('In Accessibility, find Yogurt and turn it on.'),
+      pane: t('Accessibility'), where: t('In Accessibility, find Panda and turn it on.'),
     }
   }
 }
@@ -48,5 +48,5 @@ export function finishSetupReason(k: PermissionKind): string {
 
 /** The first run's first and last page: a short headline and one sentence on why it matters */
 export const screenCopy = (id: 'welcome' | 'ready'): { title: string; text: string } => id === 'welcome'
-  ? { title: t('Take note.'), text: t('Yogurt records calls without joining and writes notes on your computer.') }
-  : { title: t('Almost ready'), text: t('Yogurt is setting up transcription on your computer.') }
+  ? { title: t('Take note.'), text: t('Panda records calls without joining and writes notes on your computer.') }
+  : { title: t('Almost ready'), text: t('Panda is setting up transcription on your computer.') }

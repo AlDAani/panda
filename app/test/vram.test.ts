@@ -3,7 +3,7 @@ import { vramCap, WHISPER_VRAM } from '../src/engine/vram'
 
 const GiB = 1024 ** 3
 
-describe('how much graphics memory the notes model plans for (#165)', () => {
+describe('how much graphics memory the notes model plans for', () => {
   it('an RTX A2000 Laptop (4 GB) next to an Iris Xe: only the card\'s own memory, less room for whisper-server', () => {
     // node-llama-cpp's 21.2 GB: the Iris Xe's 17.2 GB of shared memory plus the card's 4 GB
     const cap = vramCap({ total: 21.2 * GiB, unifiedSize: 17.2 * GiB }, 'win32')!

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dropEcho, echoConfidence, echoIds, isVerbatimCopy, sharedTokens, tokenOverlap, type Moment } from '../src/main/asr/echo'
+import { echoConfidence, isVerbatimCopy, sharedTokens, tokenOverlap, type Moment } from '../src/main/asr/echo'
+import { dropEcho, echoIds } from './helpers/echoLines'
 
 const seg = (text: string, startMs: number, endMs = startMs + 2000) => ({ text, startMs, endMs })
 
@@ -233,7 +234,7 @@ describe('echo confidence for the inline disclosure', () => {
   })
 })
 
-describe('#181: the mic track sits behind theirs on meeting time', () => {
+describe('the mic track sits behind theirs on meeting time', () => {
   const them = { id: 1, track: 'them' as const, text: 'can you send me the report by friday please', startMs: 10_000, endMs: 10_900 }
   it('a copy that starts past the speakers\' tail on their time is still found once the offset is known', () => {
     const copy = { id: 2, track: 'me' as const, text: 'can you send me the report by friday please', startMs: 11_500, endMs: 12_300 }

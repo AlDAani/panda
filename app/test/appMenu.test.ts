@@ -7,7 +7,7 @@ const state = vi.hoisted(() => ({
   fromId: vi.fn(),
 }))
 vi.mock('electron', () => ({
-  app: { name: 'Yogurt' },
+  app: { name: 'Panda' },
   BrowserWindow: { fromId: state.fromId },
   Menu: {
     buildFromTemplate: (template: MenuItemConstructorOptions[]) => { state.templates.push(template); return template },
@@ -17,8 +17,9 @@ vi.mock('electron', () => ({
 }))
 const quitByUser = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/quitByUser', () => ({ quitByUser }))
-vi.mock('../src/shared/i18n', () => ({ t: (text: string) => text, onLanguage: vi.fn() }))
-import { appMenuTemplate, hideYogurt, installAppMenu } from '../src/main/appMenu'
+const lang = vi.hoisted(() => ({ now: 'en' }))
+vi.mock('../src/shared/i18n', () => ({ t: (text: string) => text, language: () => lang.now, dirOf: () => 'ltr', onLanguage: vi.fn() }))
+import { appMenuTemplate, hidePanda, installAppMenu } from '../src/main/appMenu'
 
 const sidebarItem = (template = state.templates.at(-1)!) => template
   .flatMap(item => Array.isArray(item.submenu) ? item.submenu : [])
@@ -26,18 +27,32 @@ const sidebarItem = (template = state.templates.at(-1)!) => template
 
 beforeEach(() => { state.templates.length = 0; state.handlers.clear() })
 
-it('puts Settings after About with separators and one Command+, action', () => {
+it('puts Settings after About and the updates with separators and one Command+, action', () => {
   const settings = vi.fn()
-  const template = appMenuTemplate('Yogurt', undefined, undefined, 'darwin', undefined, undefined, settings)
+  const template = appMenuTemplate('Panda', undefined, undefined, 'darwin', undefined, undefined, settings)
   const items = template[0].submenu as MenuItemConstructorOptions[]
   expect(items.map(item => item.id ?? item.role ?? item.type)).toEqual([
-    'about', 'separator', 'settings', 'separator', 'services', 'separator', 'hide', 'hideOthers', 'unhide', 'separator', 'quit',
+    'about', 'check-updates', 'separator', 'settings', 'separator', 'services', 'separator', 'hide', 'hideOthers', 'unhide', 'separator', 'quit',
   ])
-  expect(items[2]).toMatchObject({ label: 'Settings…', accelerator: 'Command+,', click: settings })
+  expect(items[3]).toMatchObject({ label: 'Settings…', accelerator: 'Command+,', click: settings })
   const shortcuts = template.flatMap(item => Array.isArray(item.submenu) ? item.submenu : []).filter(item => item.accelerator === 'Command+,')
   expect(shortcuts).toHaveLength(1)
   ;(shortcuts[0].click as () => void)()
   expect(settings).toHaveBeenCalledOnce()
+})
+
+it('asks for updates under About, whether or not there is a window, and never greys it out', () => {
+  const updates = vi.fn(), webContents = { send: vi.fn() }
+  for (const main of [undefined, { webContents, isDestroyed: () => false, isVisible: () => true } as unknown as BrowserWindow]) {
+    installAppMenu(() => main, vi.fn(), 'darwin', undefined, vi.fn(), updates)
+    const item = (state.templates.at(-1)![0].submenu as MenuItemConstructorOptions[])[1]
+    expect(item).toMatchObject({ id: 'check-updates', label: 'Check for Updates…' }); expect(item.enabled).not.toBe(false); expect(item.accelerator).toBeUndefined()
+    ;(item.click as () => void)()
+  }
+  expect(updates).toHaveBeenCalledTimes(2)
+  lang.now = 'ru'; expect((appMenuTemplate()[0].submenu as MenuItemConstructorOptions[])[1].label).toBe('Проверить обновления…'); lang.now = 'en'
+  // Windows and Linux have no app menu: there it is in the menu of the icon (trayMenu.test.ts)
+  for (const os of ['win32', 'linux']) expect(JSON.stringify(appMenuTemplate('Panda', undefined, undefined, os, undefined, undefined, vi.fn(), updates))).not.toContain('check-updates')
 })
 
 it.each(['visible', 'hidden', 'closed'])('keeps the shared Settings action available with the main window %s', visibility => {
@@ -109,7 +124,7 @@ it('keeps Command+H wired to Hide while page Undo turns on and off', () => {
 it('documents the native sidebar shortcut and names the action for the current state', () => {
   const toggle = vi.fn()
   for (const [open, label, enabled] of [[true, 'Hide sidebar', true], [false, 'Show sidebar', true], [null, 'Show sidebar', false]] as const) {
-    expect(sidebarItem(appMenuTemplate('Yogurt', { open, toggle }))).toMatchObject({
+    expect(sidebarItem(appMenuTemplate('Panda', { open, toggle }))).toMatchObject({
       label, enabled, accelerator: 'Control+Command+S',
     })
   }
@@ -154,9 +169,9 @@ it('offers reopen shortcuts only while the main window is hidden, without changi
   expect(shortcuts()).toEqual([]) // The renderer keeps its existing shortcuts while visible.
 })
 
-it('Quit (the menu, Cmd+Q, Ctrl+Q) is the person quitting, so an AI app won\'t start Yogurt again (#147)', () => {
+it('Quit (the menu, Cmd+Q, Ctrl+Q) is the person quitting, so an AI app won\'t start Panda again', () => {
   for (const [os, accelerator] of [['darwin', 'Command+Q'], ['win32', 'Ctrl+Q'], ['linux', 'Ctrl+Q']] as const) {
-    const item = appMenuTemplate('Yogurt', undefined, undefined, os).flatMap(i => Array.isArray(i.submenu) ? i.submenu : []).find(i => i.id === 'quit')!
+    const item = appMenuTemplate('Panda', undefined, undefined, os).flatMap(i => Array.isArray(i.submenu) ? i.submenu : []).find(i => i.id === 'quit')!
     expect(item).toMatchObject({ accelerator })
     expect(item.role).toBeUndefined()
     quitByUser.mockClear()
@@ -169,7 +184,7 @@ describe('Windows and Linux', () => {
   const all = (template: MenuItemConstructorOptions[]) => template.flatMap(item => Array.isArray(item.submenu) ? item.submenu : [])
   it("have no app menu or the Mac's own items, and use Ctrl", () => {
     for (const os of ['win32', 'linux']) {
-      const template = appMenuTemplate('Yogurt', { open: true, toggle: vi.fn() }, vi.fn(), os)
+      const template = appMenuTemplate('Panda', { open: true, toggle: vi.fn() }, vi.fn(), os)
       expect(template.map(item => item.label)).toEqual(['File', 'Edit', 'View', 'Window'])
       const roles = all(template).map(item => item.role).filter(Boolean)
       for (const mac of ['about', 'services', 'hide', 'hideOthers', 'unhide', 'front', 'zoom']) expect(roles).not.toContain(mac)
@@ -188,24 +203,24 @@ describe('Windows and Linux', () => {
   })
 })
 
-describe('Hide Yogurt (Command+H) while the recording pill would float over other apps (#315)', () => {
+describe('Hide Panda (Command+H) while the recording pill would float over other apps', () => {
   const hideItem = (template: MenuItemConstructorOptions[]) => template.flatMap(item => Array.isArray(item.submenu) ? item.submenu : []).find(item => item.id === 'hide')!
   const window = (visible: boolean) => ({ isDestroyed: () => false, isVisible: () => visible, hide: vi.fn() })
   it('hides only the windows, so the pill can show; hiding the whole app brought the window straight back', () => {
     const appHide = vi.fn(), main = window(true), card = window(true), pill = window(false), gone = window(false)
-    hideYogurt({ pill: () => true, windows: () => [main, card, pill, gone], isPill: w => w === pill, appHide })
+    hidePanda({ pill: () => true, windows: () => [main, card, pill, gone], isPill: w => w === pill, appHide })
     expect(main.hide).toHaveBeenCalled(); expect(card.hide).toHaveBeenCalled()
     expect(pill.hide).not.toHaveBeenCalled(); expect(gone.hide).not.toHaveBeenCalled()
     expect(appHide).not.toHaveBeenCalled()
   })
   it('hides the whole app as usual when no pill would show', () => {
     const appHide = vi.fn(), main = window(true)
-    hideYogurt({ pill: () => false, windows: () => [main], isPill: () => false, appHide })
+    hidePanda({ pill: () => false, windows: () => [main], isPill: () => false, appHide })
     expect(appHide).toHaveBeenCalled(); expect(main.hide).not.toHaveBeenCalled()
   })
   it('is the Hide item, on Command+H, when given', () => {
     const hide = vi.fn()
-    const item = hideItem(appMenuTemplate('Yogurt', undefined, undefined, 'darwin', hide))
+    const item = hideItem(appMenuTemplate('Panda', undefined, undefined, 'darwin', hide))
     expect(item).toMatchObject({ label: 'Hide {app}', accelerator: 'Command+H' })
     expect(item.role).toBeUndefined()
     ;(item.click as () => void)(); expect(hide).toHaveBeenCalled()

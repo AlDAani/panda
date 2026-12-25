@@ -1,14 +1,15 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 for (const locale of ['en', 'ar'] as const) for (const theme of ['light', 'dark'] as const) {
   test(`Ask naming and navigation in ${locale}, ${theme}`, async ({}, info) => {
-    const userData = mkdtempSync(join(tmpdir(), 'yogurt-ask-naming-'))
+    const userData = mkdtempSync(join(tmpdir(), 'panda-ask-naming-'))
     writeFileSync(join(userData, 'settings.json'), JSON.stringify({ theme }))
     const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-      ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: userData, YOGURT_SYSTEM_LANGUAGES: locale,
+      ...process.env, PANDA_FAKE: '1', PANDA_USER_DATA: userData, PANDA_SYSTEM_LANGUAGES: locale,
     } })
     const ask = locale === 'ar' ? 'اسأل' : 'Ask'
     const conversations = locale === 'ar' ? 'المحادثات' : 'Conversations'
@@ -31,7 +32,7 @@ for (const locale of ['en', 'ar'] as const) for (const theme of ['light', 'dark'
       await expect(page.getByTestId('chat-recent-list')).toHaveAccessibleName(conversations)
       await page.keyboard.press('Escape')
       await expect(recent).toBeFocused()
-      expect(await page.evaluate(() => window.yogurt.nav.current())).toBe('/chat')
+      expect(await page.evaluate(() => window.panda.nav.current())).toBe('/chat')
       await page.screenshot({ path: info.outputPath(`ask-${locale}-${theme}-page.png`) })
       await page.keyboard.press('Meta+k')
       await page.getByTestId('search-input').fill(ask)

@@ -4,83 +4,23 @@ import { Menu } from '@base-ui/react/menu'
 import { Tooltip } from '@base-ui/react/tooltip'
 import { Logo as CornerMark } from './Logo'
 import { ActionTooltipPopup } from './ActionTooltipPopup'
-import { Keyboard, Link, Megaphone, Smartphone, MessageCircle, RotateCw, SidebarSettings as Settings, Trash2 } from './Icons'
-import type { UpdateStatus } from '../../../shared/types'
+import { ChevronUp, Eye, Keyboard, Restart, SidebarSettings as Settings, Trash2 } from './Icons'
 import { dirOf, language, t } from '../../../shared/i18n'
 import { keys } from '../keys'
-import { cornerLinks, cornerRows, knownRelease, newerRelease, restartState } from './cornerMenuModel'
+import { modeLabel, modeNames } from '../../../shared/visibilityText'
+import { say } from '../../../shared/say'
+import { useUpdate } from '../updateState'
+import { useVisibility } from '../useVisibility'
+import { cornerRows, updateRow } from './cornerMenuModel'
 
-const seenKey = 'yogurt.corner-menu.opened-release'
-// Older builds saved the ready version here when the menu was opened.
-const downloadedKey = 'yogurt.corner-menu.noticed-update'
-function readVersion(key: string) {
-  try { return localStorage.getItem(key) } catch { return null }
-}
-function saveVersion(key: string, version: string | null) {
-  try {
-    if (version === null) localStorage.removeItem(key)
-    else localStorage.setItem(key, version)
-  } catch { /* still remembered for this session */ }
-}
-
-export function CornerMenu({ visible, section, recording, go, shortcuts }: { visible: boolean; section: string; recording: boolean; go(route: string): void; shortcuts(): void }) {
-  const [{ status, downloaded }, setUpdate] = useState<{ status?: UpdateStatus; downloaded?: string | null }>({})
-  const [seen, setSeen] = useState(() => readVersion(seenKey))
+export function CornerMenu({ visible, section, go, shortcuts, checkUpdates }: { visible: boolean; section: string; go(route: string): void; shortcuts(): void; checkUpdates(): void }) {
   const [open, setOpen] = useState(false)
   const [entering, setEntering] = useState(false)
-  const [pending, setPending] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const restarting = useRef(false)
   const button = useRef<HTMLButtonElement>(null)
-  const destination = useRef<'shortcuts' | 'shared-links' | 'trash' | 'settings' | null>(null)
+  const destination = useRef<Exclude<typeof cornerRows[number], 'divider'> | null>(null)
+  const update = updateRow(useUpdate()), { state: seen } = useVisibility()
   // A native shortcut or a narrow resize can hide the trigger while its portalled menu is open.
   useEffect(() => { if (!visible) setOpen(false) }, [visible])
-  useEffect(() => {
-    let active = true, updated = false
-    let waiting = readVersion(downloadedKey)
-    const update = (next: UpdateStatus) => {
-      if (!active) return
-      updated = true
-      if (next.state === 'ready' && next.next && next.next !== waiting) {
-        waiting = next.next
-        saveVersion(downloadedKey, waiting)
-      } else if (waiting && next.state !== 'ready' && !newerRelease(waiting, next.version)) {
-        // A restart request can succeed before the process actually exits.
-        waiting = null
-        saveVersion(downloadedKey, null)
-      }
-      setUpdate({ status: next, downloaded: waiting })
-      if (next.state !== 'ready') setFailed(false)
-    }
-    const off = window.yogurt.updates.onStatus(update)
-    void window.yogurt.updates.status().then(next => { if (!updated) update(next) }).catch(() => {})
-    const sync = (event: StorageEvent) => {
-      if (event.key === seenKey || event.key === null) setSeen(readVersion(seenKey))
-    }
-    window.addEventListener('storage', sync)
-    return () => { active = false; off(); window.removeEventListener('storage', sync) }
-  }, [])
-
-  const release = knownRelease(status)
-  const unread = newerRelease(release, seen)
-  const rememberRelease = async () => {
-    const opened = release ?? knownRelease(await window.yogurt.updates.status().catch(() => undefined))
-    if (!opened || !newerRelease(opened, seen) || !newerRelease(opened, readVersion(seenKey))) return
-    setSeen(opened)
-    saveVersion(seenKey, opened)
-  }
-  const restart = restartState(status, recording)
-  const showRestart = restart !== 'hidden' || !!downloaded
-  const updateVersion = downloaded || status?.next
-  const install = async () => {
-    if (restart !== 'ready' || restarting.current) return
-    restarting.current = true; setPending(true); setFailed(false)
-    try {
-      if (await window.yogurt.updates.restart()) setOpen(false)
-      else setFailed(true)
-    } catch { setFailed(true) }
-    finally { restarting.current = false; setPending(false) }
-  }
   const finishTransition = (isOpen: boolean) => {
     if (isOpen) { setEntering(false); return }
     const next = destination.current
@@ -89,66 +29,60 @@ export function CornerMenu({ visible, section, recording, go, shortcuts }: { vis
     // Finish the menu's focus lifecycle before the destination can accept input.
     button.current?.focus({ preventScroll: true })
     if (next === 'shortcuts') shortcuts()
+    else if (next === 'updates') checkUpdates()
+    else if (next === 'visibility') go('/settings/visibility')
     else if (section !== '/' + next) go('/' + next)
   }
+  // what is in the menu and nowhere else in the sidebar: the panda alone would look like a mark
+  const name = say('Updates, visibility and more', 'Обновления, видимость и другое')
   const labels = {
-    news: t("What's new"), github: t('Star us on GitHub'), discord: t('Join Discord'), ios: t('iOS and Watch beta'),
-    shortcuts: t('Keyboard shortcuts'), feedback: t('Send feedback'),
-    'shared-links': t('Shared links'), trash: t('Trash'), settings: t('Settings'),
+    updates: update.label, visibility: say('Visibility', 'Видимость'), shortcuts: t('Keyboard shortcuts'), trash: t('Trash'), settings: t('Settings'),
   }
-  const glyphs = { news: Megaphone, ios: Smartphone, shortcuts: Keyboard, feedback: MessageCircle, 'shared-links': Link, trash: Trash2, settings: Settings }
-  const shortcutKeys = { shortcuts: '⌘/', 'shared-links': undefined, trash: '⌘3', settings: '⌘,' }
-  const rowDot = <span className="corner-row-dot" aria-hidden="true" />
+  const glyphs = { updates: Restart, visibility: Eye, shortcuts: Keyboard, trash: Trash2, settings: Settings }
+  // Linux hides nothing, so there is no mode to name
+  const mode = window.panda.os === 'linux' ? undefined : seen?.mode
+  const details = { updates: undefined, visibility: mode && modeNames()[mode], shortcuts: keys('⌘/'), trash: keys('⌘3'), settings: keys('⌘,') }
   return <DirectionProvider direction={dirOf(language())}>
     <div className="workspace-corner">
       <Menu.Root modal={false} open={visible && open} highlightItemOnHover={!entering} onOpenChangeComplete={finishTransition} onOpenChange={next => {
         setOpen(next)
         setEntering(next)
-        if (next) { destination.current = null; setFailed(false) }
+        if (next) destination.current = null
       }}>
         <Tooltip.Root disabled={open}>
           <Menu.Trigger ref={button} data-testid="corner-menu-button" className="workspace-icon ghost-btn corner-trigger no-drag"
-            aria-label={t('Help and settings')} aria-description={showRestart ? t('Update ready') : undefined}
+            aria-label={name} aria-description={update.notice}
+            // Enter still held from the menu, which gave the focus back a moment ago, must not open it again under the dialog
+            onKeyDown={event => { if (event.repeat && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); event.preventBaseUIHandler() } }}
             render={<Tooltip.Trigger />}>
-            <span aria-hidden="true"><CornerMark size={18} className="corner-brand" /></span>
-            {showRestart && <span className="corner-badge" data-testid="corner-notice-dot" aria-hidden="true" />}
+            <span className="corner-face" aria-hidden="true"><CornerMark size={18} className="corner-brand" />
+              {update.notice && <span className="corner-badge" data-testid="corner-notice-dot" />}</span>
+            <ChevronUp size={12} className="corner-more" aria-hidden="true" />
           </Menu.Trigger>
-          <ActionTooltipPopup label={t('Help and settings')} align="start" />
+          <ActionTooltipPopup label={name} align="start" />
         </Tooltip.Root>
         <Menu.Portal>
           <Menu.Positioner side="top" align="start" sideOffset={8} collisionPadding={8} positionMethod="fixed" className="corner-position">
-            <Menu.Popup aria-label={t('Yogurt menu')} data-testid="corner-menu" className="menu-entry workspace-menu corner-menu"
+            <Menu.Popup aria-label={t('Panda menu')} data-testid="corner-menu" className="menu-entry workspace-menu corner-menu"
               data-suppress-hover={entering || undefined} onPointerMove={event => {
                 if (entering && (event.movementX || event.movementY)) setEntering(false)
               }}
               finalFocus={destination.current ? false : undefined}>
               {cornerRows.map(id => {
                 if (id === 'divider') return <Menu.Separator key={id} className="workspace-menu-divider" />
-                const Icon = id === 'github' || id === 'discord' ? null : glyphs[id]
-                const icon = Icon ? <Icon size={15} aria-hidden="true" /> : <span className={'corner-mark ' + id} aria-hidden="true" />
-                if (id === 'shortcuts' || id === 'shared-links' || id === 'trash' || id === 'settings') {
-                  const shortcut = shortcutKeys[id]
-                  return <Menu.Item key={id} label={labels[id]} aria-label={labels[id]} data-testid={id === 'settings' ? 'settings-open' : 'corner-' + id}
-                    aria-haspopup={id === 'settings' || id === 'shortcuts' ? 'dialog' : undefined}
-                    aria-current={section === '/' + id ? 'page' : undefined} onClick={() => { destination.current = id; setOpen(false) }}>
-                    {icon}<span>{labels[id]}</span>{shortcut && <kbd>{keys(shortcut)}</kbd>}
-                  </Menu.Item>
-                }
-                const unreadNews = id === 'news' && unread
-                return <Menu.LinkItem key={id} closeOnClick label={labels[id]} href={cornerLinks[id]} target="_blank" rel="noopener noreferrer"
-                  aria-description={unreadNews ? t('New') : undefined} onClick={id === 'news' ? () => void rememberRelease() : undefined}>
-                  {icon}<span>{labels[id]}</span>{unreadNews && rowDot}
-                </Menu.LinkItem>
+                const Icon = glyphs[id], detail = details[id]
+                return <Menu.Item key={id} label={labels[id]} aria-label={id === 'visibility' && mode ? modeLabel(mode) : labels[id]} data-testid={id === 'settings' ? 'settings-open' : 'corner-' + id}
+                  aria-haspopup={id === 'trash' ? undefined : 'dialog'}
+                  aria-current={section === '/' + id ? 'page' : undefined} onClick={() => { destination.current = id; setOpen(false) }}>
+                  <Icon size={15} aria-hidden="true" /><span>{labels[id]}</span>{detail && <kbd>{detail}</kbd>}
+                </Menu.Item>
               })}
-              {showRestart && <Menu.Item closeOnClick={false} data-testid="update-restart" title={recording ? t('You can restart after recording') : undefined} aria-description={recording ? t('You can restart after recording') : undefined} disabled={restart !== 'ready' || pending} onClick={() => void install()}>
-                <RotateCw size={15} aria-hidden="true" /><span>{updateVersion ? t('Restart to update · {version}', { version: updateVersion }) : t('Restart')}</span>
-                {rowDot}
-              </Menu.Item>}
-              {restart === 'ready' && failed && <p className="corner-detail" role="alert">{t("Yogurt couldn't restart.")}</p>}
             </Menu.Popup>
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
+      {/* what people look for most stands here by its name, one click away */}
+      <button type="button" data-testid="corner-settings" className="workspace-icon ghost-btn corner-settings no-drag" aria-haspopup="dialog" onClick={() => go('/settings')}>{t('Settings')}</button>
     </div>
   </DirectionProvider>
 }

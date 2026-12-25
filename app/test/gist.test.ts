@@ -11,7 +11,7 @@ import { cleanGist, createMeetingGists, GIST_CATCH_UP_LIMIT, gistPrompt } from '
 import { createQueue, type JobKind } from '../src/main/notes/queue'
 
 const stores: Store[] = [], dirs: string[] = [], stops: Array<() => Promise<void>> = []
-beforeEach(() => vi.stubEnv('YOGURT_FAKE_LLM_MS', '0'))
+beforeEach(() => vi.stubEnv('PANDA_FAKE_LLM_MS', '0'))
 afterEach(async () => {
   await Promise.all(stops.splice(0).map(stop => stop()))
   stores.splice(0).forEach(store => store.close())
@@ -238,7 +238,7 @@ it.each(['**Landing page and sharing**', '__Landing page and sharing__', '  **La
 })
 
 it('adds a nullable column to an old database, preserves it on reopen, and accepts legacy reads and writes', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-gist-')); dirs.push(dir)
+  const dir = mkdtempSync(join(tmpdir(), 'panda-gist-')); dirs.push(dir)
   const file = join(dir, 'test.db'), old = new DatabaseSync(file)
   old.exec(`CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER, event_id TEXT, app TEXT, attendees TEXT NOT NULL DEFAULT '[]', state TEXT NOT NULL, language TEXT);
     INSERT INTO meetings (id, title, started_at, state) VALUES ('old', 'Existing meeting', 1, 'done');

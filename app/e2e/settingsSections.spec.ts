@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,15 +7,15 @@ import { settingsSections } from '../src/shared/routes'
 import { openFromCorner, pressSettingsShortcut } from './cornerNavigation'
 
 test('Settings keeps the page, traps focus, closes and returns focus', async () => {
-  const profile = mkdtempSync(join(tmpdir(), 'yogurt-settings-'))
+  const profile = mkdtempSync(join(tmpdir(), 'panda-settings-'))
   writeFileSync(join(profile, 'settings.json'), JSON.stringify({ welcomed: true }))
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_USER_DATA: profile, YOGURT_FAKE: '1',
+    ...process.env, PANDA_USER_DATA: profile, PANDA_FAKE: '1',
   } })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible()
-    await page.evaluate(() => window.yogurt.nav.go('/trash'))
+    await page.evaluate(() => window.panda.nav.go('/trash'))
     await expect(page.getByTestId('trash-page')).toBeVisible()
     const opener = page.getByTestId('search-open')
     await opener.focus()
@@ -22,7 +23,7 @@ test('Settings keeps the page, traps focus, closes and returns focus', async () 
     const modal = page.getByTestId('settings-dialog')
     await expect(modal).toBeVisible()
     await expect(page.getByTestId('settings-filter')).toBeFocused()
-    expect(await page.evaluate(() => window.yogurt.nav.current())).toBe('/trash')
+    expect(await page.evaluate(() => window.panda.nav.current())).toBe('/trash')
     for (let i = 0; i < 20; i++) {
       await page.keyboard.press('Tab')
       // At either end the trap takes a moment to bring focus back round.
@@ -49,13 +50,12 @@ test('Settings keeps the page, traps focus, closes and returns focus', async () 
     await expect(page.getByTestId('settings-filter')).toBeFocused()
     await expect(page.getByTestId('settings-filter')).toHaveAttribute('placeholder', 'Search settings')
     const nav = modal.getByRole('navigation', { name: 'Settings', exact: true })
-    for (const [label, detail] of [['Keyboard shortcuts', 'keyboard-shortcuts'], ['Updates', 'updates']]) {
-      const shortcut = nav.getByRole('button', { name: label, exact: true })
-      await shortcut.click()
-      await expect(page.getByTestId('settings-page-general-' + detail)).toBeVisible()
-      await expect(shortcut).toHaveAttribute('aria-current', 'page')
-      await expect(nav.locator('[aria-current="page"]')).toHaveCount(1)
-    }
+    const shortcut = nav.getByRole('button', { name: 'Keyboard shortcuts', exact: true })
+    await shortcut.click()
+    await expect(page.getByTestId('settings-page-general-keyboard-shortcuts')).toBeVisible()
+    await expect(shortcut).toHaveAttribute('aria-current', 'page')
+    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1)
+    await expect(nav.getByRole('button', { name: 'Updates', exact: true })).toHaveCount(0)
     await page.getByTestId('settings-close').click()
     await expect(modal).toHaveCount(0)
     await expect(corner).toBeFocused()
@@ -71,14 +71,15 @@ test('Settings keeps the page, traps focus, closes and returns focus', async () 
     await expect(page.getByTestId('trash-page')).toBeVisible()
 
     for (const [address, section] of [['calendar', 'connections-calendars'], ['recordings', 'storage'], ['notes-model', 'recording-summary-options'], ['import', 'import']]) {
-      await page.evaluate(address => window.yogurt.nav.go('/settings/' + address), address)
+      await page.evaluate(address => window.panda.nav.go('/settings/' + address), address)
       await expect(page.getByTestId('settings-page-' + section)).toBeVisible()
-      await expect.poll(() => page.evaluate(() => window.yogurt.nav.current())).toBe('/trash')
+      await expect.poll(() => page.evaluate(() => window.panda.nav.current())).toBe('/trash')
     }
     const filter = page.getByTestId('settings-filter')
-    await expect(page.getByTestId('settings-nav-shared-links')).toHaveCount(0)
+    // no such page any more; screen sharing is what comes nearest
     await filter.fill('Shared links')
-    await expect(page.getByText('No settings match', { exact: true })).toBeVisible()
+    await expect(page.locator('.settings-nav-result').first()).toBeVisible()
+    await expect(page.locator('#settings-nav-results').getByText('Shared links')).toHaveCount(0)
     await filter.fill('battery')
     await page.locator('.settings-nav-result').getByText('Transcribe', { exact: true }).click()
     await expect(page.getByTestId('settings-transcription-timing')).toBeFocused()

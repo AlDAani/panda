@@ -15,8 +15,8 @@ const label = (kind: NotesAiKind) => kind === 'local' ? osWords({ mac: t('Local 
 /** one plain line on what each choice is */
 const about = (kind: NotesAiKind) => ({
   local: () => osWords({ mac: t('Runs on this Mac. Nothing leaves it.'), other: t('Runs on this PC. Nothing leaves it.') }),
-  claude: () => osWords({ mac: t('Uses the Claude Code app on this Mac with your Claude account. Yogurt never sees your sign-in.'), other: t('Uses the Claude Code app on this PC with your Claude account. Yogurt never sees your sign-in.') }),
-  codex: () => osWords({ mac: t('Uses the Codex app on this Mac with your ChatGPT account. Yogurt never sees your sign-in.'), other: t('Uses the Codex app on this PC with your ChatGPT account. Yogurt never sees your sign-in.') }),
+  claude: () => osWords({ mac: t('Uses the Claude Code app on this Mac with your Claude account. Panda never sees your sign-in.'), other: t('Uses the Claude Code app on this PC with your Claude account. Panda never sees your sign-in.') }),
+  codex: () => osWords({ mac: t('Uses the Codex app on this Mac with your ChatGPT account. Panda never sees your sign-in.'), other: t('Uses the Codex app on this PC with your ChatGPT account. Panda never sees your sign-in.') }),
   ollama: () => osWords({ mac: t('Uses {name} on this Mac. Nothing leaves it.', { name: 'Ollama' }), other: t('Uses {name} on this PC. Nothing leaves it.', { name: 'Ollama' }) }),
   lmstudio: () => osWords({ mac: t('Uses {name} on this Mac. Nothing leaves it.', { name: 'LM Studio' }), other: t('Uses {name} on this PC. Nothing leaves it.', { name: 'LM Studio' }) }),
   server: () => t('Any server with an OpenAI-style API, like Ollama, LM Studio or OpenRouter.'),
@@ -60,11 +60,11 @@ export function NotesAiSettings() {
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<Said>()
   const [setup, setSetup] = useState<SetupState>()
-  const refresh = () => window.yogurt.notesAi.state().then(s => { setState(s); setDraft(s.current) })
+  const refresh = () => window.panda.notesAi.state().then(s => { setState(s); setDraft(s.current) })
   useEffect(() => {
     void refresh()
-    const off = window.yogurt.setup.onState(setSetup)
-    void window.yogurt.setup.state().then(s => setSetup(current => current ?? s))
+    const off = window.panda.setup.onState(setSetup)
+    void window.panda.setup.state().then(s => setSetup(current => current ?? s))
     return off
   }, [])
 
@@ -73,14 +73,14 @@ export function NotesAiSettings() {
   // the pick with its address tidied, as it is named and saved
   const tidy = pick && { ...pick, ...(url ? { url } : {}) }
   const changed = !!pick && !!current && (pick.kind !== current.kind || (pick.model ?? '') !== (current.model ?? '') || (pick.kind === 'server' && (url !== current.url || !!key.trim())))
-  const listModels = () => { if (pick?.kind === 'server' && url) void window.yogurt.notesAi.models(url, key || undefined).then(setListed, () => setListed([])) }
+  const listModels = () => { if (pick?.kind === 'server' && url) void window.panda.notesAi.models(url, key || undefined).then(setListed, () => setListed([])) }
   useEffect(listModels, [url])
 
   const choose = (kind: string) => {
     const k = kind as NotesAiKind
     setSaid(undefined); setKey('')
     // what switching back downloads may have changed since (a model downloaded from the list below)
-    if (k === 'local') void window.yogurt.notesAi.state().then(setState)
+    if (k === 'local') void window.panda.notesAi.state().then(setState)
     if (k === current?.kind) { setDraft(current); return }
     const models = k === 'ollama' || k === 'lmstudio' ? state?.models[k] ?? [] : []
     setDraft({ kind: k, ...(models[0] ? { model: models[0] } : {}) })
@@ -90,22 +90,22 @@ export function NotesAiSettings() {
     if (!tidy || busy) return
     setBusy(true); setSaid(undefined)
     try {
-      const r = await window.yogurt.notesAi.use({ ...tidy, ...(key.trim() ? { key } : {}) })
+      const r = await window.panda.notesAi.use({ ...tidy, ...(key.trim() ? { key } : {}) })
       if (!r.ok) { setSaid({ kind: 'failed', text: r.error, ...(r.signIn ? { signIn: r.signIn } : {}) }); return }
       if (tidy.kind !== 'local') setSaid({ kind: 'using', name: name!, localBytes: r.localBytes })
       setKey('')
       await refresh()
-    } catch { setSaid({ kind: 'failed', text: t("Yogurt couldn't change the notes model.") }) }
+    } catch { setSaid({ kind: 'failed', text: t("Panda couldn't change the notes model.") }) }
     finally { setBusy(false) }
   }
   const deleteLocal = async () => {
     setBusy(true)
-    try { setSaid({ kind: 'freed', bytes: await window.yogurt.notesAi.deleteLocal() }) }
-    catch { setSaid({ kind: 'failed', text: t('Yogurt couldn’t remove these files.') }) }
+    try { setSaid({ kind: 'freed', bytes: await window.panda.notesAi.deleteLocal() }) }
+    catch { setSaid({ kind: 'failed', text: t('Panda couldn’t remove these files.') }) }
     finally { setBusy(false) }
   }
   const signIn = async (kind: 'claude' | 'codex') => {
-    const manual = await window.yogurt.notesAi.signIn(kind).catch(() => undefined)
+    const manual = await window.panda.notesAi.signIn(kind).catch(() => undefined)
     setSaid(s => s?.kind === 'failed' ? { ...s, ...(manual ? { manual } : {}) } : s)
   }
 
@@ -194,7 +194,7 @@ export function NotesAiSettings() {
         <Info size={14} aria-hidden="true" />
         <div>
           <p className="settings-label">{t('Keep the local models as a backup?')}</p>
-          <p data-testid="notes-ai-backup-text">{t('Yogurt uses them when {name} can’t be reached. Delete them to free {size}.', { name: said.name, size: modelSize(said.localBytes) })}</p>
+          <p data-testid="notes-ai-backup-text">{t('Panda uses them when {name} can’t be reached. Delete them to free {size}.', { name: said.name, size: modelSize(said.localBytes) })}</p>
           <SettingsActions className="notes-ai-banner-actions">
             <button type="button" data-testid="notes-ai-keep" className="workspace-button settings-action" disabled={busy} onClick={() => setSaid({ ...said, localBytes: 0 })}>{t('Keep')}</button>
             <button type="button" data-testid="notes-ai-delete" className="workspace-button settings-action" disabled={busy} onClick={() => void deleteLocal()}>{t('Delete')}</button>

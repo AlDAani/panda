@@ -7,8 +7,8 @@ export function usePreCall(meetingId: string) {
   const [state, setState] = useState<PreCallState | null>(null)
   useEffect(() => {
     let alive = true, received = false
-    const off = window.yogurt.preCall.onChange(value => { received = true; setState(value) })
-    void window.yogurt.preCall.state().then(value => { if (alive && !received) setState(value) }).catch(() => {})
+    const off = window.panda.preCall.onChange(value => { received = true; setState(value) })
+    void window.panda.preCall.state().then(value => { if (alive && !received) setState(value) }).catch(() => {})
     return () => { alive = false; off() }
   }, [])
   return state?.meetingId === meetingId ? state : null

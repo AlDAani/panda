@@ -7,7 +7,7 @@ import { fakeMeasure, measureSpeed, readWav, speedClipPath, speedStore } from '.
 import { wavBytes } from '../src/main/asr/transcribe'
 import type { WhisperServer } from '../src/main/asr/server'
 
-const dir = () => mkdtempSync(join(tmpdir(), 'yogurt-speed-'))
+const dir = () => mkdtempSync(join(tmpdir(), 'panda-speed-'))
 
 describe('the speed check (Windows and Linux)', () => {
   it('ships a 15 s clip of speech, 16 kHz mono', () => {
@@ -73,7 +73,7 @@ describe('the speed check (Windows and Linux)', () => {
       expect(s.stopped()).toBe(true)
     })
 
-    // #107: up to twice the clip is still timed, for a model that reads recordings after the meeting
+    // up to twice the clip is still timed, for a model that reads recordings after the meeting
     it('a reading that takes up to twice the clip is timed; longer is stopped: too slow by far', async () => {
       const slow = await standIn(1500)
       const timed = await measureSpeed('/m/ggml-small-q5_1.bin', { binary: 'x', clip: clip(1), server: () => slow.srv })

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn } from '../childProcess'
 import { helperPath } from '../calendar'
 
 /** The Mac helper's own times (epoch ms): it came up, asked to play, and first saw the sound playing */

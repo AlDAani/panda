@@ -144,7 +144,7 @@ describe('page shortcut and native menu routing', () => {
     let focused = false, menu: ((direction: 'undo' | 'redo') => void) | undefined
     const native = vi.fn(), setActive = vi.fn()
     vi.stubGlobal('document', { activeElement: { closest: () => focused ? {} : null } })
-    vi.stubGlobal('window', Object.assign(win, { yogurt: { os, pageUndo: { native, setActive, onCommand: (cb: typeof menu) => { menu = cb; return () => { menu = undefined } } } } }))
+    vi.stubGlobal('window', Object.assign(win, { panda: { os, pageUndo: { native, setActive, onCommand: (cb: typeof menu) => { menu = cb; return () => { menu = undefined } } } } }))
     const disconnect = connectPageUndo(page)
     const press = (key: string, shiftKey = false, extra = {}) => {
       const event = Object.assign(new Event('keydown', { cancelable: true }), { key, shiftKey, metaKey: os === 'darwin', ctrlKey: os !== 'darwin', ...extra })

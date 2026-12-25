@@ -94,7 +94,7 @@ describe('too little room on the graphics card for the notes', () => {
     expect(await llm.load('fixture.gguf', 32768, 8192)).toMatchObject({ gpu: false, gpuLayers: 0 })
     expect(fake.loads).toEqual([undefined, { fitContext: { contextSize: 8192 } }, 0])
   })
-  it('with graphics that say they have no room even with no layers on them (an Intel Arc, #57), runs with the graphics off', async () => {
+  it('with graphics that say they have no room even with no layers on them (an Intel Arc), runs with the graphics off', async () => {
     fake.contextFails = 3
     const r = await createLlm().load('fixture.gguf', 32768, 8192)
     expect(r).toMatchObject({ gpu: false, gpuLayers: 0 })
@@ -104,7 +104,7 @@ describe('too little room on the graphics card for the notes', () => {
     fake.contextFails = 4
     await expect(createLlm().load('fixture.gguf', 32768, 8192)).rejects.toThrow(/too large/)
   })
-  it('a model too big for the card that fails to load at all loads again with fewer layers there (#37)', async () => {
+  it('a model too big for the card that fails to load at all loads again with fewer layers there', async () => {
     fake.loadFails = 1
     const llm = createLlm()
     expect(await llm.load('fixture.gguf', 32768, 8192)).toMatchObject({ gpu: 'vulkan', gpuLayers: 20 })
@@ -122,7 +122,7 @@ describe('too little room on the graphics card for the notes', () => {
   })
 })
 
-describe('the card\'s real memory, and fewer layers after it ran out (#165)', () => {
+describe('the card\'s real memory, and fewer layers after it ran out', () => {
   it('a card next to built-in graphics: the model plans for the card\'s own memory only', async () => {
     fake.vram = { total: 21.2 * 1024 ** 3, unifiedSize: 17.2 * 1024 ** 3 }
     await createLlm({ platform: 'win32' }).load('fixture.gguf', 32768, 8192)
@@ -153,7 +153,7 @@ describe('the card\'s real memory, and fewer layers after it ran out (#165)', ()
   })
 })
 
-describe('the embedding model when the card is full (#190)', () => {
+describe('the embedding model when the card is full', () => {
   it('loads once, on the card, when it fits', async () => {
     expect(await createLlm().embed('embed.gguf', ['a'])).toEqual([[1, 2]])
     expect(fake.loads).toEqual([undefined])
@@ -180,7 +180,7 @@ describe('the embedding model when the card is full (#190)', () => {
   })
 })
 
-describe('what the engine says goes to the log it is given (main.log, #190)', () => {
+describe('what the engine says goes to the log it is given (main.log)', () => {
   it('the fallback and the graphics memory it plans for', async () => {
     fake.vram = { total: 16 * 1024 ** 3, unifiedSize: 0 }
     fake.embedFails = 1

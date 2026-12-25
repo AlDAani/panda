@@ -13,7 +13,7 @@ const dirs: string[] = []
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 function setup(o: { kept?: boolean; reply?: (ai: NotesAi & { key?: string }) => Promise<string>; found?: Awaited<ReturnType<Parameters<typeof createNotesAiSettings>[0]['detect']>> } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-notes-ai-'))
+  const dir = mkdtempSync(join(tmpdir(), 'panda-notes-ai-'))
   dirs.push(dir)
   const file = join(dir, 'settings.json')
   const log: string[] = []
@@ -141,6 +141,6 @@ describe('choosing another AI for notes', () => {
     // still offered, so the current choice shows
     expect(gone.offered).toContain('claude')
     updateSettings(a.file, { notesAi: { kind: 'ollama', model: 'qwen3:8b' } })
-    expect((await a.settings.state()).problem).toBe('Yogurt couldn’t reach Ollama. Check that it’s running.')
+    expect((await a.settings.state()).problem).toBe('Panda couldn’t reach Ollama. Check that it’s running.')
   })
 })

@@ -35,8 +35,8 @@ describe('toClipboard', () => {
     try {
       setLanguage('ja')
       const { text, html } = toClipboard('計画', true)
-      expect(text).toBe('計画\n\nYogurt で録音 · yogurt.so')
-      expect(html).toContain('>Yogurt</a> で録音 · yogurt.so')
+      expect(text).toBe('計画\n\nPanda で録音 · github.com/AlDAani/panda')
+      expect(html).toContain('<a href="https://github.com/AlDAani/panda" style="color:inherit">Panda</a> で録音</small>')
     } finally {
       setLanguage(previous)
     }
@@ -66,8 +66,8 @@ describe('toMarkdownFile', () => {
     expect(file).toContain('**Maya** (0:06)\n\nHello \\*there\\*')
     expect(file).toContain('**Them** (1:10)\n\nHm.')
   })
-  it('says on the date line that Yogurt recorded it, with a link', () => {
-    expect(file.split('\n')[2]).toMatch(/^.*2026.* · Recorded with \[Yogurt\]\(https:\/\/yogurt\.so\)$/)
+  it('says on the date line that Panda recorded it, with a link', () => {
+    expect(file.split('\n')[2]).toMatch(/^.*2026.* · Recorded with \[Panda\]\(https:\/\/github\.com\/AlDAani\/panda\)$/)
   })
   it('leaves out the transcript section when nothing was heard', () => expect(toMarkdownFile(meeting, 'x', [])).not.toContain('Transcript'))
   it.each(['| --- | --- |', '| :--- | ---: |'])('keeps table text and its alignment row when copying or exporting: %s', rule => {

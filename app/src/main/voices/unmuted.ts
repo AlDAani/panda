@@ -1,5 +1,5 @@
 /**
- * Names for voices from who was unmuted while they spoke (#230). Zoom 7.2.5 never marks who is talking, and in a big
+ * Names for voices from who was unmuted while they spoke. Zoom 7.2.5 never marks who is talking, and in a big
  * call several people stay unmuted, so no single moment names anyone. Over a whole meeting, though, a voice speaks
  * while its own person is unmuted, and that person is unmuted far more then than usual. A voice gets a name only when
  * exactly one person fits: unmuted for most of what the voice said, not unmuted most of the meeting anyway, and much
@@ -19,7 +19,7 @@ const MAX_USUAL = 0.6
 /** and was unmuted this many times more often while the voice spoke than usual */
 const LIFT = 1.5
 
-/** The moments who is unmuted changes, from the call readings, without the person using Yogurt */
+/** The moments who is unmuted changes, from the call readings, without the person using Panda */
 export function unmutedPoints(samples: ReadonlyArray<{ ms: number; ok?: boolean; unmuted?: string[]; me: string | null }>, myNames: string[] = []): UnmutedPoint[] {
   const mine = new Set([...myNames].filter(Boolean).map(n => n.toLocaleLowerCase()))
   const out: UnmutedPoint[] = []

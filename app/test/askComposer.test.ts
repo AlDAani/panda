@@ -46,7 +46,7 @@ it('renders the panel input editable and autofocusable while its conversation is
 
 it('retains typing across pending-ID handoff and failed persistence without carrying it into a new conversation', async () => {
   const draft = vi.fn().mockRejectedValue(new Error('write failed'))
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), yogurt: {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), panda: {
     conversations: { draft, get: vi.fn().mockResolvedValue({ draft: 'Older saved draft' }), onChange: () => () => {} },
     meetings: { onChange: () => () => {} }, folders: { onChange: () => () => {} },
   } })
@@ -98,7 +98,7 @@ it('keeps the latest recording event when a slower initial read arrives', async 
 
 it.each([true, false])('keeps a blocked field focusable and preserves the draft through recording stop (panel %s)', panel => {
   const ask = vi.fn(), draft = vi.fn()
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), yogurt: { os: 'darwin', conversations: { ask, draft } } })
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), panda: { os: 'darwin', conversations: { ask, draft } } })
   const initial: ConversationView = { askBeta: true, id: 'draft', title: '', chips: [], draft: 'Keep this question', draftChips: [], firstChips: null,
     turns: [], waitsForMeeting: true, waitsForModel: false }
   const ui = createElement(AskConversation, { id: initial.id, initial, panel, home: !panel, onSelect() {}, onDeleted() {}, onSource() {} })
@@ -121,7 +121,7 @@ it.each([true, false])('keeps a blocked field focusable and preserves the draft 
 
 it.each([['darwin', true, true], ['darwin', false, false], ['win32', true, false], ['linux', true, false]] as const)(
   'uses the conversation wait while the first recording snapshot is pending (%s, wait %s)', (os, waitsForMeeting, locked) => {
-    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), yogurt: { os } })
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), panda: { os } })
     const initial: ConversationView = { askBeta: true, id: 'call', title: '', chips: [], draft: '', draftChips: [], firstChips: null,
       turns: [], waitsForMeeting, waitsForModel: false }
     const ui = createElement(AskConversation, { id: initial.id, initial, panel: true, recording: true, onSelect() {}, onDeleted() {}, onSource() {} })
@@ -220,7 +220,7 @@ it.each([false, true])('keeps each saved turn in its captured presentation when 
 
 it.each([true, false])('sends the open note separately from the selected scope only in the panel (panel %s)', panel => {
   const ask = vi.fn().mockResolvedValue('chat')
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), yogurt: { conversations: { ask } } })
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), panda: { conversations: { ask } } })
   vi.stubGlobal('document', { activeElement: null })
   const initial: ConversationView = { askBeta: true, id: 'chat', title: '', chips: [{ kind: 'meeting', id: 'selected', title: 'Review' }],
     draft: 'Rename this', draftChips: [], firstChips: null, turns: [], waitsForMeeting: false, waitsForModel: false }
@@ -232,7 +232,7 @@ it.each([true, false])('sends the open note separately from the selected scope o
 
 it.each([true, false])('Enter queues during an answer and leaves Stop on the active turn (panel %s)', panel => {
   const ask = vi.fn().mockResolvedValue('thread'), stop = vi.fn()
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), yogurt: { conversations: { ask, stop } } })
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), panda: { conversations: { ask, stop } } })
   vi.stubGlobal('document', { activeElement: null })
   const initial: ConversationView = { askBeta: true, id: 'thread', title: 'Plan', chips: [], draft: 'When is it due?', draftChips: [], firstChips: [],
     turns: [{ id: 1, question: 'What was decided?', status: 'answering', answer: 'The plan', sources: [] }], waitsForMeeting: false, waitsForModel: false }
@@ -264,7 +264,7 @@ it.each([true, false])('Enter queues during an answer and leaves Stop on the act
 
 it.each([['darwin', true], ['win32', false], ['linux', true]] as const)('the %s shortcut and either queued line send the oldest question and preserve the draft', (os, panel) => {
   const stop = vi.fn(), ask = vi.fn(), mac = os === 'darwin'
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: true }), yogurt: { os, conversations: { stop, ask } } })
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: true }), panda: { os, conversations: { stop, ask } } })
   const initial: ConversationView = { askBeta: true, id: 'queue', title: 'Plan', chips: [], draft: 'Still typing', draftChips: [], firstChips: [],
     turns: [
       { id: 3, question: 'What was decided?', status: 'answering', answer: 'The plan', sources: [] },

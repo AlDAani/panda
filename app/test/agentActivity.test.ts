@@ -67,7 +67,7 @@ it('keeps working between tool calls and while writing, stopping only at a termi
     const html = render()
     expect(html).not.toContain('class="chat-step"')
     expect(html).toContain('4.2 sec')
-    expect(html).toContain(status === 'done' ? 'Searched for “paper guide” and found 1 meeting. · 4.2 sec' : status === 'stopped' ? 'Stopped' : 'Yogurt couldn&#x27;t answer that.')
+    expect(html).toContain(status === 'done' ? 'Searched for “paper guide” and found 1 meeting. · 4.2 sec' : status === 'stopped' ? 'Stopped' : 'Panda couldn’t answer that.')
     expect(html).toContain('role="status"')
   }
   turn.steps = [{ kind: 'summary', title: 'Old saved meeting' }]
@@ -178,7 +178,7 @@ it('uses saved titles for older reads and never counts a search result alone as 
   expect(header()).not.toContain('and 1 more')
 })
 
-it.each(['thinking', 'between', 'read', 'search', 'writing', 'done', 'failed', 'stopped'] as const)('shows the existing yogurt dots only while working without answer words in %s', state => {
+it.each(['thinking', 'between', 'read', 'search', 'writing', 'done', 'failed', 'stopped'] as const)('shows the existing dots only while working without answer words in %s', state => {
   const turn: ConversationTurn = { id: 1, question: '', answer: state === 'writing' ? 'First words' : '', sources: [], status: state === 'done' || state === 'failed' || state === 'stopped' ? state : 'answering',
     steps: state === 'thinking' ? [] : [stepFor(state === 'read' ? 'get_summary' : 'search_words', state === 'read' || state === 'search' ? 'running' : 'done')] }
   const html = renderToStaticMarkup(createElement(AgentActivity, { turn, onSource() {} }))
@@ -208,7 +208,7 @@ it('keeps the completed header total and screen-reader status while hiding row t
 
 it('shows both saved titles and sends only the conversation and turn for Undo while available', async () => {
   const undoAction = vi.fn()
-  vi.stubGlobal('window', { yogurt: { conversations: { undoAction } } })
+  vi.stubGlobal('window', { panda: { conversations: { undoAction } } })
   const action = { kind: 'rename' as const, meetingId: 'note', before: { title: 'Weekly review', titleSource: 'auto' as const }, title: 'Pricing review' }
   const turn: ConversationTurn = { id: 7, question: '', answer: '', sources: [], status: 'stopped', steps: [{ kind: 'rename', action }] }
   const render = (canUndo: boolean) => renderToStaticMarkup(createElement(AskActionCard, { turn: { ...turn, canUndo }, id: 'chat' }))
@@ -230,7 +230,7 @@ it('shows both saved titles and sends only the conversation and turn for Undo wh
 
 it('asks before moving, sends just the decision and offers Undo only after approval', async () => {
   const decideAction = vi.fn().mockResolvedValue(true), undoAction = vi.fn().mockResolvedValue(true)
-  vi.stubGlobal('window', { yogurt: { conversations: { decideAction, undoAction } } })
+  vi.stubGlobal('window', { panda: { conversations: { decideAction, undoAction } } })
   const render = (status: 'pending' | 'dismissed' | 'done', undone = false) => {
     vi.mocked(jsxDEV).mockClear()
     const step: AgentStep = {

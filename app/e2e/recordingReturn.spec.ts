@@ -1,21 +1,21 @@
-import { meterHeights } from './meterGeometry'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 test('recording rows keep keyboard controls and microphone choices; note controls stay in the toolbar', async () => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_BACKGROUND: '1', YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-recording-menus-')),
+    ...process.env, PANDA_BACKGROUND: '1', PANDA_FAKE: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-recording-menus-')),
   } })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible()
     await page.getByTestId('new-note').click()
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
-    const id = (await page.evaluate(() => window.yogurt.nav.current())).slice('/note/'.length)
-    const confirmed = async (paused: boolean) => expect.poll(() => page.evaluate(async id => !!(await window.yogurt.meetings.get(id))?.paused, id)).toBe(paused)
-    await page.evaluate(() => window.yogurt.nav.go(''))
+    const id = (await page.evaluate(() => window.panda.nav.current())).slice('/note/'.length)
+    const confirmed = async (paused: boolean) => expect.poll(() => page.evaluate(async id => !!(await window.panda.meetings.get(id))?.paused, id)).toBe(paused)
+    await page.evaluate(() => window.panda.nav.go(''))
     const row = page.locator(`[data-row-id="${id}"]`)
     const menu = page.getByTestId('meeting-row-menu')
     const link = row.locator('.native-meeting-link'), status = link.locator('.meeting-meta')
@@ -41,7 +41,7 @@ test('recording rows keep keyboard controls and microphone choices; note control
     const yeti = micMenu.getByRole('menuitemradio', { name: 'Yeti Stereo Microphone', exact: true })
     await yeti.press('Enter')
     await expect(yeti).toHaveAttribute('aria-checked', 'true')
-    await expect.poll(async () => (await page.evaluate(() => window.yogurt.audio.mics())).choice).toBe('fake-yeti')
+    await expect.poll(async () => (await page.evaluate(() => window.panda.audio.mics())).choice).toBe('fake-yeti')
     await confirmed(true)
     await expect(menu).toBeVisible()
     await page.keyboard.press('Escape')
@@ -66,7 +66,7 @@ test('recording rows keep keyboard controls and microphone choices; note control
       if (!paused) { await page.getByTestId('note-pause').press('Enter'); await confirmed(true) }
     }
     await page.getByTestId('note-stop').click()
-    await expect.poll(() => page.evaluate(async id => (await window.yogurt.meetings.get(id))?.state, id)).toMatch(/^(stopped|done)$/)
+    await expect.poll(() => page.evaluate(async id => (await window.panda.meetings.get(id))?.state, id)).toMatch(/^(stopped|done)$/)
     await expect(page.getByTestId('note-resume')).toBeEnabled()
     // The summary lands just after Stop and focuses its tab, which would close a menu opened that same moment.
     await expect(page.getByTestId('note-summary-tab')).toHaveAttribute('aria-selected', 'true')
@@ -80,7 +80,7 @@ test('recording rows keep keyboard controls and microphone choices; note control
     await expect(noteMenu.getByTestId('meeting-recording-pause')).toHaveCount(0)
     await expect(noteMenu.getByTestId('meeting-recording-stop')).toHaveCount(0)
     await page.keyboard.press('Escape')
-    await page.evaluate(() => window.yogurt.nav.go(''))
+    await page.evaluate(() => window.panda.nav.go(''))
     await row.click({ button: 'right' })
     await expect(menu.getByRole('menuitem').nth(0)).toHaveText('Select')
     await expect(menu.getByTestId('meeting-recording-pause')).toHaveCount(0)
@@ -89,11 +89,11 @@ test('recording rows keep keyboard controls and microphone choices; note control
     await page.keyboard.press('Escape')
     await page.getByTestId('new-note').click()
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
-    const nextId = (await page.evaluate(() => window.yogurt.nav.current())).slice('/note/'.length)
-    await page.evaluate(() => window.yogurt.nav.go(''))
+    const nextId = (await page.evaluate(() => window.panda.nav.current())).slice('/note/'.length)
+    await page.evaluate(() => window.panda.nav.go(''))
     await page.locator(`[data-row-id="${nextId}"]`).click({ button: 'right' })
     await menu.getByRole('menuitem', { name: 'Stop', exact: true }).click()
     await expect(page.getByTestId('recording-return')).toHaveCount(0)
-    await expect.poll(() => page.evaluate(async id => (await window.yogurt.meetings.get(id))?.state, nextId)).toMatch(/^(stopped|done)$/)
+    await expect.poll(() => page.evaluate(async id => (await window.panda.meetings.get(id))?.state, nextId)).toMatch(/^(stopped|done)$/)
   } finally { await app.close() }
 })

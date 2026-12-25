@@ -1,12 +1,13 @@
 import { closeSettings } from './cornerNavigation'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { electron } from './electron'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 for (const width of [1100, 720]) for (const theme of ['light', 'dark'] as const) test(`Granola clears its card and remembers CSV imports (${width}, ${theme})`, async ({}, info) => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_GRANOLA: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-granola-')),
+    ...process.env, PANDA_FAKE: '1', PANDA_FAKE_GRANOLA: '1', PANDA_USER_DATA: mkdtempSync(join(tmpdir(), 'panda-granola-')),
   } })
   try {
     const page = await app.firstWindow()
@@ -14,7 +15,7 @@ for (const width of [1100, 720]) for (const theme of ['light', 'dark'] as const)
     const settings = page.getByTestId('import-settings')
     const result = settings.locator('.granola-result').getByRole('status')
     const anyCard = page.getByRole('article', { name: 'Use Granola?', exact: true, includeHidden: true })
-    await page.evaluate(() => window.yogurt.nav.go('/meetings'))
+    await page.evaluate(() => window.panda.nav.go('/meetings'))
     await expect(page.getByTestId('home')).toBeVisible()
     await page.setViewportSize({ width, height: width === 720 ? 520 : 760 })
     await page.emulateMedia({ colorScheme: theme })
@@ -33,13 +34,13 @@ for (const width of [1100, 720]) for (const theme of ['light', 'dark'] as const)
     await expect(settings.getByRole('heading', { name: 'Granola', exact: true })).toBeVisible()
     await closeSettings(page)
     await expect(page.getByTestId('home')).toBeVisible()
-    await expect.poll(() => page.evaluate(() => window.yogurt.granola.offer())).toBe(false)
+    await expect.poll(() => page.evaluate(() => window.panda.granola.offer())).toBe(false)
     await expect(anyCard).toHaveCount(0)
     await page.reload()
     await expect(page.getByTestId('home')).toBeVisible({ timeout: 15_000 })
-    await expect.poll(() => page.evaluate(() => window.yogurt.granola.offer())).toBe(false)
+    await expect.poll(() => page.evaluate(() => window.panda.granola.offer())).toBe(false)
     await expect(anyCard).toHaveCount(0)
-    await page.evaluate(() => window.yogurt.nav.go('/settings/import'))
+    await page.evaluate(() => window.panda.nav.go('/settings/import'))
     await expect(settings.getByRole('heading', { name: 'Granola', exact: true })).toBeVisible()
     // The three ways in are rows of one list: the account, a CSV file, an API key.
     const account = settings.getByTestId('granola-connect'), csv = settings.getByTestId('granola-csv'), apiKey = settings.getByTestId('granola-key')
@@ -71,8 +72,8 @@ for (const width of [1100, 720]) for (const theme of ['light', 'dark'] as const)
 
 for (const action of ['skip','csv'] as const) test('optional first-run Granola step: ' + action, async () => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
-    ...process.env, YOGURT_FAKE:'1', YOGURT_FAKE_PLATFORM:'darwin', YOGURT_FAKE_GRANOLA:'1', YOGURT_FAKE_PERMISSIONS:'granted',
-    YOGURT_FAKE_CALENDAR:'granted', YOGURT_USER_DATA:mkdtempSync(join(tmpdir(), 'yogurt-granola-first-run-')),
+    ...process.env, PANDA_FAKE:'1', PANDA_FAKE_PLATFORM:'darwin', PANDA_FAKE_GRANOLA:'1', PANDA_FAKE_PERMISSIONS:'granted',
+    PANDA_FAKE_CALENDAR:'granted', PANDA_USER_DATA:mkdtempSync(join(tmpdir(), 'panda-granola-first-run-')),
   } })
   try {
     const page = await app.firstWindow()
@@ -102,7 +103,7 @@ for (const action of ['skip','csv'] as const) test('optional first-run Granola s
     await page.getByTestId('setup-open').click()
     await expect(page.getByTestId('home')).toBeVisible({timeout:15_000})
     await expect(page.getByRole('article', {name:'Use Granola?', exact:true, includeHidden:true})).toHaveCount(0)
-    await page.evaluate(() => window.yogurt.nav.go('/settings/import'))
+    await page.evaluate(() => window.panda.nav.go('/settings/import'))
     const settings = page.getByTestId('import-settings')
     const result = settings.locator('.granola-result').getByRole('status')
     // Settings lists all three ways at once; the first run's CSV import shows its result on the CSV row

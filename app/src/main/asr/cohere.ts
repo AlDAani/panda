@@ -15,11 +15,11 @@ function library(): string | undefined {
 
 /**
  * cohere-server (cohereWorker.ts, bundled as workerPath) started in a utility process of Electron's, looking to
- * asr/server.ts like a program of its own: Yogurt's Electron can't run scripts as Node (its runAsNode fuse is off).
+ * asr/server.ts like a program of its own: Panda's Electron can't run scripts as Node (its runAsNode fuse is off).
  */
 export const forkCohere = (workerPath: string) => (args: string[]): ChildProcess => {
   const lib = library()
-  const p = utilityProcess.fork(workerPath, args, { serviceName: 'Yogurt Speech', stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...(lib ? { TRANSCRIBE_LIBRARY: lib } : {}) } })
+  const p = utilityProcess.fork(workerPath, args, { serviceName: 'Panda Speech', stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...(lib ? { TRANSCRIBE_LIBRARY: lib } : {}) } })
   const child = Object.assign(new EventEmitter(), {
     stderr: p.stderr, exitCode: null as number | null, signalCode: null as string | null,
     get pid() { return p.pid },

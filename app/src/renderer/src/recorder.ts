@@ -16,13 +16,13 @@ export function useRecorder() {
       }
       previous = next; setView(next)
     }
-    const off = window.yogurt.widget.onState(next => { updated = true; take(next) })
-    void window.yogurt.widget.state().then(next => { if (active && !updated) take(next) })
+    const off = window.panda.widget.onState(next => { updated = true; take(next) })
+    void window.panda.widget.state().then(next => { if (active && !updated) take(next) })
     return () => { active = false; off() }
   }, [])
   const stop = (id: string, pointer: boolean) => {
     if (view?.kind !== 'recording' || view.meetingId !== id || stopping.current === id) return false
-    window.yogurt.meetings.stop(id)
+    window.panda.meetings.stop(id)
     stopping.current = id; setStopped({ id, pointer })
     return true
   }

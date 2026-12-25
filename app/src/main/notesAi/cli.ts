@@ -1,10 +1,13 @@
-import { spawn } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
+import { execFile, spawn } from '../childProcess'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import type { Llm } from '../notes/enhance'
 import { notesAiFailed } from './error'
 import { notesAiTool } from '../../shared/notesAi'
+import { removeSoon } from '../heldFile'
 import { cliPlaces } from './detect'
 
 /**
@@ -15,6 +18,18 @@ import { cliPlaces } from './detect'
 
 /** a long meeting's notes take a minute or two; this is far past that */
 const TIMEOUT_MS = 10 * 60_000
+
+/** each run's own folder, in the computer's folder for temporary files */
+const FOLDER = 'panda-ai-'
+/** Folders of runs that Panda did not outlive: on Windows one can go only after its program, and Panda may have quit by then. */
+export async function clearLeftovers(now = Date.now()) {
+  for (const name of await readdir(tmpdir()).catch(() => [])) {
+    if (!name.startsWith(FOLDER)) continue
+    const path = join(tmpdir(), name), made = await stat(path).then((s) => s.mtimeMs, () => now)
+    // a younger one may be in use, by a Panda of another profile
+    if (now - made > 2 * TIMEOUT_MS) await removeSoon(path).catch((e) => console.warn('NOTES', 'an old folder of the AI could not be removed', e.message))
+  }
+}
 
 /** what the notes need, and nothing about coding */
 const SYSTEM = 'You help a person with their meeting notes. Do exactly what each request asks, and answer with only the text it asks for.'
@@ -42,6 +57,12 @@ function command(file: string, args: string[]): [string, string[], { windowsVerb
   return [process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${[file, ...args].map((a) => `"${a}"`).join(' ')}"`], { windowsVerbatimArguments: true }]
 }
 
+/** An npm .cmd on Windows is cmd.exe, and the program that writes is its child: ended alone, cmd.exe would leave it running */
+function end(child: ChildProcess) {
+  if (process.platform !== 'win32' || !child.pid) { child.kill(); return }
+  execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, (e) => { if (e) child.kill() })
+}
+
 const SIGNED_OUT = /not (logged|signed) in|\/login|\blogin\b|unauthori[sz]ed|\b401\b|invalid api key|authenticat/i
 
 export function cliLlm(o: { kind: 'claude' | 'codex'; file: string; signal?: AbortSignal; timeoutMs?: number }): Pick<Llm, 'chat'> {
@@ -49,7 +70,7 @@ export function cliLlm(o: { kind: 'claude' | 'codex'; file: string; signal?: Abo
   return {
     chat: (prompt, onToken, opts) => new Promise<string>((resolve, reject) => {
       if (!existsSync(o.file)) { reject(notesAiFailed.gone(name)); return }
-      const dir = mkdtempSync(join(tmpdir(), 'yogurt-ai-'))
+      const dir = mkdtempSync(join(tmpdir(), FOLDER))
       // the person's own hooks (sounds, notifications…) never run for a note
       if (o.kind === 'claude') writeFileSync(join(dir, 'settings.json'), JSON.stringify({ disableAllHooks: true }))
       const [file, args, extra] = command(o.file, o.kind === 'claude' ? claudeArgs(dir) : codexArgs(dir))
@@ -60,10 +81,12 @@ export function cliLlm(o: { kind: 'claude' | 'codex'; file: string; signal?: Abo
         done = true
         clearTimeout(timer)
         o.signal?.removeEventListener('abort', stop)
-        if (child.exitCode === null) child.kill()
-        rmSync(dir, { recursive: true, force: true })
         if (e) reject(e); else resolve(text)
+        if (child.exitCode === null) end(child)
+        // at once, for Panda may be on its way out: codex leaves its answer there. Windows keeps it until the program is gone (clear)
+        if (process.platform !== 'win32') try { rmSync(dir, { recursive: true, force: true }) } catch { /* the program still writes there */ }
       }
+      const clear = () => { void removeSoon(dir).catch((e) => console.warn('NOTES', 'a folder of the AI could not be removed', e.message)) }
       // stopped by the job: what was written stands, as with this computer's model
       const stop = () => finish()
       o.signal?.addEventListener('abort', stop, { once: true })
@@ -83,7 +106,7 @@ export function cliLlm(o: { kind: 'claude' | 'codex'; file: string; signal?: Abo
         }
       })
       child.stderr.on('data', (chunk: Buffer) => { err = (err + chunk.toString()).slice(-4000) })
-      child.on('error', (e: NodeJS.ErrnoException) => finish(e.code === 'ENOENT' ? notesAiFailed.gone(name) : notesAiFailed.answer(name, e.message)))
+      child.on('error', (e: NodeJS.ErrnoException) => { if (!child.pid) clear(); finish(e.code === 'ENOENT' ? notesAiFailed.gone(name) : notesAiFailed.answer(name, e.message)) })
       child.on('close', (code) => {
         if (done) return
         if (o.kind === 'codex' && code === 0) {
@@ -96,6 +119,8 @@ export function cliLlm(o: { kind: 'claude' | 'codex'; file: string; signal?: Abo
         const said = (result?.error ? result.text : '') || err.trim().split('\n').filter(Boolean).at(-1) || `exit ${code}`
         finish(SIGNED_OUT.test(`${said}\n${err}`) ? notesAiFailed.signedOut(name, o.kind) : notesAiFailed.answer(name, said))
       })
+      // after the answer is read, and once more when the program is gone: Windows keeps a folder a program stands in
+      child.on('close', clear)
       child.stdin.on('error', () => { /* it quit before reading: its exit says why */ })
       child.stdin.end(promptWith(prompt, opts?.before))
     }),

@@ -1,18 +1,18 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { renameNow } from '../heldFile'
 import { dirname, join } from 'node:path'
-import { AFTER_MEETING_RTF } from '@yogurt/picker'
+import { AFTER_MEETING_RTF } from '@panda/picker'
 import type { SpeedDeps, SpeedResult } from '../setup'
 import { createWhisperServer, type WhisperServer } from './server'
 import { createParakeetReader, createTranscriber } from './transcribe'
 
 /**
  * Windows and Linux: how fast whisper reads speech on this computer, timed once at setup on a bundled clip with the app's
- * own launcher and request (same threads, VAD, beam 5, graphics with the fall back to the processor). Plain Node only
- * (scripts/speed-check-smoke.mjs runs it on CI).
+ * own launcher and request (same threads, VAD, beam 5, graphics with the fall back to the processor). Plain Node only.
  */
 
 const CLIP = 'clip.wav'
-/** the bundled clip (resources/speed, Windows and Linux builds only): John F. Kennedy, 15.4 s, 16 kHz mono */
+/** the bundled clip (resources/speed; a Mac tries Parakeet on it): John F. Kennedy, 15.4 s, 16 kHz mono */
 export function speedClipPath(): string | undefined {
   const candidates = [
     process.resourcesPath && join(process.resourcesPath, 'speed', CLIP),
@@ -56,7 +56,7 @@ export function stopTiming() { for (const s of timing) s.kill(); timing.clear() 
  * The realtime factor of one careful (beam 5) reading of the clip: time taken over its length. The first 3 s are read
  * once beforehand, so loading and the graphics' first-run work are not counted. A reading that takes longer than
  * AFTER_MEETING_RTF times the clip is stopped: null, too slow by far (up to that it can still read recordings after the
- * meeting, #107).
+ * meeting).
  */
 export async function measureSpeed(model: string, o: MeasureOpts): Promise<{ rtf: number | null; gpuOff: boolean }> {
   const srv = o.server?.(model) ?? createWhisperServer({ binary: o.binary, model, pidFile: o.pidFile, vadModel: o.vadModel, gpuFallback: !o.cpu, cpuOnly: o.cpu, startTimeoutMs: 180_000, backoffMs: [0], checkGpu: (url) => hearsClip(url, readWav(readFileSync(o.clip)).subarray(0, 5 * 16000)) })
@@ -113,7 +113,7 @@ export async function measureParakeet(model: string, o: { binary: string; clip: 
 }
 
 /**
- * Does whisper at this address hear the clip's words? Some graphics cards (#92 an Adreno, #76 a Radeon RX 9070 XT) load
+ * Does whisper at this address hear the clip's words? Some graphics cards (an Adreno, a Radeon RX 9070 XT) load
  * whisper and answer every request with nothing, without an error: two words or more is hearing it.
  */
 export async function hearsClip(url: string, samples: Float32Array, fetchFn?: typeof fetch): Promise<boolean> {
@@ -132,7 +132,10 @@ export function clipStart(seconds = 5): Float32Array | null {
 export function speedStore(file: string): Pick<SpeedDeps, 'load' | 'save'> & { forget(): void } {
   return {
     load() { try { return JSON.parse(readFileSync(file, 'utf8')) as SpeedResult } catch { return undefined } },
-    save(r) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file + '.tmp', JSON.stringify(r, null, 2)); renameSync(file + '.tmp', file) },
+    /** one that could not be kept only means that the models are timed again at the next start */
+    save(r) {
+      try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file + '.tmp', JSON.stringify(r, null, 2)); renameNow(file + '.tmp', file) } catch (e) { console.warn('speed check: the result could not be kept', e) }
+    },
     /** the graphics stopped working for whisper after a check timed with them: time again on the next start */
     forget() {
       try { const r = JSON.parse(readFileSync(file, 'utf8')) as SpeedResult; if (!r.gpuOff) writeFileSync(file, JSON.stringify({ ...r, key: '' }, null, 2)) } catch { /* nothing stored */ }
@@ -141,20 +144,20 @@ export function speedStore(file: string): Pick<SpeedDeps, 'load' | 'save'> & { f
 }
 
 /**
- * Fake mode: YOGURT_FAKE_RTF gives every model that time ("2"), or some of them ("whisper-small-q5_1=0.9,whisper-tiny-q5_1=0.2",
+ * Fake mode: PANDA_FAKE_RTF gives every model that time ("2"), or some of them ("whisper-small-q5_1=0.9,whisper-tiny-q5_1=0.2",
  * the rest 0.1); "slow" never finishes in time.
  */
 /** Fake mode: Parakeet's time the same way ("parakeet-tdt-0.6b-v3-q8_0=0.8" for it alone) */
-export const fakeParakeetMeasure = (env = process.env.YOGURT_FAKE_RTF ?? '', trouble = process.env.YOGURT_FAKE_PARAKEET) => async (path: string): Promise<number | null> => {
-  // YOGURT_FAKE_PARAKEET=broken: parakeet-server will not start here; deaf: it runs and hears nothing
+export const fakeParakeetMeasure = (env = process.env.PANDA_FAKE_RTF ?? '', trouble = process.env.PANDA_FAKE_PARAKEET) => async (path: string): Promise<number | null> => {
+  // PANDA_FAKE_PARAKEET=broken: parakeet-server will not start here; deaf: it runs and hears nothing
   if (trouble === 'broken') throw new Error('parakeet-server could not start (fake)')
   if (trouble === 'deaf') return null
   return (await fakeMeasure(env)(path)).rtf
 }
-/** Fake mode on a Mac: its try has no time to fail on (YOGURT_FAKE_RTF is about Windows and Linux), only the trouble above */
-export const fakeParakeetTry = (trouble = process.env.YOGURT_FAKE_PARAKEET) => fakeParakeetMeasure('', trouble)
+/** Fake mode on a Mac: its try has no time to fail on (PANDA_FAKE_RTF is about Windows and Linux), only the trouble above */
+export const fakeParakeetTry = (trouble = process.env.PANDA_FAKE_PARAKEET) => fakeParakeetMeasure('', trouble)
 
-export function fakeMeasure(env = process.env.YOGURT_FAKE_RTF ?? ''): SpeedDeps['measure'] {
+export function fakeMeasure(env = process.env.PANDA_FAKE_RTF ?? ''): SpeedDeps['measure'] {
   return async (path) => {
     const parse = (v: string) => (v === 'slow' ? null : Number(v))
     if (env && !env.includes('=')) return { rtf: parse(env) }

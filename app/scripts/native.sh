@@ -1,20 +1,20 @@
 #!/bin/sh
-# Builds the Mac helpers (Apple Silicon) into resources/bin: yogurt-mac (calendar, mic apps, names from calls),
-# yogurt-audio (recording), yogurt-mcp (AI apps reading meetings), and whisper-server and parakeet-server (speech to text,
+# Builds the Mac helpers (Apple Silicon) into resources/bin: panda-mac (calendar, mic apps, names from calls),
+# panda-audio (recording), panda-mcp (AI apps reading meetings), and whisper-server and parakeet-server (speech to text,
 # built from a pinned whisper.cpp).
 # Skipped off a Mac, or when a helper is newer than its source.
 set -e
 [ "$(uname)" = "Darwin" ] || exit 0
 cd "$(dirname "$0")/.."
 mkdir -p resources/bin
-for name in yogurt-mac yogurt-audio yogurt-mcp; do
+for name in panda-mac panda-audio panda-mcp; do
   src=native/$name/main.swift
   plist=native/$name/Info.plist
   out=resources/bin/$name
   set -- "$src"
-  if [ "$name" = yogurt-mac ]; then set -- "$src" native/yogurt-mac/Clipboard.swift; fi
+  if [ "$name" = panda-mac ]; then set -- "$src" native/panda-mac/Clipboard.swift; fi
   if [ -f "$out" ] && [ "$out" -nt "$src" ] && [ "$out" -nt "$plist" ] && [ "$out" -nt "${2:-$src}" ]; then continue; fi
-  # the plist is embedded so the system's Calendar, Microphone and audio recording prompts have Yogurt's words.
+  # the plist is embedded so the system's Calendar, Microphone and audio recording prompts have Panda's words.
   # 14.4: Core Audio process taps arrived in 14.2, their permission prompt in 14.4
   xcrun swiftc -O -target arm64-apple-macos14.4 "$@" -o "$out" -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$plist"
   echo "built $out"
@@ -23,7 +23,6 @@ done
 # whisper-server: whisper.cpp at a pinned commit, Metal on, the Metal shaders embedded so it is one file.
 # The clone and build live in native/.whisper-build (gitignored); only the finished program is copied out.
 # native/whisper-server.patch is applied on top: with VAD on, a chunk with no speech in it crashed the server.
-# It also makes whisper pick a discrete graphics card over an integrated one (Windows and Linux; a Mac has one).
 # parakeet-server (native/parakeet-server) is built in the same tree, as one more example: Parakeet TDT through the
 # parakeet.h that this whisper.cpp carries, so there is no second runtime.
 WHISPER_TAG=v1.9.5
@@ -43,7 +42,11 @@ if [ ! -f "$out" ] || [ ! -f "$pk" ] || [ "$0" -nt "$out" ] || [ native/whisper-
   git -C "$dir" apply "$PWD/native/whisper-server.patch"
   rm -rf "$dir/examples/parakeet-server" && cp -R native/parakeet-server "$dir/examples/parakeet-server"
   echo 'add_subdirectory(parakeet-server)' >> "$dir/examples/CMakeLists.txt"
-  "$CMAKE" -S "$dir" -B "$dir/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+  # CMake refuses a build folder that was made at another path (the project moved, or was copied)
+  grep -qsxF "CMAKE_HOME_DIRECTORY:INTERNAL=$(pwd -P)/$dir" "$dir/build/CMakeCache.txt" || rm -rf "$dir/build"
+  # the messages of a failed check name the source file: by its place in whisper.cpp, not on this computer (check.mjs)
+  places="\"-ffile-prefix-map=$(pwd -P)/$dir=whisper.cpp\""
+  "$CMAKE" -S "$dir" -B "$dir/build" -DCMAKE_C_FLAGS="$places" -DCMAKE_CXX_FLAGS="$places" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
     -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DWHISPER_BUILD_TESTS=OFF \
     -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 >/dev/null
   "$CMAKE" --build "$dir/build" --config Release --target whisper-server parakeet-server -j "$(sysctl -n hw.ncpu)" >/dev/null

@@ -26,7 +26,7 @@ const attendees = [{ name: 'Attendee One', email: 'one@zeta.example' }, { name: 
 const meeting = { id: 'note', attendees, startedAt: 1, ownEmail: 'self@zeta.example' } as Meeting
 function setup(m: Meeting = meeting) {
   const renameAttendee = vi.fn().mockResolvedValue(true), changeAttendee = vi.fn().mockResolvedValue(true)
-  vi.stubGlobal('window', { yogurt: { meetings: { renameAttendee, changeAttendee } } })
+  vi.stubGlobal('window', { panda: { meetings: { renameAttendee, changeAttendee } } })
   hooks.values = [false, 'Self']; hooks.index = 0; hooks.refs = []; hooks.refIndex = 0
   const root = People({ m }) as any
   const element = root.props.children[1]
@@ -68,7 +68,7 @@ it('keeps the row available for retry after a failed removal', async () => {
   expect(buttons().every(b => b.props.disabled)).toBe(true)
   await pending
   expect(buttons().some(b => b.props.disabled)).toBe(false)
-  expect(vi.mocked(toasts.add).mock.lastCall![0]).toEqual({ type: 'error', title: "Yogurt couldn't make that change. Try again." })
+  expect(vi.mocked(toasts.add).mock.lastCall![0]).toEqual({ type: 'error', title: "Panda couldn’t make that change. Try again." })
 })
 it('retains keyboard entry for adding attendees and Escape dismissal', async () => {
   const { render, changeAttendee, close } = setup()

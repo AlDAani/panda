@@ -10,7 +10,7 @@ const eventTitle = 'BOWLS AND DOMION — a very long meeting title'
 const startedAt = new Date(2026, 9, 5, 10, 30).getTime()
 
 function linkedDate(title: string) {
-  vi.stubGlobal('window', { yogurt: { capabilities: { calendar: true } } })
+  vi.stubGlobal('window', { panda: { capabilities: { calendar: true } } })
   const m = { title, startedAt, eventId: 'linked', eventTitle } as Meeting
   return renderToStaticMarkup(createElement(NoteDate, { m }))
 }
