@@ -60,3 +60,27 @@ for (const platform of ['win32', 'linux']) {
     } finally { await app.close() }
   })
 }
+
+test('@everywhere Record ends its column and the list fills it, with the system’s window buttons over the top right', async () => {
+  const app = await launch()
+  try {
+    const page = await app.firstWindow()
+    await expect(page.getByTestId('home')).toBeVisible({ timeout: 15_000 })
+    // a Mac has its buttons at the other end: there the place Windows takes for them is only pretended
+    if (process.platform === 'darwin') {
+      await page.evaluate(() => { document.documentElement.dataset.chrome = 'overlay' })
+      await page.addStyleTag({ content: ':root[data-chrome=overlay] { --controls-end:138px!important; }' })
+    }
+    const at = () => page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect(), column = box('.workspace-page')
+      return { open: document.querySelector('.workspace-agenda')!.getAttribute('data-agenda-open'), end: Math.round(column.right - box('#workspace-actions').right), start: Math.round(box('.library-page-heading').left - column.left) }
+    })
+    for (const width of [1024, 1100]) {
+      await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setContentSize(width, 740), width)
+      await expect.poll(async () => { const { open, end, start } = await at(); return open === 'true' && end <= 24 && start <= 40 }, { message: `beside Agenda, ${width} wide` }).toBe(true)
+    }
+    await page.locator('#workspace-agenda-actions button').click()
+    // alone, the column has the buttons over it: Record stays clear of them, and the list does not shrink for them
+    await expect.poll(async () => { const { open, end, start } = await at(); return open === 'false' && end >= 138 && start <= 100 }).toBe(true)
+  } finally { await app.close() }
+})

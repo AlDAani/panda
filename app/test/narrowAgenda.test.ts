@@ -35,7 +35,9 @@ it('reserves native window controls inside the grid toolbar instead of shifting 
   const gridToolbar = css.match(/\.workspace-content:has\(>\.workspace-agenda\)>\.workspace-toolbar \{([^}]+)\}/)![1]
   expect(gridToolbar).toContain('grid-area:1 / 1 / 2 / 2')
   expect(gridToolbar).not.toMatch(/position:(?:relative|static)/)
-  expect(css).toContain(':root[data-chrome=overlay] .workspace-toolbar { right:var(--controls-end); }')
+  // open, Agenda has the system's buttons over it, and the toolbar beside it goes to the end of its own column
+  expect(css).toContain(':root[data-chrome=overlay] .workspace-content { --controls-over:max(0px,calc(var(--controls-end) - var(--agenda-track,0px))); }')
+  expect(css).toContain(':root[data-chrome=overlay] .workspace-toolbar { right:var(--controls-over); }')
   expect(css).toContain(':root[data-chrome=overlay] .workspace:dir(rtl) .workspace-toolbar { right:max(0px,calc(var(--controls-end) - (100vw - 100cqw))); }')
 })
 

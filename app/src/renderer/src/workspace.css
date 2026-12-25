@@ -398,7 +398,6 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
   .native-meeting-day { margin-top:17px; }
   .native-meeting-day .native-meeting-card { --time-width:56px;--time-gap:9px; }
   .native-meeting-day .native-meeting-link { padding-block:8px; }
-  .native-meeting-day .meeting-description { min-height:39px; }
 }
 /* A long localized time can use part of the gap without shifting the title. */
 @container meeting-library (360px <= width < 500px) {
@@ -956,7 +955,9 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
 :root[data-chrome=overlay] { --controls-start:env(titlebar-area-x,0px);--controls-end:calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,100vw)); }
 :root[data-chrome=overlay] .workspace { --window-bar-min:calc(56px + var(--controls-start));--chrome-glass:var(--chrome); }
 :root[data-chrome=overlay] .workspace-sidebar-toggle { left:calc(14px + var(--controls-start)); }
-:root[data-chrome=overlay] .workspace-toolbar { right:var(--controls-end); }
+/* The toolbar ends with its column. While Agenda is open the buttons stand over it and not over that column. */
+:root[data-chrome=overlay] .workspace-content { --controls-over:max(0px,calc(var(--controls-end) - var(--agenda-track,0px))); }
+:root[data-chrome=overlay] .workspace-toolbar { right:var(--controls-over); }
 :root[data-chrome=overlay] #workspace-agenda-actions { right:calc(17px + var(--controls-end)); }
 /* In RTL the gap already clears part of the native inset, including during collapse. */
 :root[data-chrome=overlay] .workspace:dir(rtl) .workspace-toolbar { right:max(0px,calc(var(--controls-end) - (100vw - 100cqw))); }
@@ -965,9 +966,10 @@ button.workspace-search:active,.workspace-folder-toggle:active { background:var(
 :root[data-chrome=overlay]:not([data-fullscreen]) .workspace:dir(ltr) .home-agenda-panel>.native-agenda { padding-block-start:var(--titlebar-height); }
 :root[data-chrome=overlay]:not([data-fullscreen]) .workspace:dir(ltr) .home-agenda-panel .agenda-header { padding-inline-end:var(--agenda-inset); }
 
-/* Mirror the toolbar clearance to keep the library centred between the panels. */
-.workspace-content:has(.native-library) { --library-toolbar-end:calc(56px + var(--controls-end,0px)); }
-.workspace-content:has(>.workspace-agenda[data-agenda-open=true]):has(.native-library) { --library-toolbar-end:var(--controls-end,0px); }
+/* Mirror the clearance of the Agenda toggle to keep the library centred between the panels. The system's buttons on Windows and
+   Linux need none: they are above the list, and room for them on both sides would squeeze it into the middle. */
+.workspace-content:has(.native-library) { --library-toolbar-end:56px; }
+.workspace-content:has(>.workspace-agenda[data-agenda-open=true]):has(.native-library) { --library-toolbar-end:0px; }
 .workspace:dir(rtl) .workspace-content:has(.native-library) { --library-toolbar-end:max(0px,calc(var(--window-bar-min) + 8px - var(--agenda-track,0px))); }
 .workspace-page>:is(.native-home,.native-folder,.meeting-search-screen)>.native-library { --library-gutter:max(var(--library-inset),calc(var(--library-toolbar-end) + var(--column-box-inset)));padding-inline:var(--library-gutter); }
 
