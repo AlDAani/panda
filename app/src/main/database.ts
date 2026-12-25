@@ -11,6 +11,11 @@ export const DATABASE = 'panda.db'
 const filled = (path: string) => (statSync(path, { throwIfNoEntry: false })?.size ?? 0) > 0
 
 const isLink = (path: string) => !!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()
+/**
+ * The file itself, where the path is a link. On a Mac SQLite goes there by itself; on Windows it keeps the log beside the
+ * name it was given, so the one that lies beside the file would be passed over, and the newest meetings with it.
+ */
+const real = (path: string) => (isLink(path) ? realpathSync(path) : path)
 
 /** The library is a link to a file that can't be reached now, as on a disk that is not connected. */
 export class LibraryAway extends Error {
@@ -41,16 +46,16 @@ function setAside(path: string) {
  * open, so this also says whether it may be renamed now.
  */
 function settle(path: string) {
-  const db = new DatabaseSync(path, { timeout: 2000 })
+  const file = real(path), db = new DatabaseSync(file, { timeout: 2000 })
   let mode: unknown
   try { mode = db.prepare('PRAGMA journal_mode = DELETE').get()?.journal_mode } finally { db.close() }
-  if (mode !== 'delete' || ['-wal', '-journal'].some((end) => existsSync(path + end))) throw new Error(`it is still in use (${mode})`)
+  if (mode !== 'delete' || ['-wal', '-journal'].some((end) => existsSync(file + end))) throw new Error(`it is still in use (${mode})`)
 }
 
 /** Whether any of these tables has a row; undefined: it can't be read. */
 function holds(path: string, tables: string[]): boolean | undefined {
   try {
-    const db = new DatabaseSync(path, { readOnly: true, timeout: 2000 })
+    const db = new DatabaseSync(real(path), { readOnly: true, timeout: 2000 })
     try {
       const there = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => String(r.name)))
       return tables.some((t) => there.has(t) && !!db.prepare(`SELECT 1 FROM ${t} LIMIT 1`).get())
@@ -66,26 +71,31 @@ const apart = (now: string, before: string) => filled(now) && filled(before) && 
  * Where the library is. One from 1.0.0 gets its new name first, in a single rename; when that can't be done now, it is
  * used under its old name and the next start tries again. Called once, before anything opens it. Throws LibraryAway,
  * having changed nothing.
+ *
+ * There was no 1.0.0 for Windows, so a library under the old name was brought along from a Mac. It gets its new name all the
+ * same, and no link: through one, SQLite there would keep a second log of the same library, and the two would ruin it.
  */
-export function databaseFile(dir: string): string {
+export function databaseFile(dir: string, os: string = process.platform): string {
   const now = join(dir, DATABASE), before = join(dir, OLD_DATABASE)
+  const found = (path: string) => (os === 'win32' ? real(path) : path)
   reachable(now)
   // the first start made an empty library, and the meetings of 1.0.0 were copied in after it: the empty one makes way
   const spare = apart(now, before) && unused(now) && holds(before, ['meetings']) === true
-  if (filled(now) && !spare) return now
+  if (filled(now) && !spare) return found(now)
   reachable(before)
   try {
     if (spare) settle(now)
     // a log left there by another library would be read as this one's; a link says where the person wants the library
     for (const end of ['', '-wal', '-shm', '-journal']) if (end || filled(before) || !isLink(now)) setAside(now + end)
-    if (!filled(before)) return now
+    if (!filled(before)) return found(now)
     settle(before)
     renameSync(before, now)
   } catch (e) {
     console.warn('PANDA', 'the library keeps its old name for now', e)
-    return filled(before) ? before : now
+    return found(filled(before) ? before : now)
   }
   console.info('PANDA', `the library is ${DATABASE} now`)
+  if (os === 'win32') return found(now)
   // 1.0.0, opened again, would see no meetings and start a library of its own; this way it goes on with the same one
   try { symlinkSync(DATABASE, before) } catch (e) { console.warn('PANDA', 'an older Panda will not find the library', e) }
   return now
@@ -135,7 +145,7 @@ export function elsewhere(dir: string, ours: DatabaseSync, seen?: string): Elsew
     if (!apart(now, before)) return undefined
     const files = stamp(before)
     if (files === seen) return undefined
-    const db = new DatabaseSync(before, { readOnly: true, timeout: 2000 })
+    const db = new DatabaseSync(real(before), { readOnly: true, timeout: 2000 })
     let there: Map<string, string>
     try { there = contents(db) } finally { db.close() }
     const here = contents(ours), trashed = new Set(ours.prepare('SELECT id FROM meetings WHERE trashed_at IS NOT NULL').all().map((r) => `meeting ${r.id}`))

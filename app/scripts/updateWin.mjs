@@ -31,7 +31,7 @@ export function refusedWindows(dir, head) {
   const installer = join(dir, WINDOWS_ASSET)
   if (!existsSync(installer)) return [`there is no ${WINDOWS_ASSET} in ${dir}`]
   let slip
-  try { slip = JSON.parse(readFileSync(join(dir, BUILT), 'utf8')) } catch { return [`there is no ${BUILT} beside ${WINDOWS_ASSET}: only an installer from pnpm build or the workflow has one`] }
+  try { slip = JSON.parse(readFileSync(join(dir, BUILT), 'utf8')) } catch { return [`there is no ${BUILT} beside ${WINDOWS_ASSET}: only an installer from pnpm build or the workflow has one, and only when the tests passed`] }
   const problems = [], { size } = statSync(installer)
   if (slip?.version !== version) problems.push(`it is ${slip?.version}, and this is ${version}`)
   if (slip?.commit !== head) problems.push(`it was built from ${slip?.commit ?? 'changes that were not committed'}, and the release is ${head}`)

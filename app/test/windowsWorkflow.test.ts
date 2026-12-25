@@ -39,9 +39,38 @@ it('takes every action at one exact commit', () => {
 it('builds and tests everything before the installer, and tries that one afterwards', () => {
   const order = ['node app/scripts/native.mjs', 'cargo test --release --locked', 'pnpm -r typecheck', 'pnpm -r test', 'electron-vite build', 'build.mjs --pack', 'engine-smoke.cjs', 'windows-install-check.mjs', 'windows-update-check.mjs', 'windows-installer-check.py', '--grep @everywhere'].map(at)
   expect(order).toEqual([...order].sort((a, b) => a - b))
-  // a step may be left out only when the run was stopped, or when there is no installer to try
-  for (const s of steps) if (s.if) expect(s.if).toMatch(/^\$\{\{ !cancelled\(\)( && steps\.installer\.outcome == 'success')? \}\}$/)
   expect(text).not.toContain('continue-on-error')
+})
+
+it('goes on after a step that failed, with every one that can do without it, so that one run shows all that is wrong', () => {
+  const need = / && steps\.(\w+)\.(outcome|outputs\.\w+) == '(success|skipped|yes)'/g, first = steps.findIndex(s => s.id === 'packages')
+  expect(first).toBeGreaterThan(-1)
+  for (const [i, s] of steps.entries()) {
+    const what = s.name ?? s.uses ?? s.run
+    // what comes before is needed by all of them
+    if (i <= first) { expect(s.if, what).toBeUndefined(); continue }
+    // left out only when the run was stopped, or when what it works with is not there
+    expect(s.if?.replace(need, ''), what).toBe('${{ !cancelled() }}')
+    for (const [, id, , word] of s.if!.matchAll(need)) {
+      const at = steps.findIndex(o => o.id === id)
+      expect(at, `${what} needs ${id}`).toBeGreaterThan(-1); expect(at, `${what} needs ${id}`).toBeLessThan(i)
+      if (word === 'yes') expect(steps[at].run, what).toContain('>> "$GITHUB_OUTPUT"')
+    }
+  }
+  const needs = (part: string) => [...steps[at(part)].if!.matchAll(need)].map(m => m[1])
+  for (const part of ['native.mjs', 'cargo test', 'pnpm -r typecheck', 'pnpm -r test', 'electron-vite build']) expect(needs(part), part).toEqual(['packages'])
+  expect(needs('--pack')).toEqual(['helpers', 'code']); expect(needs('--grep @everywhere')).toEqual(['electron', 'code'])
+  // one that did not pass its checks is tried, and not kept
+  const pack = steps[at('--pack')].run!
+  expect(pack).toContain('build.mjs --pack || bad=1'); expect(pack.indexOf('made=yes')).toBeLessThan(pack.indexOf('[ $bad = 0 ] || exit 1')); expect(pack.indexOf('[ $bad = 0 ] || exit 1')).toBeLessThan(pack.indexOf('sha256sum'))
+})
+
+it('an installer whose code failed a test is kept under another name, and without what release.mjs goes by', () => {
+  const kept = steps.findIndex(s => s.with?.name === ARTIFACT), tests = ['cargo test', 'panda-mcp-relay/smoke/smoke.mjs', 'pnpm -r typecheck', 'pnpm -r test'].map(part => steps[at(part)].id)
+  expect(tests.every(Boolean)).toBe(true)
+  expect(steps[kept].if).toBe(`\${{ !cancelled() && ${['installer', ...tests].map(id => `steps.${id}.outcome == 'success'`).join(' && ')} }}`)
+  expect(steps[kept + 1].if).toBe(`\${{ !cancelled() && steps.installer.outcome == 'success' && steps.${steps[kept].id}.outcome == 'skipped' }}`)
+  expect(steps[kept + 1].with).toMatchObject({ name: `${ARTIFACT}-untested`, path: '${{ env.INSTALLER }}' })
 })
 
 it('keeps the installer with its sha256 and what it was built from, under the name release.mjs asks for', () => {

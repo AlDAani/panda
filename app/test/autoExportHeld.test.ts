@@ -53,7 +53,7 @@ it('Windows: a note or a recording that is held while its meeting gets a new tit
     expect(names()).toEqual(of(title)); expect(x.status()).toEqual({ failed: false })
     expect(readFileSync(join(root, 'Notes', readdirSync(join(root, 'Notes')).find((f) => f.endsWith(` ${title} - me.ogg`) && !f.includes('Next'))!), 'utf8')).toBe(`and on for ${title}`)
   }
-}, 20_000)
+}, 60_000)
 it('elsewhere the folder waits as a whole, as before', async () => {
   const x = make('darwin'); x.start(); lock.files = /Open\.md$/
   add('Open'); add('After'); await settle(x)

@@ -1,5 +1,6 @@
 // node databaseStart.mjs <profile> [stop]: finds the library as Panda does when it starts, and says where. With a stop it
-// is killed right after that many steps on the disk, the way a crash or a power cut would end it.
+// is killed right after that many steps on the disk, the way a crash or a power cut would end it. It says so first: Windows
+// has no signals, and there it ends like a program that failed.
 import fs from 'node:fs'
 import { registerHooks, syncBuiltinESMExports } from 'node:module'
 import { DatabaseSync, StatementSync } from 'node:sqlite'
@@ -13,7 +14,7 @@ for (const [host, names] of [[fs, ['renameSync', 'symlinkSync']], [DatabaseSync.
     const real = host[name]
     host[name] = function (...args) {
       const result = real.apply(this, args)
-      if (++steps === Number(stop)) { process.kill(process.pid, 'SIGKILL'); for (;;); }
+      if (++steps === Number(stop)) { fs.writeSync(1, '\nkilled'); process.kill(process.pid, 'SIGKILL'); for (;;); }
       return result
     }
   }

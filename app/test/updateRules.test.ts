@@ -21,13 +21,15 @@ it('replaces itself only where it can', () => {
   expect(appBundle('/private/var/folders/x/AppTranslocation/1/d/Panda.app/Contents/MacOS/Panda')).toBeUndefined()
   expect(appBundle('/usr/local/bin/node')).toBeUndefined()
 })
+// swap.sh is a shell script that puts a Mac's app in the place of another; on Windows the installer does that (updateWin.test.ts)
+const swaps = it.skipIf(process.platform === 'win32')
 const fakeApp = (path: string, says: string, log: string) => {
   mkdirSync(join(path, 'Contents', 'MacOS'), { recursive: true })
   writeFileSync(join(path, 'Contents', 'MacOS', 'Panda'), `#!/bin/sh\necho ${says} >> "${log}"\n`, { mode: 0o755 })
 }
 const scriptIn = (root: string) => { const path = join(root, 'swap.sh'); copyFileSync(join(import.meta.dirname, '..', 'src', 'main', 'swap.sh'), path); return path }
 const places = () => { const root = mkdtempSync(join(tmpdir(), 'panda swap ')); return { root, place: join(root, 'Panda.app'), fresh: join(root, 'new', 'Panda.app'), old: join(root, 'previous', 'Panda.app'), log: join(root, 'log') } }
-it('swaps the app once the old one has quit, and opens the new one', async () => {
+swaps('swaps the app once the old one has quit, and opens the new one', async () => {
   const { root, place, fresh, old, log } = places()
   fakeApp(place, 'old', log); fakeApp(fresh, 'new', log)
   // an older copy still there is replaced, not nested into
@@ -41,17 +43,17 @@ it('swaps the app once the old one has quit, and opens the new one', async () =>
   expect(readdirSync(root).filter((f) => f.startsWith('Panda.app'))).toEqual(['Panda.app'])
 }, 30_000)
 const swapNow = (p: ReturnType<typeof places>) => { try { execFileSync('/bin/sh', [scriptIn(p.root), '999999', p.fresh, p.place, p.old, 'test'], { stdio: 'ignore' }) } catch { /* the fake app's own exit */ } }
-it('keeps the old app when the new one is gone, and says so', () => {
+swaps('keeps the old app when the new one is gone, and says so', () => {
   const p = places(); fakeApp(p.place, 'old', p.log); swapNow(p)
   expect(readFileSync(p.log, 'utf8').trim()).toBe('old'); expect(existsSync(join(p.root, 'failed'))).toBe(true)
 })
-it('keeps both when the old one may not be moved', () => {
+swaps('keeps both when the old one may not be moved', () => {
   const p = places(); const dir = join(p.root, 'apps'); p.place = join(dir, 'Panda.app')
   fakeApp(p.place, 'old', p.log); fakeApp(p.fresh, 'new', p.log); chmodSync(dir, 0o555)
   try { swapNow(p) } finally { chmodSync(dir, 0o755) }
   expect(readFileSync(p.log, 'utf8').trim()).toBe('old'); expect(existsSync(join(p.fresh, 'Contents'))).toBe(true); expect(existsSync(join(p.root, 'failed'))).toBe(true)
 })
-it('leaves an app alone that was opened again meanwhile', async () => {
+swaps('leaves an app alone that was opened again meanwhile', async () => {
   const p = places(), bin = join(p.place, 'Contents', 'MacOS', 'Panda')
   fakeApp(p.place, 'old', p.log); fakeApp(p.fresh, 'new', p.log); copyFileSync('/bin/sleep', bin)
   execFileSync('/usr/bin/codesign', ['-f', '-s', '-', bin], { stdio: 'ignore' })

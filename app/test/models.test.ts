@@ -9,6 +9,7 @@ import { SetupController, type Installed } from '../src/main/setup'
 import { fakeDownloadDeps } from '../src/main/fake'
 import { createNotesModel } from '../src/main/notes/model'
 import { FakeEngine } from '../src/main/notes/fake'
+import { canLink } from './setup/links'
 
 const catalog = catalogJson as Catalog
 const roots: string[] = []
@@ -85,7 +86,7 @@ describe('downloaded models', () => {
     expect(storage.remove(m.id)).toBe('removed')
     expect(existsSync(m.path + '.ok')).toBe(false)
   })
-  it('never accepts paths from IPC or follows directory and marker symlinks', () => {
+  it.skipIf(!canLink)('never accepts paths from IPC or follows directory and marker symlinks', () => {
     const r = rig(), outside = temp(); writeFileSync(join(outside, 'keep.gguf'), 'keep')
     symlinkSync(outside, join(r.dir, 'linked'), process.platform === 'win32' ? 'junction' : 'dir')
     const m = modelFiles(catalog)[0]; r.put(m.file, 'model')

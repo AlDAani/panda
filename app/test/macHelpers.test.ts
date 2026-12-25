@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 // @ts-expect-error plain script, no types
 import { clearStrays, hasOldHelper, linkOldHelper, MAC_HELPERS } from '../scripts/macHelpers.mjs'
+import { canLink } from './setup/links'
 
 const roots: string[] = []
 const temp = () => { const p = mkdtempSync(join(tmpdir(), 'panda-helpers-')); roots.push(p); return p }
@@ -47,7 +48,7 @@ it('a first build has no folder yet', () => {
   expect(existsSync(bin)).toBe(false)
 })
 
-it('AI apps set up with 1.0.0 find the helper under its old path, also in an app that is moved', () => {
+it.skipIf(!canLink)('AI apps set up with 1.0.0 find the helper under its old path, also in an app that is moved', () => {
   const root = temp(), bin = join(root, 'Panda.app', 'bin'), moved = join(root, 'Applications')
   mkdirSync(bin, { recursive: true }); writeFileSync(join(bin, 'panda-mcp'), 'the helper')
   expect(hasOldHelper(bin)).toBe(false)
@@ -59,7 +60,7 @@ it('AI apps set up with 1.0.0 find the helper under its old path, also in an app
   expect(readFileSync(join(moved, 'bin', 'yogurt-mcp'), 'utf8')).toBe('the helper')
 })
 
-it('whatever else has the old name in the app makes way for the link, and never passes for it', () => {
+it.skipIf(!canLink)('whatever else has the old name in the app makes way for the link, and never passes for it', () => {
   // a helper of the app Panda came from reads that app's meetings
   const others: Array<(path: string) => void> = [p => writeFileSync(p, 'a program'), p => mkdirSync(p), p => symlinkSync('gone', p), p => symlinkSync('/Applications/Panda.app/Contents/Resources/bin/panda-mcp', p)]
   for (const put of others) {

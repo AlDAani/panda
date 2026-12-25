@@ -41,7 +41,9 @@ const log = join(profile, 'logs', 'main.log')
 const app = spawn(program, [], { env: { ...process.env, PANDA_FAKE: '1', PANDA_SYSTEM_LANGUAGES: 'en-US' }, stdio: 'ignore' })
 let ended
 app.on('exit', (code) => { ended = code ?? 'by a signal' }).on('error', (e) => { ended = e.message })
-const window = await until(() => ended !== undefined || powershell("(Get-Process Panda -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle") !== '', 90_000)
+// asked again when PowerShell itself fails or takes too long: thrown from here, that would leave Panda running for the checks after this one
+const titled = () => { try { return powershell("(Get-Process Panda -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle") !== '' } catch { return false } }
+const window = await until(() => ended !== undefined || titled(), 90_000)
 check(window && ended === undefined, 'Panda starts and opens a window', ended === undefined ? '' : `it ended: ${ended}`)
 await sleep(8000)
 try { shoot(join(out, 'panda.png')) } catch (e) { check(false, 'a picture of the screen', e.message) }

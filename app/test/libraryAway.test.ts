@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -8,6 +8,7 @@ import { startFailed } from '../src/main/startQuestion'
 import { openStore } from '../src/main/store'
 import { setLanguage } from '../src/shared/i18n'
 import { OLD_DATABASE } from '../src/shared/oldNames'
+import { canLink } from './setup/links'
 
 const ask = vi.hoisted(() => vi.fn())
 const end = vi.hoisted(() => ({ relaunch: vi.fn(), exit: vi.fn() }))
@@ -18,19 +19,20 @@ beforeEach(() => {
   for (const name of ['PANDA_FAKE', 'PANDA_BACKGROUND', 'PANDA_SYSTEM_LANGUAGES']) vi.stubEnv(name, undefined)
   for (const name of ['info', 'warn', 'error'] as const) vi.spyOn(console, name).mockImplementation(() => {})
   root = mkdtempSync(join(tmpdir(), 'panda-away-')); dir = join(root, 'profile'); disk = join(root, 'disk')
-  mkdirSync(dir); symlinkSync(join(disk, OLD_DATABASE), join(dir, 'panda.db'))
+  mkdirSync(dir); if (canLink) symlinkSync(join(disk, OLD_DATABASE), join(dir, 'panda.db'))
 })
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); for (const f of [ask, end.relaunch, end.exit]) f.mockReset(); setLanguage('en'); rmSync(root, { recursive: true, force: true }) })
 
-it('the disk with the library is asked for until it is there', () => {
+it.skipIf(!canLink)('the disk with the library is asked for until it is there', () => {
   ask.mockReturnValueOnce(0).mockImplementationOnce(() => { connect(); return 0 })
-  expect(findLibrary(dir, 'user')).toBe(join(dir, 'panda.db'))
+  // on Windows the file the link leads to (databaseFile)
+  expect(findLibrary(dir, 'user')).toBe(process.platform === 'win32' ? realpathSync(join(dir, 'panda.db')) : join(dir, 'panda.db'))
   expect(ask).toHaveBeenCalledTimes(2)
   expect(ask.mock.calls[0][0]).toMatchObject({ buttons: ['Try again', 'Quit Panda'], cancelId: 1, message: 'Panda can’t reach your notes', detail: `The file with them belongs in the folder ${disk}. Connect that disk, or put the file back, and try again. Nothing was changed.` })
   expect(readdirSync(dir)).toEqual(['panda.db'])
 })
 
-it.each([['picked in Settings', '{"language":"ru"}', undefined], ['of the computer', undefined, 'ru-RU,en-US']])('in the language %s, which the app has not set yet, and quitting changes nothing', (_whose, settings, computer) => {
+it.skipIf(!canLink).each([['picked in Settings', '{"language":"ru"}', undefined], ['of the computer', undefined, 'ru-RU,en-US']])('in the language %s, which the app has not set yet, and quitting changes nothing', (_whose, settings, computer) => {
   ask.mockReturnValue(1)
   if (settings) writeFileSync(join(dir, 'settings.json'), settings)
   vi.stubEnv('PANDA_SYSTEM_LANGUAGES', computer)
@@ -41,7 +43,7 @@ it.each([['picked in Settings', '{"language":"ru"}', undefined], ['of the comput
   expect(readdirSync(dir)).toEqual(before)
 })
 
-it.each([['an AI app', 'ai-app', undefined], ['a hidden run', 'user', 'PANDA_BACKGROUND'], ['a test', 'user', 'PANDA_FAKE']] as const)('%s asks nobody', (_who, started, env) => {
+it.skipIf(!canLink).each([['an AI app', 'ai-app', undefined], ['a hidden run', 'user', 'PANDA_BACKGROUND'], ['a test', 'user', 'PANDA_FAKE']] as const)('%s asks nobody', (_who, started, env) => {
   if (env) vi.stubEnv(env, '1')
   expect(findLibrary(dir, started)).toBeUndefined()
   expect(ask).not.toHaveBeenCalled()

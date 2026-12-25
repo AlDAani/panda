@@ -106,7 +106,7 @@ it('shows the kept icon before hiding the other in all sixteen choice transition
       expect(order).toEqual(calls)
       expect([menuBar, dock]).toEqual(expected)
       expect(handlers.get('settings:get')!().appVisibility).toBe(choice)
-      expect(visibilityOf(loadSettings(file))).toEqual({ showInMenuBar: expected[0], showInDock: expected[1], recordingIndicator: 'pill' })
+      expect(visibilityOf(loadSettings(file), 'darwin')).toEqual({ showInMenuBar: expected[0], showInDock: expected[1], recordingIndicator: 'pill' })
       expect(loadSettings(file).openAtLogin).toBe(true)
     }
   }

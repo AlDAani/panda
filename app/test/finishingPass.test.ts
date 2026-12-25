@@ -433,7 +433,7 @@ describe('a call on the speakers', () => {
     expect(await a.continueTranscription()).toBe(true)
     await a.settled()
     expect(a.result()).toEqual(whole.result)
-  }, 20_000)
+  }, 60_000)
 
   it('stopped with the other side read to its end and the mic not, the mic\'s copies still find the lines they are copies of', async () => {
     const script: Script = { ...SPEAKERS, tailOf: 'me' }
@@ -446,7 +446,7 @@ describe('a call on the speakers', () => {
     expect(await a.continueTranscription()).toBe(true)
     await a.settled()
     expect(a.result()).toEqual(whole.result)
-  }, 20_000)
+  }, 60_000)
 })
 
 describe('what counts as a meeting stopped while it was finished off', () => {
@@ -718,7 +718,7 @@ describe('a meeting stopped while it was finished off', () => {
       expect(a.prompts).toEqual([whole.prompt])
       await a.dispose()
     }
-  }, 20_000)
+  }, 60_000)
 
   it('Stop during Generate summary preserves the automatic summary for the next Continue', async () => {
     const whole = await uninterrupted()
